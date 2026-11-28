@@ -614,7 +614,7 @@ Sur la mire de connexion, une boîte interactive intitulée **« ⚡ Comptes de 
   3. Tester la barre de navigation SPA sur mobile (`375px`, menu hamburger) et desktop (`1280px`) à travers les 6 vues (`#/accueil`, `#/plateforme`, `#/conformite`, `#/offres`, `#/demo`, `#/contact`), la bascule `FR` / `عربي` (`dir="rtl"`) / `EN` et le `Mode Nuit` ; vérifier sur `#/plateforme` la mention explicite du mode clair/sombre (`plat.p4Desc`) et du caractère optionnel du module 08 (`Assistant Rédactionnel IA (Option)` / `مساعد التحرير الذكي (اختياري)` / `AI Drafting Assistant (Optional)`).
   4. Cliquer sur **« Connexion »** ➔ Vérifier la redirection vers `/app` (écran d'authentification `#screen-login`).
   5. Remplir et soumettre le formulaire **Démo / Onboarding** (`#/demo`) ➔ Vérifier la réponse HTTP `201 Created` de `POST /api/v1/public/lead`, la persistance dans `public_leads` et le toast de confirmation in-app.
-  6. Vérifier le comportement en `APP_ENV=production` + `DEPLOYMENT_MODE=on-premise` ➔ `GET /` retourne une redirection `302 Found` vers `/app`.
+  6. Vérifier le comportement en `APP_ENV=production` + `DEPLOYMENT_MODE=on-premise` ➔ `GET /` retourne une redirection `302 Found` vers `/app`, sauf si `ENABLE_PORTAL=true` est explicitement défini (et inversement `ENABLE_PORTAL=false` force la redirection même en `saas`).
 * **Critères d'acceptation ALCOA+ :** Aucune fuite de code applicatif avant déverrouillage du sas ; zéro alerte native navigateur ; accessibilité tactile mobile (≥ 44px) et parité trilingue FR/AR/EN vérifiées.
 
 ---

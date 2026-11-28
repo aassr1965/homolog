@@ -52,3 +52,49 @@ func TestConfig_ProductionGuards(t *testing.T) {
 	// Cleanup
 	os.Clearenv()
 }
+
+func TestConfig_PortalEnabled(t *testing.T) {
+	defer os.Clearenv()
+
+	// 1. Development + on-premise => portal enabled by default
+	os.Clearenv()
+	os.Setenv("APP_ENV", "development")
+	os.Setenv("DEPLOYMENT_MODE", "on-premise")
+	if cfg := Load(); !cfg.PortalEnabled() {
+		t.Errorf("Expected PortalEnabled() to be true in development on-premise")
+	}
+
+	// 2. Production + on-premise => portal disabled by default (redirects "/" to "/app")
+	os.Clearenv()
+	os.Setenv("APP_ENV", "production")
+	os.Setenv("DEPLOYMENT_MODE", "on-premise")
+	if cfg := Load(); cfg.PortalEnabled() {
+		t.Errorf("Expected PortalEnabled() to be false in production on-premise")
+	}
+
+	// 3. Production + saas => portal enabled by default
+	os.Clearenv()
+	os.Setenv("APP_ENV", "production")
+	os.Setenv("DEPLOYMENT_MODE", "saas")
+	if cfg := Load(); !cfg.PortalEnabled() {
+		t.Errorf("Expected PortalEnabled() to be true in production saas")
+	}
+
+	// 4. Production + on-premise + ENABLE_PORTAL=true => explicitly enabled
+	os.Clearenv()
+	os.Setenv("APP_ENV", "production")
+	os.Setenv("DEPLOYMENT_MODE", "on-premise")
+	os.Setenv("ENABLE_PORTAL", "true")
+	if cfg := Load(); !cfg.PortalEnabled() {
+		t.Errorf("Expected PortalEnabled() to be true when ENABLE_PORTAL=true")
+	}
+
+	// 5. Production + saas + ENABLE_PORTAL=false => explicitly disabled
+	os.Clearenv()
+	os.Setenv("APP_ENV", "production")
+	os.Setenv("DEPLOYMENT_MODE", "saas")
+	os.Setenv("ENABLE_PORTAL", "false")
+	if cfg := Load(); cfg.PortalEnabled() {
+		t.Errorf("Expected PortalEnabled() to be false when ENABLE_PORTAL=false")
+	}
+}
