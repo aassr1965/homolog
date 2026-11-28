@@ -20,6 +20,7 @@ type Config struct {
 	Environment          string // "development", "staging", "production"
 	EnableDevSwitcher    bool   // Guard for development role switcher (disabled in production)
 	EnablePitchDeck      bool   // Guard for commercial pitch deck presentation (disabled in production)
+	EnablePortal         *bool  // Optional explicit override for public showcase portal at "/" (ENABLE_PORTAL=true|false)
 	CookieSecure         bool   // Enforce Secure attribute on session cookies
 	DeploymentMode       DeploymentMode
 	Port                 int
@@ -67,6 +68,12 @@ func Load() *Config {
 	}
 	enablePitch := getEnv("ENABLE_PITCH_DECK", pitchDefault) == "true" && !isProd
 
+	var enablePortal *bool
+	if rawPortal := strings.ToLower(strings.TrimSpace(os.Getenv("ENABLE_PORTAL"))); rawPortal == "true" || rawPortal == "false" {
+		v := rawPortal == "true"
+		enablePortal = &v
+	}
+
 	// Cookie Secure is true by default in production; can also be forced via COOKIE_SECURE=true
 	cookieSecureDefault := "false"
 	if isProd {
@@ -90,6 +97,7 @@ func Load() *Config {
 		Environment:          env,
 		EnableDevSwitcher:    enableDevSwitch,
 		EnablePitchDeck:      enablePitch,
+		EnablePortal:         enablePortal,
 		CookieSecure:         cookieSecure,
 		DeploymentMode:       mode,
 		Port:                 port,
@@ -129,6 +137,21 @@ func (c *Config) IsProduction() bool {
 	}
 	env := strings.ToLower(strings.TrimSpace(c.Environment))
 	return env == "production" || env == "prod"
+}
+
+// PortalEnabled returns true if the public showcase portal at "/" should be served.
+// Explicit ENABLE_PORTAL=true|false overrides the default rule; otherwise it is disabled only in production + on-premise.
+func (c *Config) PortalEnabled() bool {
+	if c == nil {
+		return true
+	}
+	if c.EnablePortal != nil {
+		return *c.EnablePortal
+	}
+	if c.IsProduction() && c.DeploymentMode == ModeOnPremise {
+		return false
+	}
+	return true
 }
 
 // DevSwitcherEnabled returns true only in non-production environments when explicitly enabled, or in protected preview mode (GateEnabled)
