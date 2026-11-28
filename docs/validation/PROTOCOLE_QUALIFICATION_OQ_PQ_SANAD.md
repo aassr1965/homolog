@@ -611,7 +611,7 @@ Sur la mire de connexion, une boîte interactive intitulée **« ⚡ Comptes de 
 * **Étapes de test pas-à-pas (« Click-by-Click ») :**
   1. Accéder à `GET /` et `GET /app` sans cookie de sas lorsque `GATE_PASSCODE` est configuré ➔ Vérifier l'affichage exclusif de `gate.html` (aucun HTML métier ni `/portal/*` exposé).
   2. Saisir le code sas `Homolog2006!VIP` et valider ➔ Vérifier le déverrouillage et le chargement de la SPA portail sur `/` (ou de l'application sur `/app`).
-  3. Tester la barre de navigation SPA sur mobile (`375px`, menu hamburger) et desktop (`1280px`) à travers les 6 vues (`#/accueil`, `#/plateforme`, `#/conformite`, `#/offres`, `#/demo`, `#/contact`), la bascule `FR` / `عربي` (`dir="rtl"`) / `EN` et le `Mode Nuit`.
+  3. Tester la barre de navigation SPA sur mobile (`375px`, menu hamburger) et desktop (`1280px`) à travers les 6 vues (`#/accueil`, `#/plateforme`, `#/conformite`, `#/offres`, `#/demo`, `#/contact`), la bascule `FR` / `عربي` (`dir="rtl"`) / `EN` et le `Mode Nuit` ; vérifier sur `#/plateforme` que le module 08 affiche explicitement son caractère optionnel (`Assistant Rédactionnel IA (Option)` / `مساعد التحرير الذكي (اختياري)` / `AI Drafting Assistant (Optional)`).
   4. Cliquer sur **« Connexion »** ➔ Vérifier la redirection vers `/app` (écran d'authentification `#screen-login`).
   5. Remplir et soumettre le formulaire **Démo / Onboarding** (`#/demo`) ➔ Vérifier la réponse HTTP `201 Created` de `POST /api/v1/public/lead`, la persistance dans `public_leads` et le toast de confirmation in-app.
   6. Vérifier le comportement en `APP_ENV=production` + `DEPLOYMENT_MODE=on-premise` ➔ `GET /` retourne une redirection `302 Found` vers `/app`.
