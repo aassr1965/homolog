@@ -10,15 +10,13 @@ import (
 
 // PortalEnabled indique si le portail vitrine SPA à la racine "/" doit être affiché.
 // En développement, il est toujours actif (SaaS et On-Premise).
-// En production On-Premise, il est désactivé et "/" redirige directement vers "/app".
+// En production On-Premise, il est désactivé par défaut et "/" redirige directement vers "/app",
+// sauf surcharge explicite via ENABLE_PORTAL=true|false.
 func PortalEnabled(cfg *config.Config) bool {
 	if cfg == nil {
 		return true
 	}
-	if cfg.Environment == "production" && cfg.DeploymentMode == config.ModeOnPremise {
-		return false
-	}
-	return true
+	return cfg.PortalEnabled()
 }
 
 func serveGateHTML(w http.ResponseWriter) {
