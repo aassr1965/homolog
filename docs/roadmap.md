@@ -41,7 +41,7 @@ gantt
     Sanad Corporate & Agréments MIPH Tabadol (2.7)   :done, p2_7, after p2_4, 4d
     Espace Consultants & Extranet Fournisseur API (2.5):active, p2_5, after p2_7, 2d
     Régularisation DM Décret 20-324 (2.6)            :done, p2_6, after p2_5, 3d
-    SMQ Dispositifs Médicaux ISO 13485:2016 (2.6bis) :p2_6bis, after p2_6, 3d
+    SMQ Dispositifs Médicaux ISO 13485:2016 (2.6bis) :done, p2_6bis, after p2_6, 3d
     Recherche Plein Texte FTS Bilingue FR/AR (2.8)   :p2_8, after p2_6bis, 3d
     Console Super-Admin Éditeur Cloud SaaS (2.9)     :p2_9, after p2_8, 3d
     Mises à Jour Réglementaires Hors-Ligne .pkg (2.10):p2_10, after p2_9, 3d
@@ -432,11 +432,11 @@ gantt
   - Matrice d'impact normatif ISO (ISO 13485, ISO 14971, ISO 10993, ISO 11135, ISO 11607, ISO 14155) et calcul des redevances d'avenant BNA (150 000 DA).
 - [x] **Qualification & Recette Complète :** 100% de tests unitaires et d'intégration validés (`dm_test.go`, `dm_modification_test.go`), recette en direct sur navigateur vérifiée (`final_step_40.png`) et documentation de recette dédiée (`docs/recette_jalon_2_6.md`).
 
-### Jalon 2.6bis : Système de Management de la Qualité Dispositifs Médicaux ISO 13485:2016 (MDF, Matériovigilance Décret 20-324 & Réclamations DM)
-- [ ] **Dossier du Dispositif Médical (*Medical Device File - MDF / DMR / DHF*, Clauses 4.2.3 & 7.3.8) :**
+### Jalon 2.6bis : Système de Management de la Qualité Dispositifs Médicaux ISO 13485:2016 (MDF, Matériovigilance Décret 20-324 & Réclamations DM) — *[Terminé : MDF/DHF, Matériovigilance SLA 48h/10j/30j, Réclamations DM & CAPA VOE]*
+- [x] **Dossier du Dispositif Médical (*Medical Device File - MDF / DMR / DHF*, Clauses 4.2.3 & 7.3.8) :**
   - Assemblage automatisé et versionné du dossier technique maître pour chaque famille de DM : description produit, classification, étiquetage, spécifications de fabrication, validation de procédés et stérilisation (ISO 11135 / ISO 11137), stockage, manipulation et critères de libération qualité.
   - Gestion de l'historique de conception (*DHF*) et traçabilité des vérifications/validations (V&V) avec scellement SHA-256.
-- [ ] **Module Matériovigilance & Signalements Réglementaires d'Urgence ANPP / CNPM (Clause 8.2.3 & Décret 20-324) :**
+- [x] **Module Matériovigilance & Signalements Réglementaires d'Urgence ANPP / CNPM (Clause 8.2.3 & Décret 20-324) :**
   - Registre standardisé des incidents et quasi-incidents de matériovigilance survenus sur le territoire national ou à l'export.
   - Horloge de surveillance légale avec alertes automatiques selon le SLA réglementaire :
     - **48 heures :** Menace grave pour la santé publique.
@@ -444,11 +444,11 @@ gantt
     - **30 jours calendaires :** Tout autre incident technique ou dérive de performance.
   - Générateur automatique du Formulaire Officiel de Notification d'Incident DM pour la Direction DM de l'ANPP et le CNPM avec visa 2FA du Pharmacien DT.
   - Registre des Mesures Correctives de Sécurité sur le Terrain (*FSCA / FSN*) avec suivi de diffusion hospitalière et retours de lots.
-- [ ] **Traitement des Réclamations Spécifiques DM (*Complaint Handling*, Clause 8.2.2) :**
+- [x] **Traitement des Réclamations Spécifiques DM (*Complaint Handling*, Clause 8.2.2) :**
   - Guichet de saisie et de qualification des réclamations clients (officines, grossistes, PCH / hôpitaux) avec traçabilité du numéro de lot et du code UDI.
   - Arbre de décision réglementaire obligatoire : qualification formelle de l'impact matériovigilance avec bascule automatique vers le circuit d'urgence ANPP ou vers l'instruction technique de non-conformité.
   - Rapport d'investigation de cause racine et visa qualité.
-- [ ] **Maîtrise des Non-Conformités & CAPA avec Vérification d'Efficacité (*VOE*, Clauses 8.3 & 8.5) :**
+- [x] **Maîtrise des Non-Conformités & CAPA avec Vérification d'Efficacité (*VOE*, Clauses 8.3 & 8.5) :**
   - Traitement des non-conformités de production et stérilisation (mise en quarantaine, rebut, reprise validée ou dérogation tracée).
   - Workflow CAPA intégrant l'étape normative bloquante de **Vérification d'Efficacité (VOE)** sur une période minimale d'observation (3 mois / 3 lots) avant clôture formelle 21 CFR Part 11.
 

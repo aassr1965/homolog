@@ -206,7 +206,6 @@ func TestConsultantCloisonnement_TransverseGEDForbidden(t *testing.T) {
 func TestSecretClassificationMasking(t *testing.T) {
 	// 1. Pour QA Lead (contributeur interne non-direction) : Secret Commercial masqué, secret industriel visible
 	dossierQA := &domain.Dossier{
-		ID: uuid.New(),
 		Items: []domain.ChecklistItem{
 			{ItemCode: "1.A.4", SecurityClassification: domain.ClassificationSecretCommercial, TitleFR: "Quittance bancaire 100,000 DZD"},
 			{ItemCode: "1.H.4", SecurityClassification: domain.ClassificationSecretCommercial, TitleFR: "Structure de prix PCSU / FOB"},
@@ -244,7 +243,6 @@ func TestSecretClassificationMasking(t *testing.T) {
 
 	// 2. Pour Consultant CRO externe : Secret Commercial ET Secret Industriel masqués
 	dossierCRO := &domain.Dossier{
-		ID: uuid.New(),
 		Items: []domain.ChecklistItem{
 			{ItemCode: "1.A.4", SecurityClassification: domain.ClassificationSecretCommercial, TitleFR: "Quittance bancaire 100,000 DZD"},
 			{ItemCode: "3.2.S.1", SubModule: "3.2.S", SecurityClassification: domain.ClassificationSecretIndustriel, TitleFR: "Synthèse chimique ASMF"},

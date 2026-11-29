@@ -14,7 +14,7 @@ type contextKey string
 
 const (
 	UserContextKey contextKey = "homolog_session_user"
-	CookieName                = "homolog_session"
+	CookieName     string     = "homolog_session"
 )
 
 // IsRequestHTTPS returns true if the incoming request was received over HTTPS
