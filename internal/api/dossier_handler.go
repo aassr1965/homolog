@@ -237,7 +237,8 @@ func (h *DossierHandler) CreateDossier(w http.ResponseWriter, r *http.Request) {
 	// Génération de la Checklist réglementaire selon la typologie officielle ANPP
 	var items []domain.ChecklistItem
 
-	if req.ProductType == domain.ProductTypeMedicament {
+	switch req.ProductType {
+	case domain.ProductTypeMedicament:
 		if req.MedicineID == nil {
 			writeJSONError(w, http.StatusBadRequest, "L'identifiant du médicament (medicine_id) est obligatoire")
 			return
@@ -252,7 +253,7 @@ func (h *DossierHandler) CreateDossier(w http.ResponseWriter, r *http.Request) {
 
 		isPrinceps := med.OriginType == domain.OriginPrinceps
 		items = domain.GenerateCTDChecklist(req.ProcedureCode, med.OriginType, isPrinceps)
-	} else if req.ProductType == domain.ProductTypeDispositifMedical {
+	case domain.ProductTypeDispositifMedical:
 		if req.MedicalDeviceID == nil {
 			writeJSONError(w, http.StatusBadRequest, "L'identifiant du dispositif médical (medical_device_id) est obligatoire")
 			return
@@ -265,7 +266,7 @@ func (h *DossierHandler) CreateDossier(w http.ResponseWriter, r *http.Request) {
 		}
 
 		items = domain.GenerateDMChecklist(dm.DMClass, dm.IsSterile)
-	} else {
+	default:
 		writeJSONError(w, http.StatusBadRequest, "Type de produit non pris en charge")
 		return
 	}

@@ -57,9 +57,10 @@ func (h *RegulatoryWatchHandler) ListRegulatoryWatch(w http.ResponseWriter, r *h
 	majeurCount := 0
 	actionRequiredCount := 0
 	for _, it := range items {
-		if it.ImpactLevel == domain.ImpactLevelCritique {
+		switch it.ImpactLevel {
+		case domain.ImpactLevelCritique:
 			critiqueCount++
-		} else if it.ImpactLevel == domain.ImpactLevelMajeur {
+		case domain.ImpactLevelMajeur:
 			majeurCount++
 		}
 		if it.RequiresActionPlan() {
