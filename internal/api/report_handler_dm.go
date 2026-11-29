@@ -483,15 +483,16 @@ func renderESREG03DMHTML(
 			b13 = badgeFunc(eval.Item13Status)
 		}
 
-		if eval.Decision == domain.RecevabiliteDecisionComplet {
+		switch eval.Decision {
+		case domain.RecevabiliteDecisionComplet:
 			decisionConclusion = fmt.Sprintf(`Le dossier est déclaré <strong>COMPLET ET RECEVABLE</strong> (%d/13 points conformes) pour enregistrement et transmission à la commission d'évaluation technique et scientifique sous le N° d'ordre : <strong>%s</strong>.`, score, orderNumber)
-		} else if eval.Decision == domain.RecevabiliteDecisionReserves {
+		case domain.RecevabiliteDecisionReserves:
 			resNote := eval.ReservesNotes
 			if resNote == "" {
 				resNote = "Compléments documentaires requis sous délai réglementaire de 30 jours."
 			}
 			decisionConclusion = fmt.Sprintf(`Le dossier est déclaré <strong>RECEVABLE AVEC RÉSERVES</strong> (%d/13 points conformes). Motif: %s — Enregistré sous le N° d'ordre : <strong>%s</strong>.`, score, resNote, orderNumber)
-		} else {
+		default:
 			decisionConclusion = fmt.Sprintf(`Le dossier est déclaré <strong>IRRECEVABLE</strong> (%d/13 points conformes). Pièces non conformes. Enregistré sous le N° d'ordre : <strong>%s</strong>.`, score, orderNumber)
 		}
 
