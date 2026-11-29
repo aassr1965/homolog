@@ -162,7 +162,7 @@ function renderDMQMSMateriovigilanceTable() {
                 </td>
                 <td style="padding:8px 10px;">${fscaBadge}</td>
                 <td style="padding:8px 10px; text-align:right; white-space:nowrap;">
-                    <button class="btn-pill" style="font-size:10px;" onclick="window.open('/api/v1/dm/qms/materiovigilance/${inc.id}/report', '_blank')">📄 Fiche ANPP/CNPM</button>
+                    <button class="btn-pill" style="font-size:10px;" onclick="openMVReportModal('${inc.id}', '${escapeHtml(inc.incident_code)}')">📄 Fiche ANPP/CNPM</button>
                     ${notifyBtn}
                 </td>
             </tr>
@@ -358,6 +358,26 @@ function populateDMSelect(selectId) {
 function openNewMVIncidentModal() {
     populateDMSelect('mv-device-select');
     openModal('modal-dm-qms-mv');
+}
+
+function openMVReportModal(id, code) {
+    const titleEl = document.getElementById('mv-report-modal-title');
+    if (titleEl) {
+        titleEl.textContent = `Fiche Officielle ANPP / CNPM — ${code || 'Matériovigilance'}`;
+    }
+    const iframe = document.getElementById('mv-report-iframe');
+    if (iframe) {
+        iframe.src = `/api/v1/dm/qms/materiovigilance/${id}/report`;
+    }
+    openModal('modal-dm-qms-mv-report');
+}
+
+function printMVReportIframe() {
+    const iframe = document.getElementById('mv-report-iframe');
+    if (iframe && iframe.contentWindow) {
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+    }
 }
 
 async function submitNewMVIncident(e) {

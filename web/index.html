@@ -5631,6 +5631,22 @@
         </div>
     </div>
 
+    <div class="modal-overlay" id="modal-dm-qms-mv-report" onclick="if(event.target === this) closeModal('modal-dm-qms-mv-report')">
+        <div class="modal modal-xl" style="width:900px; max-width:95vw; height:85vh; display:flex; flex-direction:column;">
+            <div class="modal-header">
+                <div class="modal-title"><span>📄</span><span id="mv-report-modal-title">Fiche Officielle de Notification Matériovigilance ANPP / CNPM</span></div>
+                <button class="close-btn" onclick="closeModal('modal-dm-qms-mv-report')">✕</button>
+            </div>
+            <div class="modal-body" style="padding:0; flex:1; overflow:hidden; display:flex; flex-direction:column;">
+                <iframe id="mv-report-iframe" style="width:100%; height:100%; border:none; background:#fff;"></iframe>
+            </div>
+            <div class="modal-footer" style="padding:10px 16px; border-top:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center;">
+                <button type="button" class="btn-pill" style="background:#0f172a; color:#fff; border:none;" onclick="printMVReportIframe()">🖨️ Imprimer / Enregistrer PDF Officiel</button>
+                <button type="button" class="btn-pill" onclick="closeModal('modal-dm-qms-mv-report')">Fermer</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Scripts applicatifs modulaires (Zéro dépendance externe) -->
     <script src="/js/app.js?v=2026.11.23.11"></script>
     <script src="/js/auth.js?v=2026.11.23.11"></script>
@@ -5640,7 +5656,7 @@
     <script src="/js/corporate.js?v=2026.11.23.8"></script>
     <script src="/js/variations.js?v=2026.11.23.8"></script>
     <script src="/js/dm.js?v=2026.11.29.1"></script>
-    <script src="/js/dm_qms.js?v=2026.11.29.1"></script>
+    <script src="/js/dm_qms.js?v=2026.11.29.2"></script>
     <script src="/js/ged.js?v=2026.11.23.8"></script>
     <script src="/js/dossiers.js?v=2026.11.23.8"></script>
     <script src="/js/workflow.js?v=2026.11.18.11"></script>
