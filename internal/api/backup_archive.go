@@ -2,7 +2,6 @@ package api
 
 import (
 	"archive/tar"
-	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -706,9 +705,4 @@ func addFileToTar(tw *tar.Writer, name string, filePath string, t time.Time) err
 	}
 	_, err = io.Copy(tw, f)
 	return err
-}
-
-// EnsureBufferReader helper
-func bytesReader(b []byte) io.Reader {
-	return bytes.NewReader(b)
 }

@@ -68,6 +68,7 @@ func main() {
 	var reportHandler *api.ReportHandler
 	var variationHandler *api.VariationHandler
 	var dmHandler *api.DMHandler
+	var dmQMSHandler *api.DMQMSHandler
 	var lotReleaseHandler *api.LotReleaseHandler
 	var dmModHandler *api.DMModificationHandler
 	var corpHandler *api.CorporateHandler
@@ -165,6 +166,10 @@ func main() {
 
 		dmModRepo := repository.NewDMModificationRepository(db.Pool)
 		dmModHandler = api.NewDMModificationHandler(dmModRepo, dmRepo, auditService)
+
+		dmQMSRepo := repository.NewDMQMSRepository(db.Pool)
+		dmQMSHandler = api.NewDMQMSHandler(dmQMSRepo, auditService)
+		api.SeedDMQMSData(ctx, db.Pool)
 
 		// Job de fond BPF : auto-libération des verrous de Check-out expirés (ALCOA+ "Timely")
 		// Toutes les 5 minutes, les sections verrouillées depuis plus de 30 min sont libérées
@@ -639,6 +644,29 @@ func main() {
 				protected.With(api.RequirePermission(auditService, domain.PermRefEdit)).Put("/api/v1/dm-regularizations/{id}", dmHandler.UpdateDMRegularization)
 				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/dm-regularizations/export/canevas", dmHandler.ExportDMCanevas)
 				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/medical-devices/{id}/official-form", dmHandler.DownloadOfficialDMForm)
+			}
+
+			// SMQ Dispositifs Médicaux ISO 13485:2016 (Jalon 2.6bis : MDF, Matériovigilance, Réclamations, CAPA VOE)
+			if dmQMSHandler != nil {
+				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/dm/qms/overview", dmQMSHandler.GetOverview)
+				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/dm/qms/mdf", dmQMSHandler.ListMDFs)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker)).Post("/api/v1/dm/qms/mdf", dmQMSHandler.CreateMDF)
+				protected.With(api.RequirePermission(auditService, domain.PermDocApprovePDT)).Post("/api/v1/dm/qms/mdf/{id}/seal", dmQMSHandler.SealMDF)
+
+				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/dm/qms/materiovigilance", dmQMSHandler.ListMVIncidents)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker, domain.PermDocCheckReview)).Post("/api/v1/dm/qms/materiovigilance", dmQMSHandler.CreateMVIncident)
+				protected.With(api.RequirePermission(auditService, domain.PermDocApprovePDT)).Post("/api/v1/dm/qms/materiovigilance/{id}/notify", dmQMSHandler.NotifyMVIncident)
+				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/dm/qms/materiovigilance/{id}/report", dmQMSHandler.RenderMVNotificationHTML)
+
+				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/dm/qms/complaints", dmQMSHandler.ListComplaints)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker)).Post("/api/v1/dm/qms/complaints", dmQMSHandler.CreateComplaint)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/dm/qms/complaints/{id}/escalate-vigilance", dmQMSHandler.EscalateComplaintToMV)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocCheckReview)).Put("/api/v1/dm/qms/complaints/{id}/conclude", dmQMSHandler.ConcludeComplaint)
+
+				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/dm/qms/capas", dmQMSHandler.ListNCCAPAs)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker)).Post("/api/v1/dm/qms/capas", dmQMSHandler.CreateNCCAPA)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Put("/api/v1/dm/qms/capas/{id}/verify-voe", dmQMSHandler.VerifyCAPAVOE)
+				protected.With(api.RequirePermission(auditService, domain.PermDocApprovePDT)).Post("/api/v1/dm/qms/capas/{id}/close", dmQMSHandler.CloseNCCAPA)
 			}
 
 			// Libération de Lots Importés (DCE) & Base PDT/QPPV (DVTIV)

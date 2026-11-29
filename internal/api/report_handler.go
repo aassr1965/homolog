@@ -455,10 +455,11 @@ func (h *ReportHandler) VerifyReportPublic(w http.ResponseWriter, r *http.Reques
 
 	badgeColor := "#047857"
 	badgeText := "OFFICIEL & INTÈGRE ✅"
-	if rep.WatermarkStatus == domain.WatermarkDraft {
+	switch rep.WatermarkStatus {
+	case domain.WatermarkDraft:
 		badgeColor = "#d97706"
 		badgeText = "BROUILLON (DOCUMENT DE TRAVAIL) ⚠️"
-	} else if rep.WatermarkStatus == domain.WatermarkArchived {
+	case domain.WatermarkArchived:
 		badgeColor = "#b91c1c"
 		badgeText = "ARCHIVÉ (VERSION ANTÉRIEURE) 🛑"
 	}
@@ -1457,7 +1458,7 @@ func renderESREG02HTML(
 // renderESFIN01HTML injecte les données réelles du dossier dans le Bordereau BV1 ANPP (Décret 21-82)
 func renderESFIN01HTML(
 	d *domain.Dossier,
-	estName, estAgreement, estAddress, pdtName, pdtDecision string,
+	estName, estAgreement, estAddress, pdtName, _ string,
 	watermark domain.WatermarkStatus,
 	sha256Hash, qrURL string,
 	generatedAt time.Time,

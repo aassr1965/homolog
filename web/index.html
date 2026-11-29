@@ -5484,6 +5484,153 @@
         </div>
     </div>
 
+    <!-- Modales SMQ Dispositifs Médicaux ISO 13485:2016 (Jalon 2.6bis) -->
+    <div class="modal-overlay" id="modal-dm-qms-mv" onclick="if(event.target === this) closeModal('modal-dm-qms-mv')">
+        <div class="modal" style="width:620px; max-width:95vw;">
+            <div class="modal-header">
+                <div class="modal-title"><span>🚨</span><span>Déclarer un Incident de Matériovigilance (Clause 8.2.3)</span></div>
+                <button class="close-btn" onclick="closeModal('modal-dm-qms-mv')">✕</button>
+            </div>
+            <form onsubmit="submitNewMVIncident(event)">
+                <div class="modal-body" style="display:grid; gap:10px; font-size:12px;">
+                    <div><label>Dispositif Médical * :</label><select id="mv-device-select" required style="width:100%; padding:6px;"></select></div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                        <div><label>N° Lot * :</label><input type="text" id="mv-lot" required placeholder="LOT-2611-A1" style="width:100%; padding:6px;"></div>
+                        <div><label>Code UDI :</label><input type="text" id="mv-udi" placeholder="(01)..." style="width:100%; padding:6px;"></div>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                        <div><label>Déclarant (Praticien / Pharmacien) :</label><input type="text" id="mv-reporter" placeholder="Dr. ..." style="width:100%; padding:6px;"></div>
+                        <div><label>Établissement de santé :</label><input type="text" id="mv-facility" placeholder="CHU / EPH ..." style="width:100%; padding:6px;"></div>
+                    </div>
+                    <div>
+                        <label>Criticité &amp; Délai Réglementaire ANPP (Décret 20-324) * :</label>
+                        <select id="mv-severity" required style="width:100%; padding:6px;">
+                            <option value="menace_grave_48h">🚨 Menace grave pour la santé publique (SLA 48 heures)</option>
+                            <option value="deces_deterioration_10j">⚠️ Décès ou détérioration grave (SLA 10 jours)</option>
+                            <option value="autre_incident_30j" selected>ℹ️ Autre incident technique / quasi-incident (SLA 30 jours)</option>
+                        </select>
+                    </div>
+                    <div><label>Description de l'incident * :</label><textarea id="mv-desc" required rows="3" style="width:100%; padding:6px;"></textarea></div>
+                    <div><label>Conséquences cliniques / patient :</label><input type="text" id="mv-outcome" placeholder="Aucune séquelle / reprise chirurgicale..." style="width:100%; padding:6px;"></div>
+                    <div><label><input type="checkbox" id="mv-fsca"> Action Corrective de Sécurité sur le Terrain requise (FSCA / FSN)</label></div>
+                </div>
+                <div class="modal-footer" style="padding:12px 16px; border-top:1px solid var(--border-color); display:flex; justify-content:flex-end; gap:8px;">
+                    <button type="button" class="btn-pill" onclick="closeModal('modal-dm-qms-mv')">Annuler</button>
+                    <button type="submit" class="btn-pill" style="background:#dc2626; color:white; border:none; font-weight:700;">Enregistrer l'Incident</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="modal-dm-qms-complaint" onclick="if(event.target === this) closeModal('modal-dm-qms-complaint')">
+        <div class="modal" style="width:580px; max-width:95vw;">
+            <div class="modal-header">
+                <div class="modal-title"><span>📋</span><span>Enregistrer une Réclamation Client DM (Clause 8.2.2)</span></div>
+                <button class="close-btn" onclick="closeModal('modal-dm-qms-complaint')">✕</button>
+            </div>
+            <form onsubmit="submitNewDMComplaint(event)">
+                <div class="modal-body" style="display:grid; gap:10px; font-size:12px;">
+                    <div><label>Dispositif Médical * :</label><select id="comp-device-select" required style="width:100%; padding:6px;"></select></div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                        <div><label>N° Lot :</label><input type="text" id="comp-lot" style="width:100%; padding:6px;"></div>
+                        <div><label>Code UDI :</label><input type="text" id="comp-udi" style="width:100%; padding:6px;"></div>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                        <div>
+                            <label>Type de réclamant :</label>
+                            <select id="comp-type" style="width:100%; padding:6px;">
+                                <option value="hopital_pch">Hôpital / PCH</option>
+                                <option value="officine">Officine</option>
+                                <option value="grossiste">Grossiste Répartiteur</option>
+                                <option value="praticien">Praticien</option>
+                            </select>
+                        </div>
+                        <div><label>Nom / Établissement * :</label><input type="text" id="comp-name" required style="width:100%; padding:6px;"></div>
+                    </div>
+                    <div><label>Description du défaut / motif * :</label><textarea id="comp-desc" required rows="3" style="width:100%; padding:6px;"></textarea></div>
+                </div>
+                <div class="modal-footer" style="padding:12px 16px; border-top:1px solid var(--border-color); display:flex; justify-content:flex-end; gap:8px;">
+                    <button type="button" class="btn-pill" onclick="closeModal('modal-dm-qms-complaint')">Annuler</button>
+                    <button type="submit" class="btn-pill" style="background:var(--accent-blue); color:white; border:none; font-weight:700;">Enregistrer la Réclamation</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="modal-dm-qms-mdf" onclick="if(event.target === this) closeModal('modal-dm-qms-mdf')">
+        <div class="modal" style="width:640px; max-width:95vw;">
+            <div class="modal-header">
+                <div class="modal-title"><span>📁</span><span>Nouveau Medical Device File — MDF / DHF (Clause 4.2.3)</span></div>
+                <button class="close-btn" onclick="closeModal('modal-dm-qms-mdf')">✕</button>
+            </div>
+            <form onsubmit="submitNewDMMDF(event)">
+                <div class="modal-body" style="display:grid; gap:10px; font-size:12px;">
+                    <div><label>Dispositif Médical * :</label><select id="mdf-device-select" required style="width:100%; padding:6px;"></select></div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                        <div><label>Code MDF * :</label><input type="text" id="mdf-code" required placeholder="MDF-DM-2026-003" style="width:100%; padding:6px;"></div>
+                        <div><label>Version :</label><input type="text" id="mdf-version" value="v1.0" style="width:100%; padding:6px;"></div>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                        <div><label>Réf. Design History File (DHF) :</label><input type="text" id="mdf-dhf" placeholder="DHF-2026-..." style="width:100%; padding:6px;"></div>
+                        <div><label>Réf. Dossier Risques ISO 14971 :</label><input type="text" id="mdf-iso14971" placeholder="RMF-ISO14971-..." style="width:100%; padding:6px;"></div>
+                    </div>
+                    <div><label>Utilisation prévue (Intended Use) :</label><textarea id="mdf-intended" rows="2" style="width:100%; padding:6px;"></textarea></div>
+                    <div><label>Spécifications Fabrication &amp; Stérilisation (ISO 11135 / 11607) :</label><textarea id="mdf-steril" rows="2" style="width:100%; padding:6px;"></textarea></div>
+                    <div><label>Critères de Contrôle Libératoire LCQ :</label><textarea id="mdf-qc" rows="2" style="width:100%; padding:6px;"></textarea></div>
+                </div>
+                <div class="modal-footer" style="padding:12px 16px; border-top:1px solid var(--border-color); display:flex; justify-content:flex-end; gap:8px;">
+                    <button type="button" class="btn-pill" onclick="closeModal('modal-dm-qms-mdf')">Annuler</button>
+                    <button type="submit" class="btn-pill" style="background:var(--accent-blue); color:white; border:none; font-weight:700;">Créer le Dossier MDF</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="modal-dm-qms-capa" onclick="if(event.target === this) closeModal('modal-dm-qms-capa')">
+        <div class="modal" style="width:620px; max-width:95vw;">
+            <div class="modal-header">
+                <div class="modal-title"><span>⚙️</span><span>Ouvrir une Non-Conformité &amp; CAPA DM (Clauses 8.3 &amp; 8.5)</span></div>
+                <button class="close-btn" onclick="closeModal('modal-dm-qms-capa')">✕</button>
+            </div>
+            <form onsubmit="submitNewDMCAPA(event)">
+                <div class="modal-body" style="display:grid; gap:10px; font-size:12px;">
+                    <div><label>Dispositif Médical * :</label><select id="capa-device-select" required style="width:100%; padding:6px;"></select></div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                        <div>
+                            <label>Origine :</label>
+                            <select id="capa-source" style="width:100%; padding:6px;">
+                                <option value="non_conformite_prod">Non-conformité Production</option>
+                                <option value="reclamation">Réclamation Client</option>
+                                <option value="materiovigilance">Incident Matériovigilance</option>
+                                <option value="audit_iso13485">Audit ISO 13485</option>
+                            </select>
+                        </div>
+                        <div><label>Réf. source / N° Lot :</label><input type="text" id="capa-source-ref" placeholder="MV-2026-001" style="width:100%; padding:6px;"></div>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                        <div><label>N° Lot concerné :</label><input type="text" id="capa-lot" style="width:100%; padding:6px;"></div>
+                        <div>
+                            <label>Décision de maîtrise produit (Clause 8.3) :</label>
+                            <select id="capa-quarantine" style="width:100%; padding:6px;">
+                                <option value="quarantaine">Quarantaine préventive</option>
+                                <option value="rebut">Mise au rebut</option>
+                                <option value="reprise_validee">Reprise validée</option>
+                                <option value="derogation_dt">Dérogation exceptionnelle DT</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div><label>Description de l'écart / NC * :</label><textarea id="capa-desc" required rows="2" style="width:100%; padding:6px;"></textarea></div>
+                    <div><label>Plan d'Actions Correctives &amp; Préventives * :</label><textarea id="capa-plan" required rows="2" style="width:100%; padding:6px;"></textarea></div>
+                    <div><label>Responsable désigné :</label><input type="text" id="capa-resp" style="width:100%; padding:6px;"></div>
+                </div>
+                <div class="modal-footer" style="padding:12px 16px; border-top:1px solid var(--border-color); display:flex; justify-content:flex-end; gap:8px;">
+                    <button type="button" class="btn-pill" onclick="closeModal('modal-dm-qms-capa')">Annuler</button>
+                    <button type="submit" class="btn-pill" style="background:#7c3aed; color:white; border:none; font-weight:700;">Ouvrir CAPA (VOE Requise)</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- Scripts applicatifs modulaires (Zéro dépendance externe) -->
     <script src="/js/app.js?v=2026.11.23.11"></script>
     <script src="/js/auth.js?v=2026.11.23.11"></script>
@@ -5492,7 +5639,8 @@
     <script src="/js/referential.js?v=2026.11.23.8"></script>
     <script src="/js/corporate.js?v=2026.11.23.8"></script>
     <script src="/js/variations.js?v=2026.11.23.8"></script>
-    <script src="/js/dm.js?v=2026.11.22.1"></script>
+    <script src="/js/dm.js?v=2026.11.29.1"></script>
+    <script src="/js/dm_qms.js?v=2026.11.29.1"></script>
     <script src="/js/ged.js?v=2026.11.23.8"></script>
     <script src="/js/dossiers.js?v=2026.11.23.8"></script>
     <script src="/js/workflow.js?v=2026.11.18.11"></script>
