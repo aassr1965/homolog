@@ -49,6 +49,15 @@ const (
 	ActionAppointmentStatus         = "APPOINTMENT_STATUS_UPDATE"
 	ActionRegulatoryWatchCreate     = "REGULATORY_WATCH_CREATE"
 	ActionRegulatoryWatchUpdate     = "REGULATORY_WATCH_UPDATE"
+	ActionDMMDFCreate               = "DM_MDF_CREATE"
+	ActionDMMDFSeal                 = "DM_MDF_SEAL"
+	ActionDMMVIncidentCreate        = "DM_MV_INCIDENT_CREATE"
+	ActionDMMVIncidentNotify        = "DM_MV_INCIDENT_NOTIFY"
+	ActionDMComplaintCreate         = "DM_COMPLAINT_CREATE"
+	ActionDMComplaintEscalate       = "DM_COMPLAINT_ESCALATE_MV"
+	ActionDMCAPACreate              = "DM_CAPA_CREATE"
+	ActionDMCAPAVerifyVOE           = "DM_CAPA_VERIFY_VOE"
+	ActionDMCAPAClose               = "DM_CAPA_CLOSE"
 )
 
 // Entry représente les données à consigner dans l'Audit Trail
