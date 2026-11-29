@@ -25,6 +25,8 @@ async function initDMDashboard() {
         await loadDMDevices();
     } else if (currentDMTab === 'regularization') {
         await loadDMRegularizations();
+    } else if (currentDMTab === 'iso13485') {
+        await loadDMISO13485Dashboard();
     } else {
         await loadDMModifications();
     }
@@ -35,13 +37,18 @@ function updateDMToolbar() {
     const tb = document.getElementById("main-toolbar") || document.getElementById("toolbar-actions");
     if (!tb) return;
 
+    const tabsHtml = `
+        <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+            <button class="btn-pill ${currentDMTab === 'homologation' ? 'active' : ''}" onclick="switchDMTab('homologation')">🩺 Portefeuille (6 Sections)</button>
+            <button class="btn-pill ${currentDMTab === 'regularization' ? 'active' : ''}" onclick="switchDMTab('regularization')">⏱️ Mesures Transitoires</button>
+            <button class="btn-pill ${currentDMTab === 'modifications' ? 'active' : ''}" onclick="switchDMTab('modifications')">🔄 Modifications Post-Homol.</button>
+            <button class="btn-pill ${currentDMTab === 'iso13485' ? 'active' : ''}" onclick="switchDMTab('iso13485')">🛡️ SMQ ISO 13485:2016</button>
+        </div>
+    `;
+
     if (currentDMTab === 'homologation') {
         tb.innerHTML = `
-            <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
-                <button class="btn-pill active" onclick="switchDMTab('homologation')">🩺 Portefeuille (6 Sections)</button>
-                <button class="btn-pill" onclick="switchDMTab('regularization')">⏱️ Mesures Transitoires</button>
-                <button class="btn-pill" onclick="switchDMTab('modifications')">🔄 Modifications Post-Homol.</button>
-            </div>
+            ${tabsHtml}
             <div style="margin-left:auto; display:flex; gap:8px; align-items:center; flex-shrink:0;">
                 <button class="btn-pill" data-perm="REF_EDIT" style="background:var(--accent-blue); color:white; border:none;" onclick="openNewDMModal()">➕ Nouveau DM</button>
                 <button class="btn-pill" onclick="loadDMDevices()">🔄 Actualiser</button>
@@ -50,24 +57,23 @@ function updateDMToolbar() {
         `;
     } else if (currentDMTab === 'regularization') {
         tb.innerHTML = `
-            <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
-                <button class="btn-pill" onclick="switchDMTab('homologation')">🩺 Portefeuille (6 Sections)</button>
-                <button class="btn-pill active" onclick="switchDMTab('regularization')">⏱️ Mesures Transitoires</button>
-                <button class="btn-pill" onclick="switchDMTab('modifications')">🔄 Modifications Post-Homol.</button>
-            </div>
+            ${tabsHtml}
             <div style="margin-left:auto; display:flex; gap:8px; align-items:center; flex-shrink:0;">
                 <button class="btn-pill" data-perm="REF_EDIT" style="background:#059669; color:white; border:none;" onclick="openNewDMRegularizationModal()">➕ Nouveau Suivi Régularisation</button>
                 <button class="btn-pill" style="background:#0284c7; color:white; border:none;" onclick="exportDMCanevasXLSX()">📊 Exporter Canevas Dérogatoire (.xlsx)</button>
                 <button class="btn-pill" onclick="loadDMRegularizations()">🔄 Actualiser</button>
             </div>
         `;
+    } else if (currentDMTab === 'iso13485') {
+        tb.innerHTML = `
+            ${tabsHtml}
+            <div style="margin-left:auto; display:flex; gap:8px; align-items:center; flex-shrink:0;">
+                <button class="btn-pill" onclick="loadDMISO13485Dashboard()">🔄 Actualiser SMQ</button>
+            </div>
+        `;
     } else {
         tb.innerHTML = `
-            <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
-                <button class="btn-pill" onclick="switchDMTab('homologation')">🩺 Portefeuille (6 Sections)</button>
-                <button class="btn-pill" onclick="switchDMTab('regularization')">⏱️ Mesures Transitoires</button>
-                <button class="btn-pill active" onclick="switchDMTab('modifications')">🔄 Modifications Post-Homol.</button>
-            </div>
+            ${tabsHtml}
             <div style="margin-left:auto; display:flex; gap:8px; align-items:center; flex-shrink:0;">
                 <button class="btn-pill" data-perm="REF_EDIT" style="background:var(--accent-blue); color:white; border:none;" onclick="openNewDMModificationModal()">➕ Nouvelle Modification DM</button>
                 <button class="btn-pill" onclick="loadDMModifications()">🔄 Actualiser</button>
@@ -83,6 +89,8 @@ function switchDMTab(tab) {
         loadDMDevices();
     } else if (tab === 'regularization') {
         loadDMRegularizations();
+    } else if (tab === 'iso13485') {
+        loadDMISO13485Dashboard();
     } else {
         loadDMModifications();
     }

@@ -101,6 +101,7 @@ func (db *DB) RunMigrations(ctx context.Context) error {
 		"migrations/042_anpp_form_drafts.sql",
 		"migrations/043_anpp_template_overrides.sql",
 		"migrations/044_public_leads.sql",
+		"migrations/045_iso13485_qms_md.sql",
 	}
 
 	for _, file := range migrationFiles {
