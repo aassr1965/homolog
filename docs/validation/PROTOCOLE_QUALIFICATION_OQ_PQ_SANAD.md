@@ -43,13 +43,14 @@
 
 ## 1. OBJET & PÉRIMÈTRE DE LA QUALIFICATION
 
-Le présent document formalise le protocole d'essais exhaustif permettant à un auditeur ou prestataire externe indépendant de vérifier et d'attester la conformité de l'application **SANAD PHARMA** aux spécifications fonctionnelles, aux exigences réglementaires de l'ANPP et aux règles d'intégrité des données (**21 CFR Part 11 / GAMP 5**).
+Le présent document formalise le protocole d'essais exhaustif permettant à un auditeur ou prestataire externe indépendant de vérifier et d'attester la conformité de l'application **SANAD PHARMA** aux spécifications fonctionnelles, aux exigences réglementaires de l'ANPP, aux règles d'intégrité des données (**21 CFR Part 11 / GAMP 5**) et aux exigences de validation des logiciels utilisés dans le cadre du Système de Management de la Qualité (**ISO 13485:2016 Clause 4.1.6**).
 
 Le périmètre couvre l'intégralité du cycle de vie des enregistrements électroniques :
 * La protection des accès et la séparation stricte des fonctions pharmaceutiques (SoD / RBAC).
 * L'immuabilité et la traçabilité intégrale des opérations (Audit Trail horodaté avec géolocalisation haute précision et chaînage cryptographique).
 * La signature électronique ayant valeur juridique probante.
 * L'absence d'altération, de falsification ou d'écrasement silencieux des données sensibles de santé.
+* La conformité du cycle de vie des Dispositifs Médicaux (homologation, réclamations, matériovigilance et SMQ ISO 13485).
 
 ---
 
@@ -377,6 +378,24 @@ Sur la mire de connexion, une boîte interactive intitulée **« ⚡ Comptes de 
 
 * **Résultat de l'Auditeur :** [ ] PASS  |  [ ] FAIL  |  [ ] DÉVIATION
 * **Preuve Documentaire :** `SCR-PQ-DM-04.png`
+
+---
+
+#### Test Ref : `PQ-DM-05`
+* **Titre :** Conformité SMQ ISO 13485:2016 — Circuit de Matériovigilance, Alertes Délais (48h/10j/30j) & Maîtrise des Réclamations DM.
+* **Exigence Réglementaire :** ISO 13485:2016 (Clauses 4.1.6, 4.2.3, 8.2.2, 8.2.3, 8.3, 8.5), Décret 20-324, Décret 98-43 (CNPM).
+* **Rôle Requis :** Responsable Qualité DM (`qa.manager@pharma.dz`) ou Pharmacien DT (`pharmacien.dt@pharma.dz`).
+
+| Étape | Action de l'Auditeur (Navigation UI) | Données d'Entrée | Résultat Attendu (Acceptance Criteria) |
+| :---: | :--- | :--- | :--- |
+| 1 | Dans le module Dispositifs Médicaux / Vigilance, ouvrir le sous-onglet **`🚨 Matériovigilance & Réclamations DM`**. | Clic sous-onglet | Le registre des signalements de matériovigilance et réclamations DM s'affiche avec les statuts : `Enquête en cours`, `Notification transmise ANPP/CNPM`, `Clôturé avec CAPA`. |
+| 2 | Cliquer sur **`➕ Déclarer un Incident / Réclamation DM`**. | Clic bouton | La modale de déclaration de matériovigilance s'ouvre, présentant les champs d'identification du produit (référence, n° lot, UDI), du déclarant et la criticité. |
+| 3 | Sélectionner la criticité : **`Menace grave pour la santé publique (SLA 48h)`** et renseigner la description de l'incident. | Saisie des données | L'horloge de surveillance réglementaire calcule l'échéance légale maximale à H+48 et affiche un badge rouge clignotant **`URGENCE 48H ANPP`**. |
+| 4 | Cliquer sur **`Générer Formulaire Officiel ANPP / CNPM`**. | Clic bouton | Le système génère le formulaire officiel de notification d'incident DM conforme aux modèles de l'ANPP et du CNPM, intégrant l'horodatage UTC et l'empreinte SHA-256. |
+| 5 | Apposer la signature électronique du Pharmacien DT avec ré-authentification 2FA. | Saisie code 2FA | 1. Le signalement est scellé 21 CFR Part 11.<br>2. L'événement `DM_VIGILANCE_SEAL` est gravé dans l'Audit Trail.<br>3. Le dossier de lot et le MDF (Medical Device File) sont automatiquement mis en observation. |
+
+* **Résultat de l'Auditeur :** [ ] PASS  |  [ ] FAIL  |  [ ] DÉVIATION
+* **Preuve Documentaire :** `SCR-PQ-DM-05.png`
 
 ---
 
