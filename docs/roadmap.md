@@ -40,8 +40,9 @@ gantt
     Moteur Variations ANPP & Impact Tree (2.4)       :done, p2_4, after p2_3, 4d
     Sanad Corporate & Agréments MIPH Tabadol (2.7)   :done, p2_7, after p2_4, 4d
     Espace Consultants & Extranet Fournisseur API (2.5):active, p2_5, after p2_7, 2d
-    Régularisation DM Décret 20-324 (2.6)            :p2_6, after p2_5, 3d
-    Recherche Plein Texte FTS Bilingue FR/AR (2.8)   :p2_8, after p2_7, 3d
+    Régularisation DM Décret 20-324 (2.6)            :done, p2_6, after p2_5, 3d
+    SMQ Dispositifs Médicaux ISO 13485:2016 (2.6bis) :p2_6bis, after p2_6, 3d
+    Recherche Plein Texte FTS Bilingue FR/AR (2.8)   :p2_8, after p2_6bis, 3d
     Console Super-Admin Éditeur Cloud SaaS (2.9)     :p2_9, after p2_8, 3d
     Mises à Jour Réglementaires Hors-Ligne .pkg (2.10):p2_10, after p2_9, 3d
     Contrôle Analytique & Libération Lot DCE (2.11)  :p2_11, after p2_10, 4d
@@ -431,6 +432,26 @@ gantt
   - Matrice d'impact normatif ISO (ISO 13485, ISO 14971, ISO 10993, ISO 11135, ISO 11607, ISO 14155) et calcul des redevances d'avenant BNA (150 000 DA).
 - [x] **Qualification & Recette Complète :** 100% de tests unitaires et d'intégration validés (`dm_test.go`, `dm_modification_test.go`), recette en direct sur navigateur vérifiée (`final_step_40.png`) et documentation de recette dédiée (`docs/recette_jalon_2_6.md`).
 
+### Jalon 2.6bis : Système de Management de la Qualité Dispositifs Médicaux ISO 13485:2016 (MDF, Matériovigilance Décret 20-324 & Réclamations DM)
+- [ ] **Dossier du Dispositif Médical (*Medical Device File - MDF / DMR / DHF*, Clauses 4.2.3 & 7.3.8) :**
+  - Assemblage automatisé et versionné du dossier technique maître pour chaque famille de DM : description produit, classification, étiquetage, spécifications de fabrication, validation de procédés et stérilisation (ISO 11135 / ISO 11137), stockage, manipulation et critères de libération qualité.
+  - Gestion de l'historique de conception (*DHF*) et traçabilité des vérifications/validations (V&V) avec scellement SHA-256.
+- [ ] **Module Matériovigilance & Signalements Réglementaires d'Urgence ANPP / CNPM (Clause 8.2.3 & Décret 20-324) :**
+  - Registre standardisé des incidents et quasi-incidents de matériovigilance survenus sur le territoire national ou à l'export.
+  - Horloge de surveillance légale avec alertes automatiques selon le SLA réglementaire :
+    - **48 heures :** Menace grave pour la santé publique.
+    - **10 jours calendaires :** Décès ou détérioration grave imprévue de l'état de santé.
+    - **30 jours calendaires :** Tout autre incident technique ou dérive de performance.
+  - Générateur automatique du Formulaire Officiel de Notification d'Incident DM pour la Direction DM de l'ANPP et le CNPM avec visa 2FA du Pharmacien DT.
+  - Registre des Mesures Correctives de Sécurité sur le Terrain (*FSCA / FSN*) avec suivi de diffusion hospitalière et retours de lots.
+- [ ] **Traitement des Réclamations Spécifiques DM (*Complaint Handling*, Clause 8.2.2) :**
+  - Guichet de saisie et de qualification des réclamations clients (officines, grossistes, PCH / hôpitaux) avec traçabilité du numéro de lot et du code UDI.
+  - Arbre de décision réglementaire obligatoire : qualification formelle de l'impact matériovigilance avec bascule automatique vers le circuit d'urgence ANPP ou vers l'instruction technique de non-conformité.
+  - Rapport d'investigation de cause racine et visa qualité.
+- [ ] **Maîtrise des Non-Conformités & CAPA avec Vérification d'Efficacité (*VOE*, Clauses 8.3 & 8.5) :**
+  - Traitement des non-conformités de production et stérilisation (mise en quarantaine, rebut, reprise validée ou dérogation tracée).
+  - Workflow CAPA intégrant l'étape normative bloquante de **Vérification d'Efficacité (VOE)** sur une période minimale d'observation (3 mois / 3 lots) avant clôture formelle 21 CFR Part 11.
+
 ### Jalon 2.7 : Module Sanad Corporate — Agréments des Établissements Pharmaceutiques (MIPH & Passerelle Tabadol)
 - [x] **Espaces Dédiés & Checklists pour les 4 Catégories d'Établissements (Décret exécutif 21-82) :**
   - **Établissements de Fabrication (Arrêté du 22/09/2025) :**
@@ -532,12 +553,13 @@ gantt
   - Cloisonnement hermétique empêchant toute lecture par les administrateurs système IT internes ou par l'éditeur en télémaintenance.
   - Procédure de rotation de clé (*Key Rotation*), séquestre à double contrôle (*Four-Eyes Principle* : Split-Key Shamir 2 sur 3 entre PDT, DG et tiers de confiance / séquestre physique) pour parer au risque d'indisponibilité du DT (anti *Bus Factor*), et mécanisme d'export sécurisé pour le Plan de Reprise d'Activité (PRA).
 
-### Jalon 2.13 : Pack de Qualification Logicielle & Dossier de Validation CSV (GAMP 5 / 21 CFR Part 11)
-- [ ] **Dossier Documentaire Opposable de Qualification pour Audits et Inspections ANPP/MIPH :**
-  - Rédaction des Spécifications des Besoins Utilisateur (*User Requirements Specifications - URS*) pour la GED BPF et le CTD.
+### Jalon 2.13 : Pack de Qualification Logicielle & Dossier de Validation CSV (GAMP 5 / 21 CFR Part 11 / ISO 13485 Clause 4.1.6)
+- [ ] **Dossier Documentaire Opposable de Qualification pour Audits et Inspections ANPP/MIPH & Organismes Notifiés :**
+  - Rédaction des Spécifications des Besoins Utilisateur (*User Requirements Specifications - URS*) pour la GED BPF, le CTD et le SMQ Dispositifs Médicaux.
   - Spécifications Fonctionnelles (*FS*) et Spécifications de Conception (*Design Specifications - DS*).
   - Protocoles et rapports de Qualification d'Installation (*IQ*), Qualification Opérationnelle (*OQ*) et Qualification de Performance (*PQ*).
-  - Matrice de Traçabilité des Exigences Réglementaires (*Requirements Traceability Matrix - RTM*) reliant chaque article réglementaire ANPP à son test automatisé.
+  - Matrice de Traçabilité des Exigences Réglementaires (*Requirements Traceability Matrix - RTM*) reliant chaque article réglementaire ANPP et clause ISO 13485 à son test automatisé.
+  - Dossier de validation logicielle opposable au titre de la **Clause 4.1.6 d'ISO 13485:2016** (Validation des logiciels du SMQ / ISO/TR 80002-2).
   - Analyse des risques système selon la méthodologie GAMP 5 (FMEA) et politique formelle de gestion des changements (*Change Control*).
 
 ### Jalon 2.14 : Salle d'Inspection Virtuelle & Mode "Inspection ANPP" (Inspection Readiness)

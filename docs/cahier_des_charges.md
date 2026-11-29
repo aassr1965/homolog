@@ -81,7 +81,7 @@ Conformément aux exigences de traçabilité descendante **GAMP 5 (V-Model / RTM
    - **Décret exécutif n° 20-324 du 6 Rabie Ethani 1442 correspondant au 22 novembre 2020** relatif aux modalités d'homologation des dispositifs médicaux à usage de la médecine humaine *(JORADP n° 71)*.
    - **Arrêté du 28 Ramadhan 1442 correspondant au 10 mai 2021** fixant la composition du dossier technique d'homologation des dispositifs médicaux à usage de la médecine humaine *(JORADP n° 48 — Classes I, IIa, IIb, III et DMDIV)*.
    - **Arrêté du 12 Dhou El Kaâda 1442 correspondant au 23 juin 2021** fixant les modalités de modification de la décision d'homologation des dispositifs médicaux à usage de la médecine humaine *(JORADP n° 62)*.
-   - Normes harmonisées : **ISO 13485** (SMQ Dispositifs Médicaux), **ISO 14971** (Gestion des risques), **ISO 10993** (Biocompatibilité).
+   - Normes harmonisées : **ISO 13485:2016** (Systèmes de management de la qualité des DM — Exigences à des fins réglementaires : Clauses 4.1.6 [Validation logiciels SMQ], 4.2.3 [Dossier DM], 7.3.8 [DHF], 7.3.9 [Change Control], 8.2.2 [Réclamations], 8.2.3 [Matériovigilance], 8.3 [Non-conformités] et 8.5 [CAPA]), **ISO 14971:2019** (Gestion des risques), **ISO 10993** (Biocompatibilité), **ISO 11607** (Emballage stérile), **ISO 11135 / 11137** (Stérilisation ETO/Radiation), **ISO 14155** (Investigation clinique).
 5. **Pilier 5 — Bonnes Pratiques Pharmaceutiques (GxP) :**
    - **Décret exécutif n° 22-247 du 26 Dhou El Kaâda 1443 correspondant au 26 juin 2022** fixant les règles de bonnes pratiques de fabrication des produits pharmaceutiques à usage de la médecine humaine *(JORADP n° 44 — Guide algérien des BPF aligné PIC/S & OMS)*.
    - Cahier des charges des **Bonnes Pratiques de Distribution en Gros (BPDG)** annexé à l'arrêté du 5 octobre 2021 ; Guides des **Bonnes Pratiques de Laboratoire (BPL)** du LNCPP ; **Bonnes Pratiques Cliniques (BPC)** et études de bioéquivalence.
@@ -1621,6 +1621,47 @@ Afin de permettre aux laboratoires de déployer **Sanad Pharma** soit uniquement
 ### 13.7 Habilitations & Formations sur SOP (Training Management)
 - **Déclenchement automatique depuis `Sanad Vault` :** Lorsqu'une SOP (`02_Assurance_Qualite`) passe au statut `en_vigueur` après signature DT, le système génère automatiquement les tâches de lecture et d'évaluation pour les collaborateurs des pôles concernés.
 - **Matrice d'habilitation :** Suivi en temps réel du taux de conformité de formation par utilisateur et par département, opposable lors des inspections ANPP.
+
+### 13.8 Extension Spécifique Dispositifs Médicaux — Système de Management de la Qualité ISO 13485:2016 (Sanad QMS-MD)
+Afin de répondre aux exigences spécifiques des fabricants et distributeurs de Dispositifs Médicaux (DM et DMDIV) soumis au **Décret exécutif n° 20-324** et certifiés selon la norme internationale **ISO 13485:2016**, Sanad Pharma intègre les 5 sous-modules opérationnels du SMQ DM :
+
+#### 13.8.1 Dossier du Dispositif Médical (*Medical Device File - MDF / DMR / DHF*, Clauses 4.2.3 & 7.3.8)
+- **Centralisation dynamique du MDF :** Consolidation continue pour chaque famille ou référence de DM de l'ensemble des éléments exigés par la clause 4.2.3 :
+  - Description générale, utilisation prévue, revendications cliniques, classification (I, IIa, IIb, III, DMDIV) et étiquetage/notice d'utilisation.
+  - Spécifications produit fini (plans cotés, nomenclature des composants, biomatériaux, biocompatibilité ISO 10993).
+  - Spécifications de fabrication (conditions environnementales, zonage salle propre ISO 7/8, procédés de conditionnement stérile ISO 11607 et validation de stérilisation ISO 11135 ETO / ISO 11137 Radiation).
+  - Spécifications de stockage, chaîne du froid et distribution.
+  - Procédures de contrôle qualité libératoire et d'échantillonnage.
+- **Dossier d'Historique de Conception (*Design History File - DHF*, Clause 7.3.8) :** Traçabilité complète des phases de conception, vérification/validation (*V&V*) et transfert industriel avec scellement immuable SHA-256.
+
+#### 13.8.2 Module Matériovigilance & Signalements Réglementaires d'Urgence ANPP / CNPM (Clause 8.2.3 & Décret 20-324)
+- **Registre officiel des incidents de matériovigilance :** Enregistrement standardisé de tout signalement survenu chez un patient, utilisateur ou praticien de santé (défaillance technique, dérive des performances, étiquetage inadéquat, incident grave ou décès).
+- **Moteur de compte à rebours légal d'alerte (SLA Réglementaire strict) :**
+  - **48 heures :** Menace grave pour la santé publique nécessitant une intervention immédiate.
+  - **10 jours calendaires :** Décès ou détérioration grave et imprévue de l'état de santé d'un patient/utilisateur.
+  - **30 jours calendaires :** Tous les autres incidents ou quasi-incidents techniques.
+- **Générateur officiel du Formulaire de Notification d'Incident DM :** Production automatique du formulaire réglementaire conforme aux exigences de l'ANPP (Direction DM) et du Centre National de Pharmacovigilance et de Matériovigilance (CNPM), avec horodatage certifié UTC+1 et visa légal 2FA du Pharmacien DT.
+- **Gestion des Mesures Correctives de Sécurité sur le Terrain (*Field Safety Corrective Action - FSCA*) :** Registre des avis de sécurité (*Field Safety Notice - FSN*), suivi des diffusions auprès des établissements de santé (PCH, CHU, cliniques) et traçabilité des retours/quarantaines.
+
+#### 13.8.3 Traitement des Réclamations Spécifiques DM (*Complaint Handling*, Clause 8.2.2)
+- **Guichet de recueil et qualification des réclamations :** Saisie des réclamations en provenance du réseau hospitalier, officinal ou des distributeurs avec traçabilité obligatoire du numéro de lot, de la référence fabricant et du code UDI (*Unique Device Identification*).
+- **Arbre de décision réglementaire obligatoire :** Évaluation formelle par l'Assurance Qualité : *« La réclamation implique-t-elle un incident ou risque d'incident de matériovigilance ? »* :
+  - Si **OUI** ➔ bascule automatique et immédiate dans le circuit d'alerte Matériovigilance (Section 13.8.2) avec déclenchement des délais d'urgence (48h/10j).
+  - Si **NON** ➔ instruction technique de non-conformité produit.
+- **Rapport d'investigation de cause racine :** Fiche d'expertise technique (problème matière, défaut d'emballage, avarie de transport, mésusage) avec visa du Responsable Qualité et du Pharmacien DT.
+
+#### 13.8.4 Maîtrise des Non-Conformités & CAPA DM avec Vérification d'Efficacité (Clauses 8.3 & 8.5)
+- **Traitement des produits non conformes en production et réception :** Procédure de mise en quarantaine immédiate, identification physique/logique, décision formelle tracée (rebut, reprise autorisée selon procédure validée, dérogation exceptionnelle visée par le DT).
+- **Circuit CAPA spécifique DM :** Déclenchement automatique depuis une réclamation récurrente, un incident de matériovigilance ou un écart d'audit ISO 13485.
+- **Étape bloquante de Vérification d'Efficacité (*Verification of Effectiveness — VOE*) :** Conformément à la clause 8.5.2, interdiction formelle de clôturer une CAPA sans une évaluation documentée de non-récurrence après une période d'observation minimale (ex: 3 mois ou 3 lots consécutifs).
+
+#### 13.8.5 Dossier de Validation Logicielle de SANAD PHARMA (Clause 4.1.6 ISO 13485:2016)
+- **Conformité normative du système informatisé :** La clause 4.1.6 d'ISO 13485 exige la validation formelle de tout logiciel intervenant dans le SMQ avant sa première utilisation.
+- **Fourniture du Pack de Validation CSV GAMP 5 / ISO/TR 80002-2 :** Mise à disposition du dossier documentaire officiel clé en main pour le laboratoire client :
+  - Spécifications des Exigences Utilisateurs (*URS*) et Spécifications Fonctionnelles (*FS*).
+  - Protocoles et rapports de Qualification d'Installation (*IQ*), Qualification Opérationnelle (*OQ*) et Qualification de Performance (*PQ*).
+  - Matrice de Traçabilité des Exigences Réglementaires (*RTM*) liant chaque clause d'ISO 13485 et du Décret 20-324 à ses tests automatisés.
+  - Dossier directement opposable aux auditeurs d'organismes notifiés (TÜV, BSI, G-MED) et aux inspecteurs de l'ANPP lors de la certification ou du renouvellement ISO 13485 de l'établissement.
 
 ---
 
