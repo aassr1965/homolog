@@ -1111,8 +1111,9 @@
         function openGEDDocumentPreviewFromFTS(docID) {
             const doc = lastGEDFTSSearchResults.find(x => x.id === docID);
             const title = (doc && (doc.title_fr || doc.document_code)) || 'Document GED';
+            const filename = (doc && doc.original_filename) || '';
             if (typeof openDocumentViewerModal === 'function') {
-                openDocumentViewerModal(docID, title);
+                openDocumentViewerModal(docID, title, null, filename);
             } else {
                 downloadGEDVersion(docID);
             }
