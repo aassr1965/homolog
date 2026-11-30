@@ -1436,7 +1436,7 @@ window.escapeHTML = escapeHtml;
         }
 
         // Visualiseur universel de documents & scans in-app (Agrandissable & Redimensionnable)
-        function openDocumentViewerModal(docId, docTitle, versionId) {
+        async function openDocumentViewerModal(docId, docTitle, versionId, filename) {
             if (!docId) {
                 if (typeof showNotifyModal === 'function') {
                     showNotifyModal("Document introuvable", "Aucun identifiant de pièce documentaire n'a été fourni.", "⚠️");
@@ -1448,6 +1448,7 @@ window.escapeHTML = escapeHtml;
 
             let url = `/api/v1/ged/documents/${docId}/download`;
             if (versionId) url += `?version_id=${encodeURIComponent(versionId)}`;
+            const dlUrl = url + (url.includes('?') ? '&' : '?') + 'download=1';
 
             const titleEl = document.getElementById("doc-preview-title");
             if (titleEl) {
@@ -1457,11 +1458,33 @@ window.escapeHTML = escapeHtml;
 
             const downloadBtn = document.getElementById("doc-preview-download-btn");
             if (downloadBtn) {
-                downloadBtn.href = url;
+                downloadBtn.href = dlUrl;
             }
 
             const iframe = document.getElementById("doc-preview-iframe");
             if (iframe) {
+                const lowerName = (filename || '').toLowerCase();
+                const isOfficeDoc = /\.(docx?|xlsx?|pptx?)$/i.test(lowerName);
+                if (isOfficeDoc) {
+                    iframe.removeAttribute("src");
+                    iframe.srcdoc = `<div style="font-family:sans-serif;padding:30px;color:#475569;text-align:center;">Chargement de l'aperçu textuel...</div>`;
+                    openModal("modal-doc-preview");
+                    try {
+                        const res = await fetch(`/api/v1/ged/documents/${docId}/preview-text`, { credentials: 'include' });
+                        if (res.ok) {
+                            const info = await res.json();
+                            const safeText = escapeHtml(info.extracted_text || 'Aucun contenu textuel extrait pour ce fichier. Utilisez le bouton Télécharger ci-dessus pour ouvrir le fichier original.');
+                            iframe.srcdoc = `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><style>body{font-family:'Segoe UI',Arial,sans-serif;margin:24px 32px;color:#1e293b;line-height:1.6;background:#fff;} .meta{background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:12px 16px;margin-bottom:18px;font-size:12px;} .content{white-space:pre-wrap;font-size:13px;background:#fff;border:1px solid #e2e8f0;padding:18px;border-radius:6px;}</style></head><body><div class="meta"><strong>${escapeHtml(info.title_fr || docTitle)}</strong> ${info.title_ar ? ' • <span dir="rtl">' + escapeHtml(info.title_ar) + '</span>' : ''}<br>Fichier : <code>${escapeHtml(info.original_filename || filename)}</code> • Version : <strong>${escapeHtml(info.current_version || '-')}</strong></div><div class="content" dir="auto">${safeText}</div></body></html>`;
+                        }
+                    } catch (e) {
+                        iframe.srcdoc = `<div style="font-family:sans-serif;padding:24px;color:#dc2626;">Aperçu textuel indisponible : ${escapeHtml(e.message)}</div>`;
+                    }
+                    setTimeout(() => {
+                        initModalWindowResizer('modal-doc-preview-dialog', 'modal-doc-preview-header', { minWidth: 480, minHeight: 360 });
+                    }, 60);
+                    return;
+                }
+                iframe.removeAttribute("srcdoc");
                 iframe.src = url;
             }
 
