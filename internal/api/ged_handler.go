@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"homolog/internal/audit"
 	"homolog/internal/auth"
 	"homolog/internal/domain"
+	"homolog/internal/ged"
 	"homolog/internal/repository"
 	"homolog/internal/storage"
 
@@ -298,6 +300,8 @@ func (h *GEDHandler) CreateDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.indexDocumentText(r.Context(), user.OrganizationID, createdDoc.ID, storagePath, initialVersion.OriginalFilename)
+
 	// Audit Trail ALCOA+
 	_, _ = h.auditService.Log(r.Context(), &audit.Entry{
 		OrganizationID: user.OrganizationID,
@@ -387,6 +391,8 @@ func (h *GEDHandler) UploadNewVersion(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+
+	h.indexDocumentText(r.Context(), user.OrganizationID, docID, storagePath, v.OriginalFilename)
 
 	_, _ = h.auditService.Log(r.Context(), &audit.Entry{
 		OrganizationID: user.OrganizationID,
@@ -557,17 +563,41 @@ func (h *GEDHandler) DownloadVersion(w http.ResponseWriter, r *http.Request) {
 	defer rc.Close()
 
 	// Protection contre Stored XSS :
-	// Seuls les documents PDF et les images matricielles (PNG, JPEG) peuvent être servis inline.
+	// Seuls les documents PDF, images matricielles (PNG, JPEG) et texte brut peuvent être servis inline.
 	// Tous les autres formats (HTML, SVG, binaires) sont forcés en attachment.
-	isSafeInline := v.MimeType == "application/pdf" || v.MimeType == "image/png" || v.MimeType == "image/jpeg"
+	mimeType := strings.TrimSpace(v.MimeType)
+	if mimeType == "" || mimeType == "application/octet-stream" {
+		switch strings.ToLower(filepath.Ext(v.OriginalFilename)) {
+		case ".pdf":
+			mimeType = "application/pdf"
+		case ".png":
+			mimeType = "image/png"
+		case ".jpg", ".jpeg":
+			mimeType = "image/jpeg"
+		case ".txt", ".md", ".csv", ".log":
+			mimeType = "text/plain; charset=utf-8"
+		default:
+			if mimeType == "" {
+				mimeType = "application/octet-stream"
+			}
+		}
+	}
+
+	isSafeInline := mimeType == "application/pdf" ||
+		mimeType == "image/png" ||
+		mimeType == "image/jpeg" ||
+		strings.HasPrefix(mimeType, "text/plain")
+	if strings.HasPrefix(mimeType, "text/") && !strings.Contains(strings.ToLower(mimeType), "charset=") {
+		mimeType += "; charset=utf-8"
+	}
 	disposition := "attachment"
-	if isSafeInline {
+	if isSafeInline && r.URL.Query().Get("download") != "1" {
 		disposition = "inline"
 	}
 	safeFilename := strings.ReplaceAll(strings.ReplaceAll(v.OriginalFilename, `"`, ""), "\n", "")
 	safeFilename = strings.ReplaceAll(safeFilename, "\r", "")
 
-	w.Header().Set("Content-Type", v.MimeType)
+	w.Header().Set("Content-Type", mimeType)
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`%s; filename=%q`, disposition, safeFilename))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Length", strconv.FormatInt(v.FileSizeBytes, 10))
@@ -952,5 +982,119 @@ func (h *GEDHandler) SignDocumentDT(w http.ResponseWriter, r *http.Request) {
 		"signature_seal": signatureSeal,
 		"signed_at":      now.Format(time.RFC3339),
 		"signatory":      user.FirstName + " " + user.LastName,
+	})
+}
+
+// indexDocumentText extrait et indexe le texte brut d'une pièce GED stockée dans le CAS
+func (h *GEDHandler) indexDocumentText(ctx context.Context, orgID, docID uuid.UUID, storagePath, filename string) {
+	if h.storageProvider == nil || storagePath == "" {
+		return
+	}
+	rc, err := h.storageProvider.Open(ctx, storagePath)
+	if err != nil {
+		return
+	}
+	defer rc.Close()
+
+	data, err := io.ReadAll(io.LimitReader(rc, 12*1024*1024))
+	if err != nil {
+		return
+	}
+	extracted := ged.ExtractText(filename, data)
+	if err := h.repo.UpdateExtractedText(ctx, orgID, docID, extracted); err != nil {
+		log.Printf("[WARN] Indexation FTS document %s échouée: %v", docID, err)
+	}
+}
+
+// SearchFullText exécute une recherche plein texte bilingue FR/AR dans le coffre-fort GED (Jalon 2.8)
+func (h *GEDHandler) SearchFullText(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if user == nil {
+		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
+		return
+	}
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	taxonomy := strings.TrimSpace(r.URL.Query().Get("taxonomy"))
+	limit := 30
+	if lStr := r.URL.Query().Get("limit"); lStr != "" {
+		if parsed, err := strconv.Atoi(lStr); err == nil && parsed > 0 {
+			limit = parsed
+		}
+	}
+
+	results, err := h.repo.SearchFullText(r.Context(), user.OrganizationID, q, taxonomy, limit)
+	if err != nil {
+		log.Printf("[ERREUR] SearchFullText: %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Erreur lors de la recherche plein texte GED")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"query":   q,
+		"total":   len(results),
+		"results": results,
+	})
+}
+
+// PreviewDocumentText retourne le texte extrait d'un document GED (.docx, .xlsx, .pdf, etc.) pour aperçu sécurisé en modale
+func (h *GEDHandler) PreviewDocumentText(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if user == nil {
+		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
+		return
+	}
+	if user.Role == string(domain.RoleAdminSystemeLocal) || user.Role == string(domain.RoleSuperAdminEditeur) {
+		writeJSONError(w, http.StatusForbidden, "Accès Zero-Trust refusé aux administrateurs techniques")
+		return
+	}
+
+	docID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant invalide")
+		return
+	}
+
+	doc, err := h.repo.GetDocumentByID(r.Context(), user.OrganizationID, docID)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "Document introuvable")
+		return
+	}
+
+	var extractedText string
+	if h.pool != nil {
+		_ = h.pool.QueryRow(r.Context(), `
+			SELECT COALESCE(extracted_text, '')
+			FROM ged_documents
+			WHERE id = $1 AND organization_id = $2
+		`, docID, user.OrganizationID).Scan(&extractedText)
+	}
+
+	if extractedText == "" && doc.LatestVersion != nil && h.storageProvider != nil {
+		if rc, openErr := h.storageProvider.Open(r.Context(), doc.LatestVersion.StoragePath); openErr == nil {
+			data, readErr := io.ReadAll(io.LimitReader(rc, 12*1024*1024))
+			_ = rc.Close()
+			if readErr == nil {
+				extractedText = ged.ExtractText(doc.LatestVersion.OriginalFilename, data)
+				_ = h.repo.UpdateExtractedText(r.Context(), user.OrganizationID, docID, extractedText)
+			}
+		}
+	}
+
+	origFilename := ""
+	mimeType := ""
+	if doc.LatestVersion != nil {
+		origFilename = doc.LatestVersion.OriginalFilename
+		mimeType = doc.LatestVersion.MimeType
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id":                doc.ID,
+		"title_fr":          doc.TitleFR,
+		"title_ar":          doc.TitleAR,
+		"document_code":     doc.DocumentCode,
+		"current_version":   doc.CurrentVersion,
+		"original_filename": origFilename,
+		"mime_type":         mimeType,
+		"extracted_text":    extractedText,
 	})
 }

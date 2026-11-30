@@ -399,6 +399,24 @@ Sur la mire de connexion, une boîte interactive intitulée **« ⚡ Comptes de 
 
 ---
 
+#### Test Ref : `PQ-GED-FTS-01`
+* **Titre :** Moteur de Recherche Plein Texte Bilingue FR/AR (PostgreSQL FTS) dans le Coffre-Fort GED.
+* **Exigence Réglementaire :** Jalon 2.8, ALCOA+ (Facilité d'accès & Retrouvabilité), Protection RBAC / Zero-Trust.
+* **Rôle Requis :** Responsable Affaires Réglementaires (`ra.lead@pharma.dz`) ou Pharmacien DT (`pharmacien.dt@pharma.dz`).
+
+| Étape | Action de l'Auditeur (Navigation UI) | Données d'Entrée | Résultat Attendu (Acceptance Criteria) |
+| :---: | :--- | :--- | :--- |
+| 1 | Ouvrir le module **`🗄️ GED BPF`** dans la barre latérale gauche. | Clic module | La barre d'outils affiche le champ de recherche plein texte **`🔍 Plein texte FR/AR (PDF, DOCX, XLSX)...`** et le bouton **`Chercher`**. |
+| 2 | Saisir un terme technique français présent dans un document PDF/DOCX (ex. `stériliser`) et cliquer sur **`Chercher`**. | `stériliser` | Le moteur PostgreSQL FTS retourne les documents correspondants (y compris les variantes lemmatisées comme `stérilisation`) avec l'extrait contextuel et le mot **surligné en jaune**. |
+| 3 | Saisir un terme arabe présent dans une notice bilingue (ex. `أموكسيسيلين`) et appuyer sur `Entrée`. | `أموكسيسيلين` | Le système retourne les documents contenant ce terme arabe avec affichage RTL de l'extrait surligné. |
+| 4 | Cliquer sur **`👁️ Ouvrir`** sur une ligne de résultat. | Clic bouton | La pièce s'ouvre directement dans la visionneuse sécurisée in-app. |
+| 5 | Vérifier avec un compte `consultant_externe` ou `admin_systeme_local`. | Requête `/api/v1/ged/search` | Le système bloque l'accès avec `HTTP 403 Forbidden` et journalise la tentative dans l'Audit Trail. |
+
+* **Résultat de l'Auditeur :** [ ] PASS  |  [ ] FAIL  |  [ ] DÉVIATION
+* **Preuve Documentaire :** `SCR-PQ-GED-FTS-01.png`
+
+---
+
 ### MODULE 08 : FABRICANTS ÉTRANGERS, CPP OMS & SECRET INDUSTRIEL (GUEST / BLACK-BOX)
 
 #### Test Ref : `PQ-CONF-01`
