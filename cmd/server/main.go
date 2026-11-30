@@ -171,6 +171,15 @@ func main() {
 		dmQMSHandler = api.NewDMQMSHandler(dmQMSRepo, auditService)
 		api.SeedDMQMSData(ctx, db.Pool)
 
+		// Indexation rétroactive FTS (Jalon 2.8) des documents GED existants
+		go func() {
+			bgCtx, bgCancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer bgCancel()
+			if count, err := repository.BackfillMissingFTSIndex(bgCtx, db.Pool, storageProvider); err == nil && count > 0 {
+				log.Printf("[FTS Jalon 2.8] %d documents GED indexés avec succès (FR/AR).", count)
+			}
+		}()
+
 		// Job de fond BPF : auto-libération des verrous de Check-out expirés (ALCOA+ "Timely")
 		// Toutes les 5 minutes, les sections verrouillées depuis plus de 30 min sont libérées
 		// avec entrée immuable dans l'audit trail de revue.
@@ -454,6 +463,7 @@ func main() {
 				protected.With(api.RequirePermission(auditService, domain.PermDocRead)).Get("/api/v1/ged/taxonomy", gedHandler.GetTaxonomy)
 
 				// Documents & Versions
+				protected.With(api.RequirePermission(auditService, domain.PermDocRead)).Get("/api/v1/ged/search", gedHandler.SearchFullText)
 				protected.With(api.RequirePermission(auditService, domain.PermDocRead)).Get("/api/v1/ged/documents", gedHandler.ListDocuments)
 				protected.With(api.RequireAnyPermission(auditService, domain.PermDocDraftMaker, domain.PermDocApprovePDT, domain.PermDossierCreate)).Post("/api/v1/ged/documents", gedHandler.CreateDocument)
 				protected.With(api.RequirePermission(auditService, domain.PermDocRead)).Get("/api/v1/ged/documents/{id}", gedHandler.GetDocument)

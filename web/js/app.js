@@ -726,6 +726,11 @@ window.escapeHTML = escapeHtml;
                         <option value="obsolete">Obsolète</option>
                     </select>
                     <button class="btn-pill" onclick="loadGEDDocuments(currentGEDTaxonomyPath)">🔄 Actualiser</button>
+                    <div style="display:flex; align-items:center; gap:4px;">
+                        <input type="text" id="ged-fts-input" placeholder="🔍 Plein texte FR/AR (PDF, DOCX, XLSX)..." onkeydown="if(event.key==='Enter') executeGEDFullTextSearch()" style="padding:4px 8px; font-size:11px; border:1px solid var(--border-color); border-radius:4px; background:var(--bg-surface); color:var(--text-main); width:235px;">
+                        <button class="btn-pill" style="background:#0f172a; color:white; border:none;" onclick="executeGEDFullTextSearch()">Chercher</button>
+                        <button class="btn-pill" id="btn-clear-ged-fts" style="display:none;" onclick="clearGEDFullTextSearch()" title="Réinitialiser recherche">✕</button>
+                    </div>
                     <button class="btn-pill" data-perm="AUDIT_VIEW" onclick="openAuditModal()">🛡️ Audit Trail</button>
                     <button class="btn-pill" onclick="togglePreviewPane()">👁️ Volet Aperçu (Alt+P)</button>
                     <div style="margin-left:auto; font-size:11px; color:var(--text-muted);" id="dossier-progress">

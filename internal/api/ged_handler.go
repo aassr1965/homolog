@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"homolog/internal/audit"
 	"homolog/internal/auth"
 	"homolog/internal/domain"
+	"homolog/internal/ged"
 	"homolog/internal/repository"
 	"homolog/internal/storage"
 
@@ -298,6 +300,8 @@ func (h *GEDHandler) CreateDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.indexDocumentText(r.Context(), user.OrganizationID, createdDoc.ID, storagePath, initialVersion.OriginalFilename)
+
 	// Audit Trail ALCOA+
 	_, _ = h.auditService.Log(r.Context(), &audit.Entry{
 		OrganizationID: user.OrganizationID,
@@ -387,6 +391,8 @@ func (h *GEDHandler) UploadNewVersion(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+
+	h.indexDocumentText(r.Context(), user.OrganizationID, docID, storagePath, v.OriginalFilename)
 
 	_, _ = h.auditService.Log(r.Context(), &audit.Entry{
 		OrganizationID: user.OrganizationID,
@@ -952,5 +958,56 @@ func (h *GEDHandler) SignDocumentDT(w http.ResponseWriter, r *http.Request) {
 		"signature_seal": signatureSeal,
 		"signed_at":      now.Format(time.RFC3339),
 		"signatory":      user.FirstName + " " + user.LastName,
+	})
+}
+
+// indexDocumentText extrait et indexe le texte brut d'une pièce GED stockée dans le CAS
+func (h *GEDHandler) indexDocumentText(ctx context.Context, orgID, docID uuid.UUID, storagePath, filename string) {
+	if h.storageProvider == nil || storagePath == "" {
+		return
+	}
+	rc, err := h.storageProvider.Open(ctx, storagePath)
+	if err != nil {
+		return
+	}
+	defer rc.Close()
+
+	data, err := io.ReadAll(io.LimitReader(rc, 12*1024*1024))
+	if err != nil {
+		return
+	}
+	extracted := ged.ExtractText(filename, data)
+	if err := h.repo.UpdateExtractedText(ctx, orgID, docID, extracted); err != nil {
+		log.Printf("[WARN] Indexation FTS document %s échouée: %v", docID, err)
+	}
+}
+
+// SearchFullText exécute une recherche plein texte bilingue FR/AR dans le coffre-fort GED (Jalon 2.8)
+func (h *GEDHandler) SearchFullText(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if user == nil {
+		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
+		return
+	}
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	taxonomy := strings.TrimSpace(r.URL.Query().Get("taxonomy"))
+	limit := 30
+	if lStr := r.URL.Query().Get("limit"); lStr != "" {
+		if parsed, err := strconv.Atoi(lStr); err == nil && parsed > 0 {
+			limit = parsed
+		}
+	}
+
+	results, err := h.repo.SearchFullText(r.Context(), user.OrganizationID, q, taxonomy, limit)
+	if err != nil {
+		log.Printf("[ERREUR] SearchFullText: %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Erreur lors de la recherche plein texte GED")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"query":   q,
+		"total":   len(results),
+		"results": results,
 	})
 }
