@@ -1000,3 +1000,115 @@
                 window.open(url, '_blank');
             }
         }
+
+        // ============================================================================
+        // MOTEUR DE RECHERCHE PLEIN TEXTE BILINGUE FR/AR (JALON 2.8 - POSTGRESQL FTS)
+        // ============================================================================
+
+        async function executeGEDFullTextSearch() {
+            const input = document.getElementById('ged-fts-input');
+            const clearBtn = document.getElementById('btn-clear-ged-fts');
+            if (!input) return;
+            const query = input.value.trim();
+            if (!query) {
+                clearGEDFullTextSearch();
+                return;
+            }
+            if (clearBtn) clearBtn.style.display = 'inline-flex';
+
+            const tbody = document.getElementById('doc-tbody');
+            if (tbody) {
+                tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:24px; color:var(--text-muted);">🔍 Recherche plein texte bilingue (FR/AR) en cours dans le coffre-fort...</td></tr>`;
+            }
+
+            try {
+                let url = `/api/v1/ged/search?q=${encodeURIComponent(query)}&limit=40`;
+                if (currentGEDTaxonomyPath) {
+                    url += `&taxonomy=${encodeURIComponent(currentGEDTaxonomyPath)}`;
+                }
+                const res = await fetch(url, { credentials: 'include' });
+                if (res.status === 401) {
+                    handleAuthExpired();
+                    return;
+                }
+                if (!res.ok) {
+                    const err = await res.json().catch(() => ({}));
+                    throw new Error(err.error || 'Erreur HTTP ' + res.status);
+                }
+                const data = await res.json();
+                renderGEDFTSSearchResults(data);
+            } catch (err) {
+                showToast('Erreur recherche plein texte : ' + err.message, 'error');
+            }
+        }
+
+        function clearGEDFullTextSearch() {
+            const input = document.getElementById('ged-fts-input');
+            const clearBtn = document.getElementById('btn-clear-ged-fts');
+            if (input) input.value = '';
+            if (clearBtn) clearBtn.style.display = 'none';
+            loadGEDDocuments(currentGEDTaxonomyPath, currentGEDStatusFilter);
+        }
+
+        function renderGEDFTSSearchResults(data) {
+            const thead = document.getElementById('table-head');
+            const tbody = document.getElementById('doc-tbody');
+            if (!thead || !tbody) return;
+
+            const results = data.results || [];
+            thead.innerHTML = `
+                <tr>
+                    <th style="width:14%;">Code / Version</th>
+                    <th style="width:26%;">Document (FR / AR)</th>
+                    <th style="width:18%;">Branche GED</th>
+                    <th style="width:32%;">Extrait &amp; Surlignage Plein Texte</th>
+                    <th style="width:10%; text-align:right;">Action</th>
+                </tr>
+            `;
+
+            if (results.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="5" style="text-align:center; padding:30px; color:var(--text-muted);">
+                            Aucun document trouvé pour <strong>"${escapeHtml(data.query || '')}"</strong> dans le contenu indexé (PDF, DOCX, XLSX, métadonnées FR/AR).
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = results.map(r => `
+                <tr data-doc-id="${r.id}" style="cursor:pointer;" onclick="openGEDDocumentPreviewFromFTS('${r.id}', '${escapeHtml(r.title_fr || r.document_code || 'Document')}')">
+                    <td>
+                        <div style="font-weight:700; color:var(--accent-blue);">${escapeHtml(r.document_code || '-')}</div>
+                        <div style="font-size:10px; color:var(--text-muted);">${escapeHtml(r.current_version)} • ${formatGEDStatusBadge(r.status)}</div>
+                    </td>
+                    <td>
+                        <div style="font-weight:600; color:var(--text-main);">${escapeHtml(r.title_fr)}</div>
+                        ${r.title_ar ? `<div dir="rtl" style="font-size:11px; color:var(--text-muted); margin-top:2px;">${escapeHtml(r.title_ar)}</div>` : ''}
+                        <div style="font-size:10px; color:var(--text-dim); margin-top:2px;">📎 ${escapeHtml(r.original_filename || '-')}</div>
+                    </td>
+                    <td style="font-size:10px; color:var(--text-muted);">${escapeHtml(r.taxonomy_path)}</td>
+                    <td style="font-size:11px; line-height:1.45; color:var(--text-main);">
+                        <style>.fts-highlight{background:#fef08a;color:#854d0e;padding:0 3px;border-radius:3px;font-weight:700;}</style>
+                        <div dir="auto">${r.snippet || '-'}</div>
+                    </td>
+                    <td style="text-align:right; white-space:nowrap;">
+                        <button class="btn-pill" style="font-size:10px;" onclick="event.stopPropagation(); openGEDDocumentPreviewFromFTS('${r.id}', '${escapeHtml(r.title_fr || r.document_code || 'Document')}')">👁️ Ouvrir</button>
+                    </td>
+                </tr>
+            `).join('');
+
+            const progEl = document.getElementById('dossier-progress');
+            if (progEl) {
+                progEl.innerHTML = `Recherche FTS : <strong>${results.length}</strong> résultat(s) pour « ${escapeHtml(data.query || '')} »`;
+            }
+        }
+
+        function openGEDDocumentPreviewFromFTS(docID, title) {
+            if (typeof openDocumentViewerModal === 'function') {
+                openDocumentViewerModal(docID, title);
+            } else {
+                downloadGEDVersion(docID);
+            }
+        }

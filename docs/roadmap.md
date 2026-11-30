@@ -42,7 +42,7 @@ gantt
     Espace Consultants & Extranet Fournisseur API (2.5):active, p2_5, after p2_7, 2d
     Régularisation DM Décret 20-324 (2.6)            :done, p2_6, after p2_5, 3d
     SMQ Dispositifs Médicaux ISO 13485:2016 (2.6bis) :done, p2_6bis, after p2_6, 3d
-    Recherche Plein Texte FTS Bilingue FR/AR (2.8)   :p2_8, after p2_6bis, 3d
+    Recherche Plein Texte FTS Bilingue FR/AR (2.8)   :done, p2_8, after p2_6bis, 3d
     Console Super-Admin Éditeur Cloud SaaS (2.9)     :p2_9, after p2_8, 3d
     Mises à Jour Réglementaires Hors-Ligne .pkg (2.10):p2_10, after p2_9, 3d
     Contrôle Analytique & Libération Lot DCE (2.11)  :p2_11, after p2_10, 4d
@@ -496,10 +496,10 @@ gantt
   - Dissociation explicite dans le modal de création des deux étapes d'agrément Fabrication (*Agrément Préalable de Réalisation* vs *Agrément d'Ouverture*).
   - Alimentation complète de la base de **Veille Juridique** (`regulatory_watch_items`) avec les 9 piliers réglementaires et déduplication SQL (`Migration 032`).
 
-### Jalon 2.8 : Moteur de Recherche Plein Texte Bilingue (PostgreSQL FTS)
-- [ ] Indexation textuelle automatique des documents PDF, Word (.docx) et Excel (.xlsx) déposés en GED.
-- [ ] Moteur de recherche plein texte PostgreSQL (`tsvector`/`tsquery`) supportant les requêtes en français et en arabe.
-- [ ] Surlignage dynamique des termes trouvés directement dans la vue tableau et le volet de prévisualisation.
+### Jalon 2.8 : Moteur de Recherche Plein Texte Bilingue (PostgreSQL FTS) — *[Terminé : Extracteur pur Go PDF/DOCX/XLSX, Index GIN FR/AR & Surlignage]*
+- [x] Indexation textuelle automatique des documents PDF, Word (.docx) et Excel (.xlsx) déposés en GED (`internal/ged/extractor.go` + Migration `046`).
+- [x] Moteur de recherche plein texte PostgreSQL (`tsvector`/`tsquery` + index GIN) supportant les requêtes en français (lemmatisation) et en arabe, avec cloisonnement RBAC.
+- [x] Surlignage dynamique des termes trouvés (`ts_headline` / `<mark class="fts-highlight">`) directement dans la vue tableau GED de *Pharma Explorer*.
 
 ### Jalon 2.9 : Console Super-Admin Éditeur & Abonnements Multi-Unités (Mode Cloud SaaS)
 - [ ] Interface d'administration multi-laboratoires et suivi du parc d'instances (`super_admin_editeur`).
