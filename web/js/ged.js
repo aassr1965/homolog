@@ -1005,6 +1005,8 @@
         // MOTEUR DE RECHERCHE PLEIN TEXTE BILINGUE FR/AR (JALON 2.8 - POSTGRESQL FTS)
         // ============================================================================
 
+        let lastGEDFTSSearchResults = [];
+
         async function executeGEDFullTextSearch() {
             const input = document.getElementById('ged-fts-input');
             const clearBtn = document.getElementById('btn-clear-ged-fts');
@@ -1056,6 +1058,7 @@
             if (!thead || !tbody) return;
 
             const results = data.results || [];
+            lastGEDFTSSearchResults = results;
             thead.innerHTML = `
                 <tr>
                     <th style="width:14%;">Code / Version</th>
@@ -1078,7 +1081,7 @@
             }
 
             tbody.innerHTML = results.map(r => `
-                <tr data-doc-id="${r.id}" style="cursor:pointer;" onclick="openGEDDocumentPreviewFromFTS('${r.id}', '${escapeHtml(r.title_fr || r.document_code || 'Document')}')">
+                <tr data-doc-id="${r.id}" style="cursor:pointer;" onclick="openGEDDocumentPreviewFromFTS('${r.id}')">
                     <td>
                         <div style="font-weight:700; color:var(--accent-blue);">${escapeHtml(r.document_code || '-')}</div>
                         <div style="font-size:10px; color:var(--text-muted);">${escapeHtml(r.current_version)} • ${formatGEDStatusBadge(r.status)}</div>
@@ -1094,7 +1097,7 @@
                         <div dir="auto">${r.snippet || '-'}</div>
                     </td>
                     <td style="text-align:right; white-space:nowrap;">
-                        <button class="btn-pill" style="font-size:10px;" onclick="event.stopPropagation(); openGEDDocumentPreviewFromFTS('${r.id}', '${escapeHtml(r.title_fr || r.document_code || 'Document')}')">👁️ Ouvrir</button>
+                        <button class="btn-pill" style="font-size:10px;" onclick="event.stopPropagation(); openGEDDocumentPreviewFromFTS('${r.id}')">👁️ Ouvrir</button>
                     </td>
                 </tr>
             `).join('');
@@ -1105,7 +1108,9 @@
             }
         }
 
-        function openGEDDocumentPreviewFromFTS(docID, title) {
+        function openGEDDocumentPreviewFromFTS(docID) {
+            const doc = lastGEDFTSSearchResults.find(x => x.id === docID);
+            const title = (doc && (doc.title_fr || doc.document_code)) || 'Document GED';
             if (typeof openDocumentViewerModal === 'function') {
                 openDocumentViewerModal(docID, title);
             } else {
