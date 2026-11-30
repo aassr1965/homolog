@@ -570,9 +570,10 @@
                         <div style="font-family:monospace; font-size:10px; color:var(--text-dim);" title="${escapeHtml(sha)}">${escapeHtml(sha.substring(0, 16))}...</div>
                         <div style="font-size:10px; color:var(--text-muted);">${escapeHtml(sizeKB)}</div>
                     </td>
-                    <td style="text-align:right;">
-                        <button class="btn-pill btn-zero-trust-pharma-doc" style="padding:2px 6px; font-size:10px;" onclick="selectGEDDocument('${escapeHtml(doc.id)}'); downloadGEDVersion('${escapeHtml(doc.id)}', '${v ? escapeHtml(v.id) : ''}')" title="Télécharger le fichier physique">📥</button>
-                        <button class="btn-pill" style="padding:2px 6px; font-size:10px;" onclick="selectGEDDocument('${escapeHtml(doc.id)}'); openGEDVersionsModal('${escapeHtml(doc.id)}')" title="Historique & Check-in">📜</button>
+                    <td style="text-align:right; white-space:nowrap;">
+                        <button class="btn-pill btn-zero-trust-pharma-doc" style="padding:2px 6px; font-size:10px; background:var(--accent-blue); color:white; border:none;" onclick="event.stopPropagation(); selectGEDDocument('${escapeHtml(doc.id)}'); previewGEDDocument('${escapeHtml(doc.id)}', '${v ? escapeHtml(v.id) : ''}')" title="Visualiser le contenu du document">👁️</button>
+                        <button class="btn-pill btn-zero-trust-pharma-doc" style="padding:2px 6px; font-size:10px;" onclick="event.stopPropagation(); selectGEDDocument('${escapeHtml(doc.id)}'); downloadGEDFileDirect('${escapeHtml(doc.id)}', '${v ? escapeHtml(v.id) : ''}')" title="Télécharger le fichier physique">📥</button>
+                        <button class="btn-pill" style="padding:2px 6px; font-size:10px;" onclick="event.stopPropagation(); selectGEDDocument('${escapeHtml(doc.id)}'); openGEDVersionsModal('${escapeHtml(doc.id)}')" title="Historique & Check-in">📜</button>
                         ${doc.is_locked ? 
                             `<button class="btn-pill" style="padding:2px 6px; font-size:10px; color:var(--accent-red);" onclick="selectGEDDocument('${escapeHtml(doc.id)}'); handleCancelCheckOutGED('${escapeHtml(doc.id)}')" title="Annuler le verrouillage">🔓</button>` :
                             `<button class="btn-pill" style="padding:2px 6px; font-size:10px;" onclick="selectGEDDocument('${escapeHtml(doc.id)}'); handleCheckOutGED('${escapeHtml(doc.id)}')" title="Verrouiller pour édition (Check-out)">🔒</button>`
@@ -646,7 +647,8 @@
                 </div>
 
                 <div style="display:flex; flex-direction:column; gap:6px; margin-top:12px;">
-                    <button class="btn-pill btn-zero-trust-pharma-doc" style="width:100%; background:var(--accent-blue); color:white; border:none;" onclick="downloadGEDVersion('${doc.id}', '${v ? v.id : ''}')">📥 Télécharger la Pièce (CAS)</button>
+                    <button class="btn-pill btn-zero-trust-pharma-doc" style="width:100%; background:var(--accent-blue); color:white; border:none;" onclick="previewGEDDocument('${doc.id}', '${v ? v.id : ''}')">👁️ Visualiser le Contenu (In-App)</button>
+                    <button class="btn-pill btn-zero-trust-pharma-doc" style="width:100%;" onclick="downloadGEDFileDirect('${doc.id}', '${v ? v.id : ''}')">📥 Télécharger la Pièce (CAS)</button>
                     <button class="btn-pill" style="width:100%;" onclick="openGEDVersionsModal('${doc.id}')">📜 Consulter les Versions &amp; Check-in</button>
                     ${doc.status === 'brouillon' ? `<button class="btn-pill" style="width:100%;" onclick="handleStatusChangeGED('${doc.id}', 'en_revue')">🔄 Soumettre pour Revue</button>` : ''}
                     ${doc.status === 'en_revue' ? `<button class="btn-pill" style="width:100%;" onclick="handleStatusChangeGED('${doc.id}', 'en_approbation_dt')">📤 Transmettre pour Approbation PDT</button>` : ''}
@@ -971,6 +973,31 @@
             } catch (err) {
                 showNotifyModal("Échec de Signature BPF", err.message, "⚠️");
             }
+        }
+
+        function previewGEDDocument(docID, versionID) {
+            if (typeof hasRole === 'function' && hasRole('admin_systeme_local', 'super_admin_editeur')) {
+                downloadGEDVersion(docID, versionID);
+                return;
+            }
+            const doc = (currentGEDDocuments || []).find(d => d.id === docID);
+            const title = (doc && (doc.title_fr || doc.document_code)) || 'Document GED';
+            const filename = (doc && doc.latest_version && doc.latest_version.original_filename) || '';
+            if (typeof openDocumentViewerModal === 'function') {
+                openDocumentViewerModal(docID, title, versionID, filename);
+            } else {
+                downloadGEDVersion(docID, versionID);
+            }
+        }
+
+        function downloadGEDFileDirect(docID, versionID) {
+            if (typeof hasRole === 'function' && hasRole('admin_systeme_local', 'super_admin_editeur')) {
+                downloadGEDVersion(docID, versionID);
+                return;
+            }
+            let url = `/api/v1/ged/documents/${docID}/download?download=1`;
+            if (versionID) url += `&version_id=${encodeURIComponent(versionID)}`;
+            window.open(url, '_blank');
         }
 
         function downloadGEDVersion(docID, versionID) {
