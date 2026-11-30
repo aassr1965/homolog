@@ -587,6 +587,9 @@ func (h *GEDHandler) DownloadVersion(w http.ResponseWriter, r *http.Request) {
 		mimeType == "image/png" ||
 		mimeType == "image/jpeg" ||
 		strings.HasPrefix(mimeType, "text/plain")
+	if strings.HasPrefix(mimeType, "text/") && !strings.Contains(strings.ToLower(mimeType), "charset=") {
+		mimeType += "; charset=utf-8"
+	}
 	disposition := "attachment"
 	if isSafeInline && r.URL.Query().Get("download") != "1" {
 		disposition = "inline"
