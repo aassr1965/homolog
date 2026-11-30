@@ -570,9 +570,10 @@
                         <div style="font-family:monospace; font-size:10px; color:var(--text-dim);" title="${escapeHtml(sha)}">${escapeHtml(sha.substring(0, 16))}...</div>
                         <div style="font-size:10px; color:var(--text-muted);">${escapeHtml(sizeKB)}</div>
                     </td>
-                    <td style="text-align:right;">
-                        <button class="btn-pill btn-zero-trust-pharma-doc" style="padding:2px 6px; font-size:10px;" onclick="selectGEDDocument('${escapeHtml(doc.id)}'); downloadGEDVersion('${escapeHtml(doc.id)}', '${v ? escapeHtml(v.id) : ''}')" title="Télécharger le fichier physique">📥</button>
-                        <button class="btn-pill" style="padding:2px 6px; font-size:10px;" onclick="selectGEDDocument('${escapeHtml(doc.id)}'); openGEDVersionsModal('${escapeHtml(doc.id)}')" title="Historique & Check-in">📜</button>
+                    <td style="text-align:right; white-space:nowrap;">
+                        <button class="btn-pill btn-zero-trust-pharma-doc" style="padding:2px 6px; font-size:10px; background:var(--accent-blue); color:white; border:none;" onclick="event.stopPropagation(); selectGEDDocument('${escapeHtml(doc.id)}'); previewGEDDocument('${escapeHtml(doc.id)}', '${v ? escapeHtml(v.id) : ''}')" title="Visualiser le contenu du document">👁️</button>
+                        <button class="btn-pill btn-zero-trust-pharma-doc" style="padding:2px 6px; font-size:10px;" onclick="event.stopPropagation(); selectGEDDocument('${escapeHtml(doc.id)}'); downloadGEDFileDirect('${escapeHtml(doc.id)}', '${v ? escapeHtml(v.id) : ''}')" title="Télécharger le fichier physique">📥</button>
+                        <button class="btn-pill" style="padding:2px 6px; font-size:10px;" onclick="event.stopPropagation(); selectGEDDocument('${escapeHtml(doc.id)}'); openGEDVersionsModal('${escapeHtml(doc.id)}')" title="Historique & Check-in">📜</button>
                         ${doc.is_locked ? 
                             `<button class="btn-pill" style="padding:2px 6px; font-size:10px; color:var(--accent-red);" onclick="selectGEDDocument('${escapeHtml(doc.id)}'); handleCancelCheckOutGED('${escapeHtml(doc.id)}')" title="Annuler le verrouillage">🔓</button>` :
                             `<button class="btn-pill" style="padding:2px 6px; font-size:10px;" onclick="selectGEDDocument('${escapeHtml(doc.id)}'); handleCheckOutGED('${escapeHtml(doc.id)}')" title="Verrouiller pour édition (Check-out)">🔒</button>`
@@ -646,7 +647,8 @@
                 </div>
 
                 <div style="display:flex; flex-direction:column; gap:6px; margin-top:12px;">
-                    <button class="btn-pill btn-zero-trust-pharma-doc" style="width:100%; background:var(--accent-blue); color:white; border:none;" onclick="downloadGEDVersion('${doc.id}', '${v ? v.id : ''}')">📥 Télécharger la Pièce (CAS)</button>
+                    <button class="btn-pill btn-zero-trust-pharma-doc" style="width:100%; background:var(--accent-blue); color:white; border:none;" onclick="previewGEDDocument('${doc.id}', '${v ? v.id : ''}')">👁️ Visualiser le Contenu (In-App)</button>
+                    <button class="btn-pill btn-zero-trust-pharma-doc" style="width:100%;" onclick="downloadGEDFileDirect('${doc.id}', '${v ? v.id : ''}')">📥 Télécharger la Pièce (CAS)</button>
                     <button class="btn-pill" style="width:100%;" onclick="openGEDVersionsModal('${doc.id}')">📜 Consulter les Versions &amp; Check-in</button>
                     ${doc.status === 'brouillon' ? `<button class="btn-pill" style="width:100%;" onclick="handleStatusChangeGED('${doc.id}', 'en_revue')">🔄 Soumettre pour Revue</button>` : ''}
                     ${doc.status === 'en_revue' ? `<button class="btn-pill" style="width:100%;" onclick="handleStatusChangeGED('${doc.id}', 'en_approbation_dt')">📤 Transmettre pour Approbation PDT</button>` : ''}
@@ -973,6 +975,31 @@
             }
         }
 
+        function previewGEDDocument(docID, versionID) {
+            if (typeof hasRole === 'function' && hasRole('admin_systeme_local', 'super_admin_editeur')) {
+                downloadGEDVersion(docID, versionID);
+                return;
+            }
+            const doc = (currentGEDDocuments || []).find(d => d.id === docID);
+            const title = (doc && (doc.title_fr || doc.document_code)) || 'Document GED';
+            const filename = (doc && doc.latest_version && doc.latest_version.original_filename) || '';
+            if (typeof openDocumentViewerModal === 'function') {
+                openDocumentViewerModal(docID, title, versionID, filename);
+            } else {
+                downloadGEDVersion(docID, versionID);
+            }
+        }
+
+        function downloadGEDFileDirect(docID, versionID) {
+            if (typeof hasRole === 'function' && hasRole('admin_systeme_local', 'super_admin_editeur')) {
+                downloadGEDVersion(docID, versionID);
+                return;
+            }
+            let url = `/api/v1/ged/documents/${docID}/download?download=1`;
+            if (versionID) url += `&version_id=${encodeURIComponent(versionID)}`;
+            window.open(url, '_blank');
+        }
+
         function downloadGEDVersion(docID, versionID) {
             // Guardrail client : Zero-Trust IT isolation pour les profils techniques
             if (typeof hasRole === 'function' && hasRole('admin_systeme_local', 'super_admin_editeur')) {
@@ -998,5 +1025,123 @@
                 let url = `/api/v1/ged/documents/${docID}/download`;
                 if (versionID) url += `?version_id=${encodeURIComponent(versionID)}`;
                 window.open(url, '_blank');
+            }
+        }
+
+        // ============================================================================
+        // MOTEUR DE RECHERCHE PLEIN TEXTE BILINGUE FR/AR (JALON 2.8 - POSTGRESQL FTS)
+        // ============================================================================
+
+        let lastGEDFTSSearchResults = [];
+
+        async function executeGEDFullTextSearch() {
+            const input = document.getElementById('ged-fts-input');
+            const clearBtn = document.getElementById('btn-clear-ged-fts');
+            if (!input) return;
+            const query = input.value.trim();
+            if (!query) {
+                clearGEDFullTextSearch();
+                return;
+            }
+            if (clearBtn) clearBtn.style.display = 'inline-flex';
+
+            const tbody = document.getElementById('doc-tbody');
+            if (tbody) {
+                tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:24px; color:var(--text-muted);">🔍 Recherche plein texte bilingue (FR/AR) en cours dans le coffre-fort...</td></tr>`;
+            }
+
+            try {
+                let url = `/api/v1/ged/search?q=${encodeURIComponent(query)}&limit=40`;
+                if (currentGEDTaxonomyPath) {
+                    url += `&taxonomy=${encodeURIComponent(currentGEDTaxonomyPath)}`;
+                }
+                const res = await fetch(url, { credentials: 'include' });
+                if (res.status === 401) {
+                    handleAuthExpired();
+                    return;
+                }
+                if (!res.ok) {
+                    const err = await res.json().catch(() => ({}));
+                    throw new Error(err.error || 'Erreur HTTP ' + res.status);
+                }
+                const data = await res.json();
+                renderGEDFTSSearchResults(data);
+            } catch (err) {
+                showToast('Erreur recherche plein texte : ' + err.message, 'error');
+            }
+        }
+
+        function clearGEDFullTextSearch() {
+            const input = document.getElementById('ged-fts-input');
+            const clearBtn = document.getElementById('btn-clear-ged-fts');
+            if (input) input.value = '';
+            if (clearBtn) clearBtn.style.display = 'none';
+            loadGEDDocuments(currentGEDTaxonomyPath, currentGEDStatusFilter);
+        }
+
+        function renderGEDFTSSearchResults(data) {
+            const thead = document.getElementById('table-head');
+            const tbody = document.getElementById('doc-tbody');
+            if (!thead || !tbody) return;
+
+            const results = data.results || [];
+            lastGEDFTSSearchResults = results;
+            thead.innerHTML = `
+                <tr>
+                    <th style="width:14%;">Code / Version</th>
+                    <th style="width:26%;">Document (FR / AR)</th>
+                    <th style="width:18%;">Branche GED</th>
+                    <th style="width:32%;">Extrait &amp; Surlignage Plein Texte</th>
+                    <th style="width:10%; text-align:right;">Action</th>
+                </tr>
+            `;
+
+            if (results.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="5" style="text-align:center; padding:30px; color:var(--text-muted);">
+                            Aucun document trouvé pour <strong>"${escapeHtml(data.query || '')}"</strong> dans le contenu indexé (PDF, DOCX, XLSX, métadonnées FR/AR).
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = results.map(r => `
+                <tr data-doc-id="${r.id}" style="cursor:pointer;" onclick="openGEDDocumentPreviewFromFTS('${r.id}')">
+                    <td>
+                        <div style="font-weight:700; color:var(--accent-blue);">${escapeHtml(r.document_code || '-')}</div>
+                        <div style="font-size:10px; color:var(--text-muted);">${escapeHtml(r.current_version)} • ${formatGEDStatusBadge(r.status)}</div>
+                    </td>
+                    <td>
+                        <div style="font-weight:600; color:var(--text-main);">${escapeHtml(r.title_fr)}</div>
+                        ${r.title_ar ? `<div dir="rtl" style="font-size:11px; color:var(--text-muted); margin-top:2px;">${escapeHtml(r.title_ar)}</div>` : ''}
+                        <div style="font-size:10px; color:var(--text-dim); margin-top:2px;">📎 ${escapeHtml(r.original_filename || '-')}</div>
+                    </td>
+                    <td style="font-size:10px; color:var(--text-muted);">${escapeHtml(r.taxonomy_path)}</td>
+                    <td style="font-size:11px; line-height:1.45; color:var(--text-main);">
+                        <style>.fts-highlight{background:#fef08a;color:#854d0e;padding:0 3px;border-radius:3px;font-weight:700;}</style>
+                        <div dir="auto">${r.snippet || '-'}</div>
+                    </td>
+                    <td style="text-align:right; white-space:nowrap;">
+                        <button class="btn-pill" style="font-size:10px;" onclick="event.stopPropagation(); openGEDDocumentPreviewFromFTS('${r.id}')">👁️ Ouvrir</button>
+                    </td>
+                </tr>
+            `).join('');
+
+            const progEl = document.getElementById('dossier-progress');
+            if (progEl) {
+                progEl.innerHTML = `Recherche FTS : <strong>${results.length}</strong> résultat(s) pour « ${escapeHtml(data.query || '')} »`;
+            }
+        }
+
+        function openGEDDocumentPreviewFromFTS(docID) {
+            const doc = lastGEDFTSSearchResults.find(x => x.id === docID);
+            const title = (doc && (doc.title_fr || doc.document_code)) || 'Document GED';
+            const filename = (doc && doc.original_filename) || '';
+            if (typeof openDocumentViewerModal === 'function') {
+                openDocumentViewerModal(docID, title, null, filename);
+            } else {
+                downloadGEDVersion(docID);
             }
         }
