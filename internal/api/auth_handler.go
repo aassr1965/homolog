@@ -17,6 +17,7 @@ import (
 	"homolog/internal/auth"
 	"homolog/internal/config"
 	"homolog/internal/domain"
+	"homolog/internal/repository"
 )
 
 // AuthHandler gère les requêtes d'authentification et de signature 21 CFR Part 11
@@ -308,6 +309,34 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 		perms = []string{}
 	}
 
+	features := map[string]bool{
+		"eqms_enabled":          true,
+		"ai_assistant_enabled":  true,
+		"fts_enabled":           true,
+		"multi_unit_dt_enabled": false,
+	}
+	subStatus := "active"
+	daysRemaining := 365
+	dtUnitsCount := 1
+	if h.pool != nil {
+		saasRepo := repository.NewSaaSRepository(h.pool)
+		if st, f, sub, err := saasRepo.GetTenantStatusAndFeatures(r.Context(), user.OrganizationID); err == nil {
+			subStatus = string(st)
+			features["eqms_enabled"] = f.EQMSEnabled
+			features["ai_assistant_enabled"] = f.AIAssistantEnabled
+			features["fts_enabled"] = f.FTSEnabled
+			features["multi_unit_dt_enabled"] = f.MultiUnitDTEnabled
+			if sub != nil {
+				daysRemaining = sub.DaysRemaining
+			}
+		}
+		if user.Role == string(domain.RoleDirecteurTechnique) {
+			if units, err := saasRepo.ListDTGroupeUnits(r.Context(), user.UserID, user.OrganizationID); err == nil {
+				dtUnitsCount = len(units)
+			}
+		}
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"user": map[string]any{
@@ -320,12 +349,16 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 			"permissions_version":   user.PermissionsVersion,
 			"is_technical_director": user.Role == string(domain.RoleDirecteurTechnique),
 			"has_2fa":               user.TOTPEnabled,
+			"dt_units_count":        dtUnitsCount,
 		},
 		"organization": map[string]any{
 			"id":   user.OrganizationID,
 			"slug": user.OrganizationSlug,
 			"name": user.OrganizationName,
 		},
+		"features":             features,
+		"subscription_status":  subStatus,
+		"days_remaining":       daysRemaining,
 		"dev_switcher_enabled": h.cfg == nil || h.cfg.DevSwitcherEnabled(),
 		"pitch_deck_enabled":   h.cfg == nil || h.cfg.PitchDeckEnabled(),
 	})

@@ -272,6 +272,9 @@ const mockAuditTrail = [
                     const data = await res.json();
                     currentUser = data.user;
                     currentOrg = data.organization;
+                    if (data.features) window.tenantFeatures = data.features;
+                    if (data.subscription_status) window.subscriptionStatus = data.subscription_status;
+                    if (data.days_remaining !== undefined) window.daysRemaining = data.days_remaining;
                     if (data.dev_switcher_enabled === false) {
                         const switcher = document.getElementById("dev-role-switcher-container");
                         if (switcher) switcher.style.display = "none";
@@ -717,15 +720,33 @@ const mockAuditTrail = [
                 if (btnExp) btnExp.style.display = 'none';
             }
 
-            // Garde-Fou Zero-Trust & Univers Dédié Administrateur Système (SYS_MAINT / CDC Section 7.1) :
-            const isSystemAdmin = hasRole('admin_systeme_local', 'super_admin_editeur');
-            if (isSystemAdmin) {
-                // Masquer tous les univers métier pharmaceutiques pour l'administrateur IT (Zero-Trust strict)
-                ['act-ref', 'act-ctd', 'act-variations', 'act-dm', 'act-ged', 'act-admin'].forEach(id => {
+            // Garde-Fou Zero-Trust & Univers Dédié Super-Admin Éditeur vs Admin Système Local :
+            const isSuperAdmin = hasRole('super_admin_editeur');
+            const isSystemAdmin = hasRole('admin_systeme_local');
+            if (isSuperAdmin) {
+                ['act-ref', 'act-corporate', 'act-ctd', 'act-deficiencies', 'act-variations', 'act-dm', 'act-ged', 'act-admin', 'act-sys', 'act-parapheur'].forEach(id => {
                     const el = document.getElementById(id);
                     if (el) el.style.display = 'none';
                 });
-                ['mob-act-ref', 'mob-act-ctd', 'mob-act-variations', 'mob-act-dm', 'mob-act-ged', 'mob-act-admin'].forEach(id => {
+                ['mob-act-ref', 'mob-act-corporate', 'mob-act-ctd', 'mob-act-deficiencies', 'mob-act-variations', 'mob-act-dm', 'mob-act-ged', 'mob-act-admin', 'mob-act-sys', 'mob-act-parapheur'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.style.display = 'none';
+                });
+                const actSA = document.getElementById('act-super-admin');
+                if (actSA) actSA.style.display = '';
+                const mobSA = document.getElementById('mob-act-super-admin');
+                if (mobSA) mobSA.style.display = '';
+
+                if (currentDomain !== 'super-admin' && currentDomain !== 'audit') {
+                    setTimeout(() => switchDomainModule('super-admin'), 10);
+                }
+            } else if (isSystemAdmin) {
+                // Masquer tous les univers métier pharmaceutiques pour l'administrateur IT (Zero-Trust strict)
+                ['act-ref', 'act-corporate', 'act-ctd', 'act-deficiencies', 'act-variations', 'act-dm', 'act-ged', 'act-admin', 'act-super-admin'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.style.display = 'none';
+                });
+                ['mob-act-ref', 'mob-act-corporate', 'mob-act-ctd', 'mob-act-deficiencies', 'mob-act-variations', 'mob-act-dm', 'mob-act-ged', 'mob-act-admin', 'mob-act-super-admin'].forEach(id => {
                     const el = document.getElementById(id);
                     if (el) el.style.display = 'none';
                 });
@@ -741,11 +762,22 @@ const mockAuditTrail = [
                     setTimeout(() => switchDomainModule('sys'), 10);
                 }
             } else {
-                // Pour les profils non-IT, masquer le Cockpit IT
-                const actSys = document.getElementById('act-sys');
-                if (actSys) actSys.style.display = 'none';
-                const mobSys = document.getElementById('mob-act-sys');
-                if (mobSys) mobSys.style.display = 'none';
+                // Pour les profils non-IT, masquer le Cockpit IT et Super-Admin
+                ['act-sys', 'mob-act-sys', 'act-super-admin', 'mob-act-super-admin'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.style.display = 'none';
+                });
+            }
+
+            // Bouton Abonnement & Factures DZD (Admin Labo & DT) + Sélecteur DT Groupe
+            const btnBilling = document.getElementById('btn-tenant-billing');
+            if (btnBilling) {
+                btnBilling.style.display = hasRole('admin_laboratoire', 'directeur_technique') ? '' : 'none';
+            }
+            const btnDT = document.getElementById('btn-dt-groupe-switcher');
+            if (btnDT) {
+                const showDT = hasRole('directeur_technique') && ((currentUser && currentUser.dt_units_count > 1) || (window.tenantFeatures && window.tenantFeatures.multi_unit_dt_enabled));
+                btnDT.style.display = showDT ? '' : 'none';
             }
         }
 
@@ -773,9 +805,12 @@ const mockAuditTrail = [
 
             // Vérification de sécurité de routage : Si le domaine actif est interdit, basculer vers un univers autorisé
             const isConsultant = hasRole('consultant_externe', 'consultant_cro_externe');
-            const isSysAdmin = hasRole('admin_systeme_local', 'super_admin_editeur') || hasPermission('SYS_MAINT');
+            const isSuperAdmin = hasRole('super_admin_editeur');
+            const isSysAdmin = hasRole('admin_systeme_local') || (!isSuperAdmin && hasPermission('SYS_MAINT'));
             let targetDomain = currentDomain || 'ref';
-            if (isConsultant) {
+            if (isSuperAdmin) {
+                targetDomain = 'super-admin';
+            } else if (isConsultant) {
                 targetDomain = 'ctd';
             } else if (isSysAdmin && !hasPermission('REF_VIEW')) {
                 targetDomain = 'sys';
@@ -880,10 +915,17 @@ const mockAuditTrail = [
                         localStorage.setItem('sanad_user_name', `${data.user.first_name || ''} ${data.user.last_name || ''}`.trim());
                     }
                     isSessionExpiredState = false;
+                    if (data.features) window.tenantFeatures = data.features;
+                    if (data.subscription_status) window.subscriptionStatus = data.subscription_status;
+                    if (data.days_remaining !== undefined) window.daysRemaining = data.days_remaining;
                     showAppView(data.user, data.organization);
                     btn.disabled = false;
                     btn.innerText = "Se connecter au cockpit ➔";
-                    switchDomainModule(currentDomain || 'ged');
+                    if (data.user && data.user.role === 'super_admin_editeur') {
+                        switchDomainModule('super-admin');
+                    } else {
+                        switchDomainModule(currentDomain || 'ged');
+                    }
                 } else {
                     errBox.innerText = data.error || "Identifiants invalides";
                     errBox.style.display = "block";
