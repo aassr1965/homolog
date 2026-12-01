@@ -176,21 +176,56 @@ type Subscription struct {
 
 // SaaSUnit représente une unité de production / organisation rattachée à un Compte Groupe.
 type SaaSUnit struct {
-	ID                  uuid.UUID `json:"id"`
-	SaaSAccountID       uuid.UUID `json:"saas_account_id"`
-	Slug                string    `json:"slug"`
-	LegalName           string    `json:"legal_name"`
-	MIPHLicenseNumber   string    `json:"miph_license_number"`
-	Subdomain           string    `json:"subdomain"`
-	CustomDomain        string    `json:"custom_domain"`
-	IsActive            bool      `json:"is_active"`
-	UsersCount          int       `json:"users_count"`
-	StorageUsedBytes    int64     `json:"storage_used_bytes"`
-	StorageQuotaBytes   int64     `json:"storage_quota_bytes"`
-	EQMSOverride        *bool     `json:"eqms_override"`
-	AIAssistantOverride *bool     `json:"ai_assistant_override"`
-	FTSOverride         *bool     `json:"fts_override"`
-	CreatedAt           time.Time `json:"created_at"`
+	ID                     uuid.UUID  `json:"id"`
+	SaaSAccountID          uuid.UUID  `json:"saas_account_id"`
+	Slug                   string     `json:"slug"`
+	LegalName              string     `json:"legal_name"`
+	MIPHLicenseNumber      string     `json:"miph_license_number"`
+	Subdomain              string     `json:"subdomain"`
+	CustomDomain           string     `json:"custom_domain"`
+	IsActive               bool       `json:"is_active"`
+	UsersCount             int        `json:"users_count"`
+	StorageUsedBytes       int64      `json:"storage_used_bytes"`
+	StorageQuotaBytes      int64      `json:"storage_quota_bytes"`
+	EQMSOverride           *bool      `json:"eqms_override"`
+	AIAssistantOverride    *bool      `json:"ai_assistant_override"`
+	FTSOverride            *bool      `json:"fts_override"`
+	IsolationMode          string     `json:"isolation_mode"` // shared_db | dedicated_silo
+	SiloBaseURL            string     `json:"silo_base_url,omitempty"`
+	SiloTokenConfigured    bool       `json:"silo_token_configured"`
+	SiloLastHealthAt       *time.Time `json:"silo_last_health_at,omitempty"`
+	SiloLastStatus         string     `json:"silo_last_status,omitempty"`
+	SiloLastVersion        string     `json:"silo_last_version,omitempty"`
+	SiloRemoteUsersCount   int        `json:"silo_remote_users_count"`
+	SiloRemoteStorageBytes int64      `json:"silo_remote_storage_bytes"`
+	CreatedAt              time.Time  `json:"created_at"`
+}
+
+// SiloKitResponse contient les secrets générés une seule fois pour déployer un silo Docker dédié.
+type SiloKitResponse struct {
+	UnitID        uuid.UUID `json:"unit_id"`
+	Slug          string    `json:"slug"`
+	Domain        string    `json:"domain"`
+	EnvContent    string    `json:"env_content"`
+	DockerCommand string    `json:"docker_command"`
+	SiloToken     string    `json:"silo_control_token"`
+}
+
+// SiloMetricsPayload représente la télémétrie remontée par une instance Silo.
+type SiloMetricsPayload struct {
+	ActiveUsersCount int    `json:"active_users_count"`
+	StorageUsedBytes int64  `json:"storage_used_bytes"`
+	Version          string `json:"version"`
+}
+
+// SiloSyncPolicyPayload représente la politique d'abonnement poussée par le Control Plane vers un Silo.
+type SiloSyncPolicyPayload struct {
+	Status             string `json:"status"`
+	EQMSEnabled        bool   `json:"eqms_enabled"`
+	AIAssistantEnabled bool   `json:"ai_assistant_enabled"`
+	FTSEnabled         bool   `json:"fts_enabled"`
+	MaxUsers           int    `json:"max_users"`
+	StorageQuotaBytes  int64  `json:"storage_quota_bytes"`
 }
 
 // SubscriptionInvoice représente une facture DZD et sa preuve de paiement.

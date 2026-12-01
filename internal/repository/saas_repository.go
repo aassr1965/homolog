@@ -300,7 +300,12 @@ func (r *SaaSRepository) ListUnits(ctx context.Context, accountID *uuid.UUID) ([
 			o.is_active,
 			(SELECT COUNT(*) FROM users u WHERE u.organization_id = o.id AND u.is_active = TRUE) AS users_count,
 			COALESCE(o.storage_used_bytes, 0), COALESCE(o.storage_quota_bytes, 53687091200),
-			o.eqms_override, o.ai_assistant_override, o.fts_override, o.created_at
+			o.eqms_override, o.ai_assistant_override, o.fts_override,
+			COALESCE(o.isolation_mode, 'shared_db'), COALESCE(o.silo_base_url, ''),
+			(COALESCE(o.silo_token_hash, '') <> ''), o.silo_last_health_at,
+			COALESCE(o.silo_last_status, ''), COALESCE(o.silo_last_version, ''),
+			COALESCE(o.silo_remote_users_count, 0), COALESCE(o.silo_remote_storage_bytes, 0),
+			o.created_at
 		FROM organizations o
 	`
 	var args []any
@@ -323,13 +328,53 @@ func (r *SaaSRepository) ListUnits(ctx context.Context, accountID *uuid.UUID) ([
 			&u.ID, &u.SaaSAccountID, &u.Slug, &u.LegalName, &u.MIPHLicenseNumber,
 			&u.Subdomain, &u.CustomDomain, &u.IsActive, &u.UsersCount,
 			&u.StorageUsedBytes, &u.StorageQuotaBytes,
-			&u.EQMSOverride, &u.AIAssistantOverride, &u.FTSOverride, &u.CreatedAt,
+			&u.EQMSOverride, &u.AIAssistantOverride, &u.FTSOverride,
+			&u.IsolationMode, &u.SiloBaseURL,
+			&u.SiloTokenConfigured, &u.SiloLastHealthAt,
+			&u.SiloLastStatus, &u.SiloLastVersion,
+			&u.SiloRemoteUsersCount, &u.SiloRemoteStorageBytes,
+			&u.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
 		units = append(units, u)
 	}
 	return units, rows.Err()
+}
+
+// GetUnitByID récupère une unité spécifique par son identifiant.
+func (r *SaaSRepository) GetUnitByID(ctx context.Context, unitID uuid.UUID) (*domain.SaaSUnit, error) {
+	var u domain.SaaSUnit
+	err := r.pool.QueryRow(ctx, `
+		SELECT
+			o.id, COALESCE(o.saas_account_id, '00000000-0000-0000-0000-000000000000'::uuid),
+			o.slug, o.legal_name, COALESCE(o.miph_license_number, ''),
+			COALESCE(o.subdomain, o.slug || '.sanad.dz'), COALESCE(o.custom_domain, ''),
+			o.is_active,
+			(SELECT COUNT(*) FROM users u WHERE u.organization_id = o.id AND u.is_active = TRUE) AS users_count,
+			COALESCE(o.storage_used_bytes, 0), COALESCE(o.storage_quota_bytes, 53687091200),
+			o.eqms_override, o.ai_assistant_override, o.fts_override,
+			COALESCE(o.isolation_mode, 'shared_db'), COALESCE(o.silo_base_url, ''),
+			(COALESCE(o.silo_token_hash, '') <> ''), o.silo_last_health_at,
+			COALESCE(o.silo_last_status, ''), COALESCE(o.silo_last_version, ''),
+			COALESCE(o.silo_remote_users_count, 0), COALESCE(o.silo_remote_storage_bytes, 0),
+			o.created_at
+		FROM organizations o WHERE o.id = $1
+	`, unitID).Scan(
+		&u.ID, &u.SaaSAccountID, &u.Slug, &u.LegalName, &u.MIPHLicenseNumber,
+		&u.Subdomain, &u.CustomDomain, &u.IsActive, &u.UsersCount,
+		&u.StorageUsedBytes, &u.StorageQuotaBytes,
+		&u.EQMSOverride, &u.AIAssistantOverride, &u.FTSOverride,
+		&u.IsolationMode, &u.SiloBaseURL,
+		&u.SiloTokenConfigured, &u.SiloLastHealthAt,
+		&u.SiloLastStatus, &u.SiloLastVersion,
+		&u.SiloRemoteUsersCount, &u.SiloRemoteStorageBytes,
+		&u.CreatedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &u, nil
 }
 
 // ProvisionUnitInput contient les informations pour provisionner une nouvelle unité en un clic.
@@ -340,6 +385,8 @@ type ProvisionUnitInput struct {
 	MIPHLicenseNumber string
 	Subdomain         string
 	CustomDomain      string
+	IsolationMode     string
+	SiloBaseURL       string
 	AdminEmail        string
 	AdminFirstName    string
 	AdminLastName     string
@@ -357,6 +404,14 @@ func (r *SaaSRepository) ProvisionUnit(ctx context.Context, in ProvisionUnitInpu
 	if cd := strings.TrimSpace(in.CustomDomain); cd != "" {
 		customDomain = &cd
 	}
+	isoMode := strings.TrimSpace(in.IsolationMode)
+	if isoMode != "dedicated_silo" {
+		isoMode = "shared_db"
+	}
+	siloURL := strings.TrimRight(strings.TrimSpace(in.SiloBaseURL), "/")
+	if isoMode == "dedicated_silo" && siloURL == "" {
+		siloURL = "https://" + subdomain
+	}
 
 	hashedPwd, err := auth.HashPassword(in.AdminPassword, nil)
 	if err != nil {
@@ -371,12 +426,12 @@ func (r *SaaSRepository) ProvisionUnit(ctx context.Context, in ProvisionUnitInpu
 
 	var unit domain.SaaSUnit
 	err = tx.QueryRow(ctx, `
-		INSERT INTO organizations (saas_account_id, slug, legal_name, miph_license_number, subdomain, custom_domain, is_active)
-		VALUES ($1, $2, $3, $4, $5, $6, TRUE)
-		RETURNING id, saas_account_id, slug, legal_name, COALESCE(miph_license_number,''), COALESCE(subdomain,''), COALESCE(custom_domain,''), is_active, storage_used_bytes, storage_quota_bytes, created_at
-	`, in.SaaSAccountID, slug, in.LegalName, in.MIPHLicenseNumber, subdomain, customDomain).Scan(
+		INSERT INTO organizations (saas_account_id, slug, legal_name, miph_license_number, subdomain, custom_domain, isolation_mode, silo_base_url, is_active)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''), TRUE)
+		RETURNING id, saas_account_id, slug, legal_name, COALESCE(miph_license_number,''), COALESCE(subdomain,''), COALESCE(custom_domain,''), COALESCE(isolation_mode,'shared_db'), COALESCE(silo_base_url,''), is_active, storage_used_bytes, storage_quota_bytes, created_at
+	`, in.SaaSAccountID, slug, in.LegalName, in.MIPHLicenseNumber, subdomain, customDomain, isoMode, siloURL).Scan(
 		&unit.ID, &unit.SaaSAccountID, &unit.Slug, &unit.LegalName, &unit.MIPHLicenseNumber,
-		&unit.Subdomain, &unit.CustomDomain, &unit.IsActive, &unit.StorageUsedBytes, &unit.StorageQuotaBytes, &unit.CreatedAt,
+		&unit.Subdomain, &unit.CustomDomain, &unit.IsolationMode, &unit.SiloBaseURL, &unit.IsActive, &unit.StorageUsedBytes, &unit.StorageQuotaBytes, &unit.CreatedAt,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("erreur provisioning organisation: %w", err)
@@ -398,20 +453,108 @@ func (r *SaaSRepository) ProvisionUnit(ctx context.Context, in ProvisionUnitInpu
 	return &unit, nil
 }
 
-// UpdateUnitOverrides met à jour le statut, les domaines et les surcharges d'options d'une unité.
-func (r *SaaSRepository) UpdateUnitOverrides(ctx context.Context, unitID uuid.UUID, isActive bool, customDomain string, eqmsOverride, aiOverride, ftsOverride *bool) error {
+// UpdateUnitOverrides met à jour le statut, les domaines, le mode d'isolation et les surcharges d'options d'une unité.
+func (r *SaaSRepository) UpdateUnitOverrides(ctx context.Context, unitID uuid.UUID, isActive bool, customDomain, isolationMode, siloBaseURL string, eqmsOverride, aiOverride, ftsOverride *bool) error {
 	var cd *string
 	if strings.TrimSpace(customDomain) != "" {
 		v := strings.TrimSpace(customDomain)
 		cd = &v
 	}
+	isoMode := strings.TrimSpace(isolationMode)
+	if isoMode != "dedicated_silo" {
+		isoMode = "shared_db"
+	}
+	siloURL := strings.TrimRight(strings.TrimSpace(siloBaseURL), "/")
 	_, err := r.pool.Exec(ctx, `
 		UPDATE organizations
 		SET is_active = $2, custom_domain = $3,
-		    eqms_override = $4, ai_assistant_override = $5, fts_override = $6
+		    isolation_mode = $4, silo_base_url = NULLIF($5, ''),
+		    eqms_override = $6, ai_assistant_override = $7, fts_override = $8
 		WHERE id = $1
-	`, unitID, isActive, cd, eqmsOverride, aiOverride, ftsOverride)
+	`, unitID, isActive, cd, isoMode, siloURL, eqmsOverride, aiOverride, ftsOverride)
 	return err
+}
+
+// SaveSiloTokenHash enregistre le hash SHA-256 du jeton d'appairage Control Plane <-> Silo.
+func (r *SaaSRepository) SaveSiloTokenHash(ctx context.Context, unitID uuid.UUID, tokenHash string) error {
+	_, err := r.pool.Exec(ctx, `UPDATE organizations SET silo_token_hash = $2 WHERE id = $1`, unitID, tokenHash)
+	return err
+}
+
+// UpdateSiloHealth enregistre le résultat du dernier contrôle /health sur un silo.
+func (r *SaaSRepository) UpdateSiloHealth(ctx context.Context, unitID uuid.UUID, status, version string) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE organizations
+		SET silo_last_health_at = NOW(), silo_last_status = $2, silo_last_version = NULLIF($3, '')
+		WHERE id = $1
+	`, unitID, status, version)
+	return err
+}
+
+// UpdateSiloMetrics persiste les métriques distantes remontées par le connecteur Silo.
+func (r *SaaSRepository) UpdateSiloMetrics(ctx context.Context, unitID uuid.UUID, usersCount int, storageBytes int64, version string) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE organizations
+		SET silo_last_health_at = NOW(), silo_last_status = 'UP',
+		    silo_last_version = NULLIF($4, ''),
+		    silo_remote_users_count = $2, silo_remote_storage_bytes = $3
+		WHERE id = $1
+	`, unitID, usersCount, storageBytes, version)
+	return err
+}
+
+// GetLocalSiloMetrics retourne la télémétrie locale de l'instance (exécuté côté Silo).
+func (r *SaaSRepository) GetLocalSiloMetrics(ctx context.Context, binaryVersion string) (*domain.SiloMetricsPayload, error) {
+	var m domain.SiloMetricsPayload
+	m.Version = binaryVersion
+	err := r.pool.QueryRow(ctx, `
+		SELECT
+			(SELECT COUNT(*) FROM users WHERE is_active = TRUE),
+			COALESCE((SELECT SUM(storage_used_bytes) FROM organizations), 0)
+	`).Scan(&m.ActiveUsersCount, &m.StorageUsedBytes)
+	if err != nil {
+		return nil, err
+	}
+	return &m, nil
+}
+
+// ApplyLocalSiloPolicy applique les mises à jour d'abonnement/flags poussées par le Control Plane vers la base locale du Silo.
+func (r *SaaSRepository) ApplyLocalSiloPolicy(ctx context.Context, p domain.SiloSyncPolicyPayload) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	// Met à jour toutes les organisations locales du Silo (en mode Silo il n'y en a qu'une principale)
+	_, err = tx.Exec(ctx, `
+		UPDATE organizations
+		SET eqms_override = $1, ai_assistant_override = $2, fts_override = $3,
+		    storage_quota_bytes = CASE WHEN $4::bigint > 0 THEN $4::bigint ELSE storage_quota_bytes END,
+		    is_active = ($5::text <> 'suspended')
+	`, p.EQMSEnabled, p.AIAssistantEnabled, p.FTSEnabled, p.StorageQuotaBytes, p.Status)
+	if err != nil {
+		return err
+	}
+
+	// Met à jour l'abonnement local et le compte SaaS local si présents
+	_, err = tx.Exec(ctx, `
+		UPDATE subscriptions
+		SET status = $1, eqms_enabled = $2, ai_assistant_enabled = $3, fts_enabled = $4,
+		    max_users = CASE WHEN $5::int > 0 THEN $5::int ELSE max_users END,
+		    storage_quota_bytes = CASE WHEN $6::bigint > 0 THEN $6::bigint ELSE storage_quota_bytes END,
+		    updated_at = NOW()
+	`, p.Status, p.EQMSEnabled, p.AIAssistantEnabled, p.FTSEnabled, p.MaxUsers, p.StorageQuotaBytes)
+	if err != nil {
+		return err
+	}
+
+	_, err = tx.Exec(ctx, `UPDATE saas_accounts SET status = $1, updated_at = NOW()`, p.Status)
+	if err != nil {
+		return err
+	}
+
+	return tx.Commit(ctx)
 }
 
 // GetTenantStatusAndFeatures retourne l'état effectif de l'abonnement et les feature flags résolus pour une organisation.

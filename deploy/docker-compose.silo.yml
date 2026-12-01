@@ -43,6 +43,7 @@ services:
       - ONPREM_ORG_SLUG=${TENANT_SLUG}
       - ONPREM_ORG_NAME=${TENANT_LEGAL_NAME:-Laboratoire Pharmaceutique}
       - JWT_SECRET=${JWT_SECRET}
+      - SILO_CONTROL_TOKEN=${SILO_CONTROL_TOKEN:-}
     volumes:
       - storage:/var/lib/homolog/data/storage
     networks:

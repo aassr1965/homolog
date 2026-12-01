@@ -1,12 +1,19 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html"
 	"io"
 	"net/http"
+	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -253,6 +260,8 @@ func (h *SuperAdminHandler) ProvisionUnit(w http.ResponseWriter, r *http.Request
 		MIPHLicenseNumber string `json:"miph_license_number"`
 		Subdomain         string `json:"subdomain"`
 		CustomDomain      string `json:"custom_domain"`
+		IsolationMode     string `json:"isolation_mode"`
+		SiloBaseURL       string `json:"silo_base_url"`
 		AdminEmail        string `json:"admin_email"`
 		AdminFirstName    string `json:"admin_first_name"`
 		AdminLastName     string `json:"admin_last_name"`
@@ -273,6 +282,8 @@ func (h *SuperAdminHandler) ProvisionUnit(w http.ResponseWriter, r *http.Request
 		MIPHLicenseNumber: req.MIPHLicenseNumber,
 		Subdomain:         req.Subdomain,
 		CustomDomain:      req.CustomDomain,
+		IsolationMode:     req.IsolationMode,
+		SiloBaseURL:       req.SiloBaseURL,
 		AdminEmail:        req.AdminEmail,
 		AdminFirstName:    req.AdminFirstName,
 		AdminLastName:     req.AdminLastName,
@@ -295,6 +306,8 @@ func (h *SuperAdminHandler) UpdateUnit(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		IsActive            bool   `json:"is_active"`
 		CustomDomain        string `json:"custom_domain"`
+		IsolationMode       string `json:"isolation_mode"`
+		SiloBaseURL         string `json:"silo_base_url"`
 		EQMSOverride        *bool  `json:"eqms_override"`
 		AIAssistantOverride *bool  `json:"ai_assistant_override"`
 		FTSOverride         *bool  `json:"fts_override"`
@@ -303,7 +316,7 @@ func (h *SuperAdminHandler) UpdateUnit(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "Corps JSON invalide")
 		return
 	}
-	if err := h.repo.UpdateUnitOverrides(r.Context(), unitID, req.IsActive, req.CustomDomain, req.EQMSOverride, req.AIAssistantOverride, req.FTSOverride); err != nil {
+	if err := h.repo.UpdateUnitOverrides(r.Context(), unitID, req.IsActive, req.CustomDomain, req.IsolationMode, req.SiloBaseURL, req.EQMSOverride, req.AIAssistantOverride, req.FTSOverride); err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -886,4 +899,275 @@ func (h *SuperAdminHandler) ResolveTenantByHost(w http.ResponseWriter, r *http.R
 		"organization_id":   orgID,
 		"organization_name": legalName,
 	})
+}
+
+// ---------- Lot 2 & 3 : Kit Silo, Ping /health, Synchronisation & Connecteur Silo ----------
+
+func generateRandomHex(numBytes int) (string, error) {
+	b := make([]byte, numBytes)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+func validateSiloBaseURL(raw string) (string, error) {
+	u, err := url.Parse(strings.TrimRight(strings.TrimSpace(raw), "/"))
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return "", fmt.Errorf("silo_base_url invalide (http:// ou https:// requis)")
+	}
+	return u.String(), nil
+}
+
+// GenerateSiloKit génère les secrets aléatoires, enregistre le hash SHA-256 du token et retourne le .env prêt pour docker-compose.silo.yml.
+func (h *SuperAdminHandler) GenerateSiloKit(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	unitID, err := uuid.Parse(chi.URLParam(r, "unitId"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant unité invalide")
+		return
+	}
+	unit, err := h.repo.GetUnitByID(r.Context(), unitID)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "Unité introuvable")
+		return
+	}
+
+	pgPass, err1 := generateRandomHex(16)
+	jwtSecret, err2 := generateRandomHex(32)
+	siloToken, err3 := generateRandomHex(24)
+	if err1 != nil || err2 != nil || err3 != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Erreur génération aléatoire des secrets")
+		return
+	}
+
+	sum := sha256.Sum256([]byte(siloToken))
+	tokenHash := hex.EncodeToString(sum[:])
+	if err := h.repo.SaveSiloTokenHash(r.Context(), unitID, tokenHash); err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	domain := unit.CustomDomain
+	if domain == "" {
+		domain = unit.Subdomain
+	}
+	if unit.SiloBaseURL != "" {
+		if parsed, pErr := url.Parse(unit.SiloBaseURL); pErr == nil && parsed.Host != "" {
+			domain = parsed.Host
+		}
+	}
+
+	envContent := fmt.Sprintf(`TENANT_SLUG=%s
+TENANT_LEGAL_NAME=%s
+TENANT_DOMAIN=%s
+POSTGRES_PASSWORD=%s
+JWT_SECRET=%s
+SILO_CONTROL_TOKEN=%s
+ENABLE_PORTAL=false
+`, unit.Slug, unit.LegalName, domain, pgPass, jwtSecret, siloToken)
+
+	dockerCmd := fmt.Sprintf("docker compose --env-file .env.%s -p sanad_%s -f deploy/docker-compose.silo.yml up -d", unit.Slug, unit.Slug)
+
+	if h.audit != nil && user != nil {
+		_, _ = h.audit.Log(context.Background(), &audit.Entry{
+			OrganizationID: unit.ID,
+			UserID:         &user.UserID,
+			UserEmail:      user.Email,
+			UserRole:       user.Role,
+			Action:         "SILO_KIT_GENERATED",
+			EntityType:     "organization",
+			EntityID:       unit.ID.String(),
+			Details:        map[string]any{"slug": unit.Slug, "domain": domain},
+			IPAddress:      r.RemoteAddr,
+		})
+	}
+
+	writeJSON(w, http.StatusOK, domainSiloKit(unit.ID, unit.Slug, domain, envContent, dockerCmd, siloToken))
+}
+
+func domainSiloKit(id uuid.UUID, slug, domainName, envContent, dockerCmd, token string) domain.SiloKitResponse {
+	return domain.SiloKitResponse{
+		UnitID:        id,
+		Slug:          slug,
+		Domain:        domainName,
+		EnvContent:    envContent,
+		DockerCommand: dockerCmd,
+		SiloToken:     token,
+	}
+}
+
+// PingSiloHealth vérifie l'état /health d'un Silo distant et persiste le statut UP/DOWN + version.
+func (h *SuperAdminHandler) PingSiloHealth(w http.ResponseWriter, r *http.Request) {
+	unitID, err := uuid.Parse(chi.URLParam(r, "unitId"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant unité invalide")
+		return
+	}
+	unit, err := h.repo.GetUnitByID(r.Context(), unitID)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "Unité introuvable")
+		return
+	}
+	baseURL, err := validateSiloBaseURL(unit.SiloBaseURL)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	client := &http.Client{
+		Timeout: 5 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	resp, err := client.Get(baseURL + "/health")
+	if err != nil || resp.StatusCode >= 400 {
+		_ = h.repo.UpdateSiloHealth(r.Context(), unitID, "DOWN", "")
+		writeJSON(w, http.StatusOK, map[string]any{"status": "DOWN", "error": fmt.Sprintf("%v", err)})
+		return
+	}
+	defer resp.Body.Close()
+
+	var healthPayload struct {
+		Status  string `json:"status"`
+		Version string `json:"version"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&healthPayload)
+	_ = h.repo.UpdateSiloHealth(r.Context(), unitID, "UP", healthPayload.Version)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":  "UP",
+		"version": healthPayload.Version,
+	})
+}
+
+// SyncSilo pousse la politique courante vers un Silo distant et récupère ses métriques.
+func (h *SuperAdminHandler) SyncSilo(w http.ResponseWriter, r *http.Request) {
+	unitID, err := uuid.Parse(chi.URLParam(r, "unitId"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant unité invalide")
+		return
+	}
+	unit, err := h.repo.GetUnitByID(r.Context(), unitID)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "Unité introuvable")
+		return
+	}
+	baseURL, err := validateSiloBaseURL(unit.SiloBaseURL)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	var req struct {
+		SiloControlToken string `json:"silo_control_token"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&req)
+	token := strings.TrimSpace(req.SiloControlToken)
+	if token == "" {
+		writeJSONError(w, http.StatusBadRequest, "silo_control_token requis pour authentifier l'appel vers le Silo")
+		return
+	}
+
+	status, features, sub, err := h.repo.GetTenantStatusAndFeatures(r.Context(), unitID)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	policy := domain.SiloSyncPolicyPayload{
+		Status:             string(status),
+		EQMSEnabled:        features.EQMSEnabled,
+		AIAssistantEnabled: features.AIAssistantEnabled,
+		FTSEnabled:         features.FTSEnabled,
+		StorageQuotaBytes:  unit.StorageQuotaBytes,
+	}
+	if sub != nil {
+		policy.MaxUsers = sub.MaxUsers
+	}
+
+	client := &http.Client{Timeout: 8 * time.Second}
+	bodyBytes, _ := json.Marshal(policy)
+	syncReq, _ := http.NewRequestWithContext(r.Context(), http.MethodPost, baseURL+"/api/v1/internal/silo/sync-policy", bytes.NewReader(bodyBytes))
+	syncReq.Header.Set("Content-Type", "application/json")
+	syncReq.Header.Set("Authorization", "Bearer "+token)
+
+	syncResp, err := client.Do(syncReq)
+	if err != nil {
+		_ = h.repo.UpdateSiloHealth(r.Context(), unitID, "DOWN", "")
+		writeJSONError(w, http.StatusBadGateway, fmt.Sprintf("Échec communication Silo (sync-policy): %v", err))
+		return
+	}
+	defer syncResp.Body.Close()
+	if syncResp.StatusCode >= 400 {
+		errBody, _ := io.ReadAll(io.LimitReader(syncResp.Body, 512))
+		writeJSONError(w, syncResp.StatusCode, fmt.Sprintf("Le Silo a refusé la synchronisation (%d): %s", syncResp.StatusCode, strings.TrimSpace(string(errBody))))
+		return
+	}
+
+	metReq, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, baseURL+"/api/v1/internal/silo/metrics", nil)
+	metReq.Header.Set("Authorization", "Bearer "+token)
+	metResp, err := client.Do(metReq)
+	if err != nil {
+		writeJSONError(w, http.StatusBadGateway, fmt.Sprintf("Politique poussée mais échec lecture métriques: %v", err))
+		return
+	}
+	defer metResp.Body.Close()
+
+	var metrics domain.SiloMetricsPayload
+	if err := json.NewDecoder(metResp.Body).Decode(&metrics); err == nil {
+		_ = h.repo.UpdateSiloMetrics(r.Context(), unitID, metrics.ActiveUsersCount, metrics.StorageUsedBytes, metrics.Version)
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":  "synced",
+		"policy":  policy,
+		"metrics": metrics,
+	})
+}
+
+// RequireSiloControlToken protège les endpoints internes /api/v1/internal/silo/* via SILO_CONTROL_TOKEN en temps constant.
+func RequireSiloControlToken(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		expected := strings.TrimSpace(os.Getenv("SILO_CONTROL_TOKEN"))
+		if expected == "" {
+			writeJSONError(w, http.StatusNotFound, "Connecteur Silo non activé sur cette instance")
+			return
+		}
+		authHeader := strings.TrimSpace(r.Header.Get("Authorization"))
+		const prefix = "Bearer "
+		if !strings.HasPrefix(authHeader, prefix) {
+			writeJSONError(w, http.StatusUnauthorized, "Bearer token requis")
+			return
+		}
+		provided := strings.TrimPrefix(authHeader, prefix)
+		if len(provided) != len(expected) || subtle.ConstantTimeCompare([]byte(provided), []byte(expected)) != 1 {
+			writeJSONError(w, http.StatusUnauthorized, "Jeton Silo invalide")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// SiloGetMetrics retourne la télémétrie locale du Silo (utilisateurs actifs, stockage CAS, version).
+func (h *SuperAdminHandler) SiloGetMetrics(w http.ResponseWriter, r *http.Request) {
+	metrics, err := h.repo.GetLocalSiloMetrics(r.Context(), "0.7.0")
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, metrics)
+}
+
+// SiloSyncPolicy applique la politique d'abonnement reçue du Control Plane sur la base locale du Silo.
+func (h *SuperAdminHandler) SiloSyncPolicy(w http.ResponseWriter, r *http.Request) {
+	var payload domain.SiloSyncPolicyPayload
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Payload sync-policy invalide")
+		return
+	}
+	if err := h.repo.ApplyLocalSiloPolicy(r.Context(), payload); err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "applied"})
 }

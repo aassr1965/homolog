@@ -234,3 +234,135 @@ func TestSuperAdminSaaS_RBAC_Billing_FeatureFlags_DTGroupe(t *testing.T) {
 		t.Fatalf("statut facture attendu 'paid', obtenu %q", invStatus)
 	}
 }
+
+func TestSiloControlPlaneAndConnector(t *testing.T) {
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		dbURL = "postgres://homolog:homolog_secret_2026@127.0.0.1:5434/homolog?sslmode=disable"
+	}
+	ctx := context.Background()
+	db, err := database.Connect(ctx, dbURL)
+	if err != nil {
+		t.Skipf("PostgreSQL non accessible (%v)", err)
+	}
+	defer db.Close()
+	if err := db.RunMigrations(ctx); err != nil {
+		t.Fatalf("RunMigrations: %v", err)
+	}
+
+	tmpDir := t.TempDir()
+	store, err := storage.NewLocalCASStorage(tmpDir)
+	if err != nil {
+		t.Fatalf("NewLocalCASStorage: %v", err)
+	}
+	auditSvc := audit.NewService(db.Pool)
+	handler := NewSuperAdminHandler(db.Pool, store, auditSvc)
+
+	// 1. Démarrer un faux Silo distant (httptest.Server) qui expose /health + /api/v1/internal/silo/*
+	t.Setenv("SILO_CONTROL_TOKEN", "test_silo_secret_token_1234567890")
+	siloRouter := chi.NewRouter()
+	siloRouter.Get("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"ok","version":"0.7.0"}`))
+	})
+	siloRouter.Route("/api/v1/internal/silo", func(ir chi.Router) {
+		ir.Use(RequireSiloControlToken)
+		ir.Get("/metrics", handler.SiloGetMetrics)
+		ir.Post("/sync-policy", handler.SiloSyncPolicy)
+	})
+	siloSrv := httptest.NewServer(siloRouter)
+	defer siloSrv.Close()
+
+	// 2. Vérifier le rejet 401 sans token sur le connecteur Silo
+	respNoTok, err := http.Get(siloSrv.URL + "/api/v1/internal/silo/metrics")
+	if err != nil {
+		t.Fatalf("http get metrics sans token: %v", err)
+	}
+	_ = respNoTok.Body.Close()
+	if respNoTok.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("attendu 401 sans Bearer token, obtenu %d", respNoTok.StatusCode)
+	}
+
+	// 3. Créer un Compte Groupe + Unité en mode dedicated_silo pointant vers siloSrv.URL
+	var defaultOrgID uuid.UUID
+	if err := db.Pool.QueryRow(ctx, `SELECT id FROM organizations LIMIT 1`).Scan(&defaultOrgID); err != nil {
+		t.Fatalf("org par défaut introuvable: %v", err)
+	}
+	saUserID := uuid.New()
+	_, err = db.Pool.Exec(ctx, `
+		INSERT INTO users (id, organization_id, email, password_hash, first_name, last_name, role, is_active)
+		VALUES ($1, $2, $3, 'hash', 'Super', 'Admin', 'super_admin_editeur', TRUE)
+	`, saUserID, defaultOrgID, fmt.Sprintf("sa-silo-%s@sanad.dz", saUserID.String()[:8]))
+	if err != nil {
+		t.Fatalf("insert super_admin user: %v", err)
+	}
+	defer func() {
+		_, _ = db.Pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, saUserID)
+	}()
+
+	saUser := &auth.SessionUser{UserID: saUserID, OrganizationID: defaultOrgID, Role: string(domain.RoleSuperAdminEditeur)}
+	cpRouter := chi.NewRouter()
+	cpRouter.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			next.ServeHTTP(w, req.WithContext(context.WithValue(req.Context(), UserContextKey, saUser)))
+		})
+	})
+	cpRouter.Post("/api/v1/super-admin/accounts", handler.CreateAccount)
+	cpRouter.Post("/api/v1/super-admin/accounts/{id}/units", handler.ProvisionUnit)
+	cpRouter.Post("/api/v1/super-admin/units/{unitId}/silo-kit", handler.GenerateSiloKit)
+	cpRouter.Post("/api/v1/super-admin/units/{unitId}/silo-ping", handler.PingSiloHealth)
+	cpRouter.Post("/api/v1/super-admin/units/{unitId}/silo-sync", handler.SyncSilo)
+
+	accBody, _ := json.Marshal(map[string]any{
+		"group_name": "SILO TEST CORP", "plan_code": "suite_eqms", "billing_cycle": "annual", "amount_dzd": 1200000,
+	})
+	recAcc := httptest.NewRecorder()
+	cpRouter.ServeHTTP(recAcc, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/accounts", bytes.NewReader(accBody)))
+	if recAcc.Code != http.StatusCreated {
+		t.Fatalf("CreateAccount: %d %s", recAcc.Code, recAcc.Body.String())
+	}
+	var acc domain.SaaSAccount
+	_ = json.Unmarshal(recAcc.Body.Bytes(), &acc)
+	defer func() { _, _ = db.Pool.Exec(ctx, `DELETE FROM saas_accounts WHERE id = $1`, acc.ID) }()
+
+	slug := "silo-" + uuid.New().String()[:6]
+	uBody, _ := json.Marshal(map[string]any{
+		"slug": slug, "legal_name": "Silo Labo", "isolation_mode": "dedicated_silo", "silo_base_url": siloSrv.URL,
+		"admin_email": "adm@" + slug + ".dz", "admin_first_name": "Ali", "admin_last_name": "Silo", "admin_password": "Password2026!",
+	})
+	recUnit := httptest.NewRecorder()
+	cpRouter.ServeHTTP(recUnit, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/accounts/"+acc.ID.String()+"/units", bytes.NewReader(uBody)))
+	if recUnit.Code != http.StatusCreated {
+		t.Fatalf("ProvisionUnit silo: %d %s", recUnit.Code, recUnit.Body.String())
+	}
+	var unit domain.SaaSUnit
+	_ = json.Unmarshal(recUnit.Body.Bytes(), &unit)
+	defer func() { _, _ = db.Pool.Exec(ctx, `DELETE FROM organizations WHERE id = $1`, unit.ID) }()
+
+	// 4. Générer Kit Silo -> vérifier SILO_CONTROL_TOKEN + docker command
+	recKit := httptest.NewRecorder()
+	cpRouter.ServeHTTP(recKit, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/units/"+unit.ID.String()+"/silo-kit", nil))
+	if recKit.Code != http.StatusOK {
+		t.Fatalf("GenerateSiloKit: %d %s", recKit.Code, recKit.Body.String())
+	}
+	var kit domain.SiloKitResponse
+	_ = json.Unmarshal(recKit.Body.Bytes(), &kit)
+	if kit.SiloToken == "" || !bytes.Contains([]byte(kit.EnvContent), []byte("SILO_CONTROL_TOKEN=")) {
+		t.Fatalf("Kit Silo incomplet: %+v", kit)
+	}
+
+	// 5. Ping /health -> UP + version 0.7.0
+	recPing := httptest.NewRecorder()
+	cpRouter.ServeHTTP(recPing, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/units/"+unit.ID.String()+"/silo-ping", nil))
+	if recPing.Code != http.StatusOK || !bytes.Contains(recPing.Body.Bytes(), []byte(`"UP"`)) {
+		t.Fatalf("PingSiloHealth attendu UP, obtenu %d: %s", recPing.Code, recPing.Body.String())
+	}
+
+	// 6. SyncSilo avec le SILO_CONTROL_TOKEN configuré sur siloSrv
+	syncBody, _ := json.Marshal(map[string]string{"silo_control_token": "test_silo_secret_token_1234567890"})
+	recSync := httptest.NewRecorder()
+	cpRouter.ServeHTTP(recSync, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/units/"+unit.ID.String()+"/silo-sync", bytes.NewReader(syncBody)))
+	if recSync.Code != http.StatusOK || !bytes.Contains(recSync.Body.Bytes(), []byte(`"synced"`)) {
+		t.Fatalf("SyncSilo attendu 200 synced, obtenu %d: %s", recSync.Code, recSync.Body.String())
+	}
+}
