@@ -101,6 +101,7 @@ func TestSuperAdminSaaS_RBAC_Billing_FeatureFlags_DTGroupe(t *testing.T) {
 		sr.Post("/invoices/{id}/review", handler.ReviewInvoiceProof)
 	})
 	r.Post("/api/v1/tenant/invoices/{id}/proof", handler.UploadPaymentProof)
+	r.Get("/api/v1/tenant/invoices/{id}/proof", handler.ViewInvoiceProof)
 	r.With(RequireFeatureFlag(db.Pool, "eqms")).Get("/api/v1/dm/qms/overview", func(w http.ResponseWriter, req *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
@@ -203,6 +204,14 @@ func TestSuperAdminSaaS_RBAC_Billing_FeatureFlags_DTGroupe(t *testing.T) {
 	r.ServeHTTP(recProof, reqProof)
 	if recProof.Code != http.StatusOK {
 		t.Fatalf("UploadPaymentProof attendu 200, obtenu %d: %s", recProof.Code, recProof.Body.String())
+	}
+
+	// Vérifier que la preuve est bien lisible via ViewInvoiceProof
+	reqViewProof := httptest.NewRequest(http.MethodGet, "/api/v1/tenant/invoices/"+invID.String()+"/proof", nil)
+	recViewProof := httptest.NewRecorder()
+	r.ServeHTTP(recViewProof, reqViewProof)
+	if recViewProof.Code != http.StatusOK || !bytes.Contains(recViewProof.Body.Bytes(), []byte("%PDF-1.4 fake proof")) {
+		t.Fatalf("ViewInvoiceProof attendu 200 + contenu PDF, obtenu %d: %s", recViewProof.Code, recViewProof.Body.String())
 	}
 
 	// Super-Admin valide la preuve
