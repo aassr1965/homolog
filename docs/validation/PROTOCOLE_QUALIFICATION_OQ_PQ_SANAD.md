@@ -656,6 +656,33 @@ Sur la mire de connexion, une boîte interactive intitulée **« ⚡ Comptes de 
 
 ---
 
+### OQ-SAAS-01 — Console Super-Admin Éditeur, Abonnements, Facturation DZD & Relances
+* **Référence CDC :** Jalon 2.9 (`saas_accounts`, `subscriptions`, `subscription_invoices`, `saas_notifications_relances`).
+* **Objectif :** Vérifier que le rôle `super_admin_editeur` accède à un espace exclusif sans accès aux données métier, gère les Comptes Groupes, provisionne des unités en un clic, envoie des relances clients, et valide les preuves de paiement DZD téléversées par les clients.
+* **Données d'entrée :** Compte `super_admin_editeur`, compte `admin_laboratoire`, justificatif PDF/PNG de virement (`VIR-CPA-2026-8841`).
+* **Étapes de test pas-à-pas (« Click-by-Click ») :**
+  1. Se connecter en tant que `super_admin_editeur` ➔ Vérifier le masquage de tous les onglets métier (CTD, GED, SMQ, Admin Lab, Cockpit IT) et l'ouverture directe de la vue **« 🌐 SaaS Éditeur »** (`#/super-admin`).
+  2. Dans **« 📊 Tableau de Bord & Alertes »**, vérifier l'affichage des KPIs synthétiques et cliquer sur **« 📣 Relancer »** sur une alerte tenant ➔ Vérifier l'enregistrement de la relance in-app (et email si `SMTP_HOST` configuré).
+  3. Dans **« 🏢 Comptes Groupes & Abonnements »**, créer un Compte Groupe (`suite_eqms`, cycle `annual`, `1 200 000 DZD`, facture initiale cochée) puis cliquer sur **« 🏭 + Provisionner Unité »** (slug, raison sociale, sous-domaine `<slug>.sanad.dz` / domaine personnalisé, admin initial) ➔ Vérifier la création de l'organisation et de son `admin_laboratoire`.
+  4. Se connecter en `admin_laboratoire`, ouvrir **« 💳 Mon Abonnement & Factures DZD »**, cliquer sur **« 📤 Téléverser Preuve »** et joindre le justificatif PDF ➔ Vérifier le passage au statut `Preuve à valider` et la notification immédiate côté Super-Admin.
+  5. Revenir en `super_admin_editeur` → **« 💳 Facturation DZD & Preuves »**, cliquer sur **« 👁️ Justificatif »** puis **« ✅ Valider »** ➔ Vérifier le passage au statut `Payée / Acquittée`, la prolongation automatique de l'abonnement et la disponibilité de la facture officielle imprimable (**« 🖨️ Facture »**).
+* **Critères d'acceptation ALCOA+ :** Cloisonnement strict (HTTP `403` pour tout non-`super_admin_editeur` sur `/api/v1/super-admin/*`) ; zéro suppression de données ou blocage d'Audit Trail / export `.sanad` à l'expiration.
+
+---
+
+### OQ-DT-GROUPE-01 — Feature Flags Optionnels & Bascule Multi-Unités DT Groupe
+* **Référence CDC :** Jalon 2.9 (`dt_groupe_unit_access`, `sessions.active_organization_id`, `RequireFeatureFlag`).
+* **Objectif :** Vérifier le verrouillage des modules optionnels non souscrits (`eqms_enabled`, `ai_assistant_enabled`, `fts_enabled`) et la bascule de session du `directeur_technique` entre plusieurs unités de son Groupe.
+* **Données d'entrée :** Unité avec `eqms_enabled = false`, utilisateur `directeur_technique` habilité sur 2 unités via `dt_groupe_unit_access`.
+* **Étapes de test pas-à-pas (« Click-by-Click ») :**
+  1. Sur une unité `core_rim` (`eqms_enabled = false`), tenter un appel `GET /api/v1/dm/qms/overview` ➔ Vérifier le rejet HTTP `403 Forbidden`.
+  2. Depuis la Console Super-Admin, accorder l'accès multi-unités à un `directeur_technique` via **« ⚖️ Habilitations DT Groupe »**.
+  3. Se connecter avec ce `directeur_technique`, cliquer sur **« ⚖️ Unités Groupe »** dans la barre supérieure ➔ Vérifier l'affichage des KPIs consolidés (dossiers ouverts, alertes MV, signatures GED) et cliquer sur **« Basculer »** sur la seconde unité.
+  4. Vérifier le rechargement du contexte sur l'unité cible et la présence de l'événement `DT_GROUPE_SWITCH_UNIT` dans l'Audit Trail SHA-256.
+* **Critères d'acceptation ALCOA+ :** Habilitation strictement réservée au rôle `directeur_technique` ; traçabilité immuable de chaque bascule d'unité.
+
+---
+
 ## 5. GESTION DES ANOMALIES, DÉVIATIONS & FICHES D'INCIDENT
 
 Tout écart constaté lors de l'exécution d'un test doit être consigné dans la fiche de déviation ci-dessous :
