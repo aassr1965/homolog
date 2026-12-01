@@ -1,0 +1,68 @@
+# Template Silo Conteneurisé Dédié ("Single-Tenant Cloud") — SANAD PHARMA
+# Usage :
+#   TENANT_SLUG=saidal TENANT_DOMAIN=saidal.pharma.dzairdev.com \
+#   POSTGRES_PASSWORD=secret_fort \
+#   docker compose -p sanad_saidal -f deploy/docker-compose.silo.yml up -d
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: homolog_postgres_${TENANT_SLUG}
+    restart: always
+    environment:
+      POSTGRES_DB: homolog_${TENANT_SLUG}
+      POSTGRES_USER: homolog_${TENANT_SLUG}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U homolog_${TENANT_SLUG} -d homolog_${TENANT_SLUG}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - tenant_net
+
+  app:
+    image: ${SANAD_IMAGE:-homolog_app:latest}
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: homolog_app_${TENANT_SLUG}
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - APP_ENV=production
+      - DEPLOYMENT_MODE=saas
+      - ENABLE_PORTAL=${ENABLE_PORTAL:-false}
+      - PORT=8090
+      - DATABASE_URL=postgres://homolog_${TENANT_SLUG}:${POSTGRES_PASSWORD}@postgres:5432/homolog_${TENANT_SLUG}?sslmode=disable
+      - STORAGE_DIR=/var/lib/homolog/data/storage
+      - ONPREM_ORG_SLUG=${TENANT_SLUG}
+      - ONPREM_ORG_NAME=${TENANT_LEGAL_NAME:-Laboratoire Pharmaceutique}
+      - JWT_SECRET=${JWT_SECRET}
+    volumes:
+      - storage:/var/lib/homolog/data/storage
+    networks:
+      - tenant_net
+      - traefik-public
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=traefik-public"
+      - "traefik.http.routers.sanad_${TENANT_SLUG}.entrypoints=websecure"
+      - "traefik.http.routers.sanad_${TENANT_SLUG}.rule=Host(`${TENANT_DOMAIN}`)"
+      - "traefik.http.routers.sanad_${TENANT_SLUG}.tls.certresolver=myresolver"
+      - "traefik.http.services.sanad_${TENANT_SLUG}.loadbalancer.server.port=8090"
+
+volumes:
+  pgdata:
+  storage:
+
+networks:
+  tenant_net:
+    driver: bridge
+    internal: true
+  traefik-public:
+    external: true

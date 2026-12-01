@@ -570,7 +570,7 @@ func (h *SuperAdminHandler) UploadPaymentProof(w http.ResponseWriter, r *http.Re
 		payRef = header.Filename
 	}
 
-	storagePath, _, _, err := h.storage.Save(r.Context(), file)
+	storagePath, _, _, err := h.storage.SaveForTenant(r.Context(), user.OrganizationID.String(), file)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("Erreur stockage preuve CAS: %v", err))
 		return
@@ -863,5 +863,27 @@ func (h *SuperAdminHandler) SwitchUnit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":                 "switched",
 		"active_organization_id": targetID,
+	})
+}
+
+// ResolveTenantByHost résout l'organisation associée au sous-domaine ou domaine personnalisé de la requête.
+func (h *SuperAdminHandler) ResolveTenantByHost(w http.ResponseWriter, r *http.Request) {
+	host := r.Host
+	if fwd := r.Header.Get("X-Forwarded-Host"); fwd != "" {
+		host = fwd
+	}
+	orgID, legalName, err := h.repo.ResolveOrganizationByHost(r.Context(), host)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if orgID == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"matched": false})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"matched":           true,
+		"organization_id":   orgID,
+		"organization_name": legalName,
 	})
 }
