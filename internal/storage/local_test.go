@@ -85,6 +85,10 @@ func TestLocalCASStorage_TenantIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SaveForTenant org-beta failed: %v", err)
 	}
+	t.Cleanup(func() {
+		_ = os.Chmod(pA, 0660)
+		_ = os.Chmod(pB, 0660)
+	})
 
 	if hA != hB {
 		t.Errorf("Expected identical SHA-256 hashes, got %s vs %s", hA, hB)

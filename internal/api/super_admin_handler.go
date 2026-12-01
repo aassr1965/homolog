@@ -570,7 +570,7 @@ func (h *SuperAdminHandler) UploadPaymentProof(w http.ResponseWriter, r *http.Re
 		payRef = header.Filename
 	}
 
-	storagePath, _, _, err := h.storage.SaveForTenant(r.Context(), user.OrganizationID.String(), file)
+	_, _, storagePath, err := h.storage.SaveForTenant(r.Context(), user.OrganizationID.String(), file)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("Erreur stockage preuve CAS: %v", err))
 		return
