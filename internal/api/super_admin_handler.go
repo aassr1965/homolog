@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"homolog/internal/audit"
+	"homolog/internal/auth"
 	"homolog/internal/domain"
 	"homolog/internal/notification"
 	"homolog/internal/repository"
@@ -932,29 +933,35 @@ func (h *SuperAdminHandler) GenerateSiloKit(w http.ResponseWriter, r *http.Reque
 		writeJSONError(w, http.StatusNotFound, "Unité introuvable")
 		return
 	}
+	kit, err := h.buildAndPersistSiloKit(r.Context(), unit, user, r.RemoteAddr)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, kit)
+}
 
+func (h *SuperAdminHandler) buildAndPersistSiloKit(ctx context.Context, unit *domain.SaaSUnit, user *auth.SessionUser, remoteAddr string) (*domain.SiloKitResponse, error) {
 	pgPass, err1 := generateRandomHex(16)
 	jwtSecret, err2 := generateRandomHex(32)
 	siloToken, err3 := generateRandomHex(24)
 	if err1 != nil || err2 != nil || err3 != nil {
-		writeJSONError(w, http.StatusInternalServerError, "Erreur génération aléatoire des secrets")
-		return
+		return nil, fmt.Errorf("erreur génération aléatoire des secrets")
 	}
 
 	sum := sha256.Sum256([]byte(siloToken))
 	tokenHash := hex.EncodeToString(sum[:])
-	if err := h.repo.SaveSiloTokenHash(r.Context(), unitID, tokenHash); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
-		return
+	if err := h.repo.SaveSiloTokenHash(ctx, unit.ID, tokenHash); err != nil {
+		return nil, err
 	}
 
-	domain := unit.CustomDomain
-	if domain == "" {
-		domain = unit.Subdomain
+	domainName := unit.CustomDomain
+	if domainName == "" {
+		domainName = unit.Subdomain
 	}
 	if unit.SiloBaseURL != "" {
 		if parsed, pErr := url.Parse(unit.SiloBaseURL); pErr == nil && parsed.Host != "" {
-			domain = parsed.Host
+			domainName = parsed.Host
 		}
 	}
 
@@ -965,7 +972,7 @@ POSTGRES_PASSWORD=%s
 JWT_SECRET=%s
 SILO_CONTROL_TOKEN=%s
 ENABLE_PORTAL=false
-`, unit.Slug, unit.LegalName, domain, pgPass, jwtSecret, siloToken)
+`, unit.Slug, unit.LegalName, domainName, pgPass, jwtSecret, siloToken)
 
 	dockerCmd := fmt.Sprintf("docker compose --env-file .env.%s -p sanad_%s -f deploy/docker-compose.silo.yml up -d", unit.Slug, unit.Slug)
 
@@ -978,12 +985,83 @@ ENABLE_PORTAL=false
 			Action:         "SILO_KIT_GENERATED",
 			EntityType:     "organization",
 			EntityID:       unit.ID.String(),
-			Details:        map[string]any{"slug": unit.Slug, "domain": domain},
+			Details:        map[string]any{"slug": unit.Slug, "domain": domainName},
+			IPAddress:      remoteAddr,
+		})
+	}
+
+	kit := domainSiloKit(unit.ID, unit.Slug, domainName, envContent, dockerCmd, siloToken)
+	return &kit, nil
+}
+
+// DeploySiloViaProvisioner déclenche le déploiement Docker du Silo en 1 clic via le mini-agent VPS (SILO_PROVISIONER_URL).
+func (h *SuperAdminHandler) DeploySiloViaProvisioner(w http.ResponseWriter, r *http.Request) {
+	provURL := strings.TrimRight(strings.TrimSpace(os.Getenv("SILO_PROVISIONER_URL")), "/")
+	provToken := strings.TrimSpace(os.Getenv("SILO_PROVISIONER_TOKEN"))
+	if provURL == "" || provToken == "" {
+		writeJSONError(w, http.StatusPreconditionFailed, "Mini-agent Provisioner non configuré (SILO_PROVISIONER_URL / SILO_PROVISIONER_TOKEN). Utilisez le Kit Silo manuel.")
+		return
+	}
+
+	user := GetSessionUser(r.Context())
+	unitID, err := uuid.Parse(chi.URLParam(r, "unitId"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant unité invalide")
+		return
+	}
+	unit, err := h.repo.GetUnitByID(r.Context(), unitID)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "Unité introuvable")
+		return
+	}
+
+	kit, err := h.buildAndPersistSiloKit(r.Context(), unit, user, r.RemoteAddr)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	payload, _ := json.Marshal(map[string]string{
+		"slug":        unit.Slug,
+		"env_content": kit.EnvContent,
+	})
+	req, _ := http.NewRequestWithContext(r.Context(), http.MethodPost, provURL+"/provision-silo", bytes.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+provToken)
+
+	client := &http.Client{Timeout: 45 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		writeJSONError(w, http.StatusBadGateway, fmt.Sprintf("Échec appel Provisioner VPS: %v", err))
+		return
+	}
+	defer resp.Body.Close()
+	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	if resp.StatusCode >= 400 {
+		writeJSONError(w, resp.StatusCode, fmt.Sprintf("Provisioner VPS a refusé (%d): %s", resp.StatusCode, strings.TrimSpace(string(respBody))))
+		return
+	}
+
+	if h.audit != nil && user != nil {
+		_, _ = h.audit.Log(context.Background(), &audit.Entry{
+			OrganizationID: unit.ID,
+			UserID:         &user.UserID,
+			UserEmail:      user.Email,
+			UserRole:       user.Role,
+			Action:         "SILO_DEPLOYED_AUTO",
+			EntityType:     "organization",
+			EntityID:       unit.ID.String(),
+			Details:        map[string]any{"slug": unit.Slug, "domain": kit.Domain},
 			IPAddress:      r.RemoteAddr,
 		})
 	}
 
-	writeJSON(w, http.StatusOK, domainSiloKit(unit.ID, unit.Slug, domain, envContent, dockerCmd, siloToken))
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":             "deployed",
+		"project":            "sanad_" + unit.Slug,
+		"domain":             kit.Domain,
+		"silo_control_token": kit.SiloToken,
+	})
 }
 
 func domainSiloKit(id uuid.UUID, slug, domainName, envContent, dockerCmd, token string) domain.SiloKitResponse {

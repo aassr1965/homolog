@@ -705,6 +705,7 @@ func main() {
 					sr.Get("/units", superAdminHandler.ListUnits)
 					sr.Put("/units/{unitId}", superAdminHandler.UpdateUnit)
 					sr.Post("/units/{unitId}/silo-kit", superAdminHandler.GenerateSiloKit)
+					sr.Post("/units/{unitId}/silo-deploy", superAdminHandler.DeploySiloViaProvisioner)
 					sr.Post("/units/{unitId}/silo-ping", superAdminHandler.PingSiloHealth)
 					sr.Post("/units/{unitId}/silo-sync", superAdminHandler.SyncSilo)
 					sr.Get("/invoices", superAdminHandler.ListInvoices)
