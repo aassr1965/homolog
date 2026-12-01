@@ -264,42 +264,71 @@ async function renderSuperAdminUnits() {
 
     thead.innerHTML = `<tr>
         <th>Unité / Laboratoire</th>
+        <th>Hébergement</th>
         <th>Sous-domaine & Domaine Perso</th>
-        <th>Agrément MIPH</th>
         <th>Utilisateurs</th>
         <th>Stockage CAS</th>
         <th>Statut</th>
     </tr>`;
 
-    tbody.innerHTML = superAdminCache.units.map((u, idx) => `
+    tbody.innerHTML = superAdminCache.units.map((u, idx) => {
+        const isSilo = u.isolation_mode === 'dedicated_silo';
+        const modeBadge = isSilo
+            ? `<span style="background:#dbeafe;color:#1e40af;padding:2px 7px;border-radius:10px;font-size:10px;font-weight:700;">🛡️ Silo Dédié</span>`
+            : `<span style="background:#f1f5f9;color:#334155;padding:2px 7px;border-radius:10px;font-size:10px;font-weight:700;">🗄️ Mutualisé</span>`;
+        let healthHtml = '';
+        if (isSilo) {
+            const st = u.silo_last_status || 'N/A';
+            const dot = st === 'UP' ? '🟢' : (st === 'DOWN' ? '🔴' : '⚪');
+            healthHtml = `<div style="font-size:10px;margin-top:2px;">${dot} ${escapeSA(st)} ${escapeSA(u.silo_last_version || '')}</div>`;
+        }
+        const usersVal = isSilo && u.silo_remote_users_count ? `${u.silo_remote_users_count} (dist.)` : `${u.users_count}`;
+        const storageVal = isSilo && u.silo_remote_storage_bytes ? formatBytesSA(u.silo_remote_storage_bytes) : formatBytesSA(u.storage_used_bytes);
+        return `
         <tr onclick="inspectSuperAdminUnit(${idx})" style="cursor:pointer;">
             <td><strong>${escapeSA(u.legal_name)}</strong><div style="font-size:10px;color:var(--text-dim);">slug: ${escapeSA(u.slug)}</div></td>
+            <td>${modeBadge}${healthHtml}</td>
             <td><code>${escapeSA(u.subdomain)}</code>${u.custom_domain ? `<div style="font-size:10px;color:var(--accent-blue);">🌐 ${escapeSA(u.custom_domain)}</div>` : ''}</td>
-            <td>${escapeSA(u.miph_license_number || '—')}</td>
-            <td>${u.users_count}</td>
-            <td>${formatBytesSA(u.storage_used_bytes)} / ${formatBytesSA(u.storage_quota_bytes)}</td>
+            <td>${usersVal}</td>
+            <td>${storageVal} / ${formatBytesSA(u.storage_quota_bytes)}</td>
             <td>${u.is_active ? statusBadgeSA('active') : statusBadgeSA('suspended')}</td>
-        </tr>
-    `).join('') || `<tr><td colspan="6" style="text-align:center;padding:24px;">Aucune unité trouvée.</td></tr>`;
+        </tr>`;
+    }).join('') || `<tr><td colspan="6" style="text-align:center;padding:24px;">Aucune unité trouvée.</td></tr>`;
 }
 
 function inspectSuperAdminUnit(idx) {
     const u = superAdminCache.units[idx];
     const preview = document.getElementById('preview-body');
     if (!u || !preview) return;
+    const isSilo = u.isolation_mode === 'dedicated_silo';
 
     preview.innerHTML = `
         <div style="display:flex;flex-direction:column;gap:10px;">
-            <h3 style="margin:0;">🏭 ${escapeSA(u.legal_name)}</h3>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+                <h3 style="margin:0;">🏭 ${escapeSA(u.legal_name)}</h3>
+                ${isSilo ? '<span style="background:#dbeafe;color:#1e40af;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;">🛡️ Silo Dédié</span>' : '<span style="background:#f1f5f9;color:#334155;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;">🗄️ Mutualisé</span>'}
+            </div>
             <div style="font-size:11px;">Sous-domaine : <code>${escapeSA(u.subdomain)}</code></div>
+            <label style="font-size:11px;">Mode d'hébergement :
+                <select id="sa-unit-iso-mode" style="width:100%;padding:6px;margin-top:4px;background:var(--bg-surface);border:1px solid var(--border-color);color:var(--text-main);border-radius:4px;">
+                    <option value="shared_db" ${!isSilo ? 'selected' : ''}>🗄️ Mutualisé (Base partagée + CAS isolé)</option>
+                    <option value="dedicated_silo" ${isSilo ? 'selected' : ''}>🛡️ Silo Docker Dédié (Base PostgreSQL séparée)</option>
+                </select>
+            </label>
+            <label style="font-size:11px;">URL du Silo (si Silo Dédié) :
+                <input id="sa-unit-silo-url" type="text" value="${escapeSA(u.silo_base_url || '')}" placeholder="https://saidal.pharma.dzairdev.com" style="width:100%;padding:6px;margin-top:4px;background:var(--bg-surface);border:1px solid var(--border-color);color:var(--text-main);border-radius:4px;">
+            </label>
             <label style="font-size:11px;">Domaine personnalisé (CNAME) :
                 <input id="sa-unit-custom-domain" type="text" value="${escapeSA(u.custom_domain || '')}" placeholder="ex: reglementaire.monlabo.dz" style="width:100%;padding:6px;margin-top:4px;background:var(--bg-surface);border:1px solid var(--border-color);color:var(--text-main);border-radius:4px;">
             </label>
             <label style="font-size:11px;display:flex;align-items:center;gap:6px;">
                 <input id="sa-unit-active" type="checkbox" ${u.is_active ? 'checked' : ''}> Unité active
             </label>
-            <div style="display:flex;gap:8px;margin-top:6px;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
                 <button class="btn-pill btn-primary" onclick="saveSuperAdminUnit('${escapeSA(u.id)}')">💾 Enregistrer</button>
+                <button class="btn-pill" onclick="generateSiloKitSA('${escapeSA(u.id)}')">🔑 Kit Silo (.env + Docker)</button>
+                ${isSilo ? `<button class="btn-pill" onclick="pingSiloHealthSA('${escapeSA(u.id)}')">📡 Ping /health</button>` : ''}
+                ${isSilo ? `<button class="btn-pill" onclick="syncSiloPolicySA('${escapeSA(u.id)}')">🔄 Sync Licence & Métriques</button>` : ''}
             </div>
         </div>
     `;
@@ -307,17 +336,89 @@ function inspectSuperAdminUnit(idx) {
 
 async function saveSuperAdminUnit(unitId) {
     const customDomain = document.getElementById('sa-unit-custom-domain')?.value || '';
+    const isolationMode = document.getElementById('sa-unit-iso-mode')?.value || 'shared_db';
+    const siloBaseURL = document.getElementById('sa-unit-silo-url')?.value || '';
     const isActive = !!document.getElementById('sa-unit-active')?.checked;
     const res = await fetch(`/api/v1/super-admin/units/${unitId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ is_active: isActive, custom_domain: customDomain })
+        body: JSON.stringify({
+            is_active: isActive,
+            custom_domain: customDomain,
+            isolation_mode: isolationMode,
+            silo_base_url: siloBaseURL
+        })
     });
     if (res.ok) {
         showToast('Unité mise à jour', 'success');
         await renderSuperAdminUnits();
     } else {
         showToast('Erreur mise à jour unité', 'error');
+    }
+}
+
+async function generateSiloKitSA(unitId) {
+    const res = await fetch(`/api/v1/super-admin/units/${unitId}/silo-kit`, { method: 'POST' });
+    if (!res.ok) {
+        showToast('Erreur génération du Kit Silo', 'error');
+        return;
+    }
+    const kit = await res.json();
+    ensureDynamicSAModal(
+        'modal-sa-silo-kit',
+        `🔑 Kit Silo Docker — ${escapeSA(kit.slug)}`,
+        `<div style="display:flex;flex-direction:column;gap:10px;font-size:12px;">
+            <div style="background:#fef3c7;border:1px solid #f59e0b;border-radius:6px;padding:8px;color:#78350f;font-size:11px;">
+                ⚠️ <strong>Attention :</strong> Le jeton <code>SILO_CONTROL_TOKEN</code> n'est affiché qu'une seule fois (seul son hash SHA-256 est conservé). Conservez ce fichier <code>.env.${escapeSA(kit.slug)}</code> en lieu sûr.
+            </div>
+            <label>Fichier <code>.env.${escapeSA(kit.slug)}</code> :
+                <textarea id="sa-kit-env-text" rows="8" readonly style="width:100%;font-family:monospace;font-size:11px;padding:8px;margin-top:4px;background:var(--bg-surface);color:var(--text-main);border:1px solid var(--border-color);border-radius:4px;">${escapeSA(kit.env_content)}</textarea>
+            </label>
+            <label>Commande à exécuter sur le VPS :
+                <input type="text" readonly value="${escapeSA(kit.docker_command)}" style="width:100%;font-family:monospace;font-size:11px;padding:6px;margin-top:4px;background:var(--bg-surface);color:var(--text-main);border:1px solid var(--border-color);border-radius:4px;">
+            </label>
+        </div>`,
+        `<button class="btn-pill" onclick="downloadSiloEnvSA('${escapeSA(kit.slug)}')">⬇️ Télécharger .env.${escapeSA(kit.slug)}</button>
+         <button class="btn-pill btn-primary" onclick="closeModal('modal-sa-silo-kit')">Fermer</button>`
+    );
+}
+
+function downloadSiloEnvSA(slug) {
+    const txt = document.getElementById('sa-kit-env-text')?.value || '';
+    const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `.env.${slug}`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+}
+
+async function pingSiloHealthSA(unitId) {
+    const res = await fetch(`/api/v1/super-admin/units/${unitId}/silo-ping`, { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.status === 'UP') {
+        showToast(`Silo UP (version ${data.version || '0.7.0'})`, 'success');
+    } else {
+        showToast(`Silo injoignable (${data.status || 'DOWN'})`, 'warning');
+    }
+    await renderSuperAdminUnits();
+}
+
+async function syncSiloPolicySA(unitId) {
+    const token = await showPromptModal('Synchroniser le Silo', 'Saisissez le SILO_CONTROL_TOKEN du fichier .env du silo :', '', { placeholder: 'Jeton hexadécimal 48 caractères' });
+    if (!token) return;
+    const res = await fetch(`/api/v1/super-admin/units/${unitId}/silo-sync`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ silo_control_token: token })
+    });
+    if (res.ok) {
+        const data = await res.json();
+        showToast(`Silo synchronisé (${data.metrics?.active_users_count ?? 0} utilisateurs)`, 'success');
+        await renderSuperAdminUnits();
+    } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Échec synchronisation Silo', 'error');
     }
 }
 
@@ -600,6 +701,15 @@ function openProvisionUnitModal(accountId, groupName) {
                 <label>N° Agrément MIPH <input id="sa-u-miph" type="text" style="width:100%;padding:6px;"></label>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <label>Type d'hébergement
+                    <select id="sa-u-iso" style="width:100%;padding:6px;">
+                        <option value="shared_db">🗄️ Mutualisé (DB partagée)</option>
+                        <option value="dedicated_silo">🛡️ Silo Docker Dédié (DB séparée)</option>
+                    </select>
+                </label>
+                <label>URL Silo (si Silo Dédié) <input id="sa-u-silo-url" type="text" placeholder="https://slug.pharma.dzairdev.com" style="width:100%;padding:6px;"></label>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                 <label>Sous-domaine <input id="sa-u-sub" type="text" placeholder="slug.sanad.dz" style="width:100%;padding:6px;"></label>
                 <label>Domaine perso (optionnel) <input id="sa-u-custom" type="text" placeholder="reglementaire.labo.dz" style="width:100%;padding:6px;"></label>
             </div>
@@ -627,6 +737,8 @@ async function submitProvisionUnitSA(accountId) {
             miph_license_number: document.getElementById('sa-u-miph').value,
             subdomain: document.getElementById('sa-u-sub').value,
             custom_domain: document.getElementById('sa-u-custom').value,
+            isolation_mode: document.getElementById('sa-u-iso')?.value || 'shared_db',
+            silo_base_url: document.getElementById('sa-u-silo-url')?.value || '',
             admin_first_name: document.getElementById('sa-u-fn').value,
             admin_last_name: document.getElementById('sa-u-ln').value,
             admin_email: document.getElementById('sa-u-email').value,

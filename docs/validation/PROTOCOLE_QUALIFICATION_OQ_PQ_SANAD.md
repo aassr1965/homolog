@@ -683,6 +683,19 @@ Sur la mire de connexion, une boîte interactive intitulée **« ⚡ Comptes de 
 
 ---
 
+### OQ-SILO-01 — Gestion des Silos Conteneurisés Dédiés (Control Plane ↔ Silo)
+* **Référence CDC :** Jalon 2.9bis (`048_saas_tenant_isolation_mode.sql`, `deploy/docker-compose.silo.yml`, `/api/v1/internal/silo/*`).
+* **Objectif :** Vérifier la création d'une unité en mode `dedicated_silo`, la génération du Kit `.env` + commande Docker, le contrôle de santé `/health`, la synchronisation de licence/options et le rejet `401` sans jeton `SILO_CONTROL_TOKEN`.
+* **Données d'entrée :** Unité `dedicated_silo` (`silo_base_url`), `SILO_CONTROL_TOKEN`.
+* **Étapes de test pas-à-pas (« Click-by-Click ») :**
+  1. Depuis la Console Super-Admin (`#/super-admin`), provisionner une unité en choisissant **« 🛡️ Silo Docker Dédié (DB séparée) »** et son `silo_base_url`.
+  2. Dans **« 🏭 Unités, Domaines & Quotas »**, sélectionner l'unité et cliquer sur **« 🔑 Kit Silo (.env + Docker) »** ➔ Vérifier la génération unique du `.env.<slug>` et de la commande `docker compose`.
+  3. Cliquer sur **« 📡 Ping /health »** ➔ Vérifier la mise à jour du statut `🟢 UP` et de la version binaire.
+  4. Cliquer sur **« 🔄 Sync Licence & Métriques »** en fournissant le `SILO_CONTROL_TOKEN` ➔ Vérifier la mise à jour des compteurs distants et le rejet `401` si le jeton est absent ou invalide.
+* **Critères d'acceptation ALCOA+ :** Seul le hash SHA-256 du jeton Silo est stocké en base Control Plane ; comparaison en temps constant (`ConstantTimeCompare`) sur le Silo ; journalisation `SILO_KIT_GENERATED` dans l'Audit Trail.
+
+---
+
 ## 5. GESTION DES ANOMALIES, DÉVIATIONS & FICHES D'INCIDENT
 
 Tout écart constaté lors de l'exécution d'un test doit être consigné dans la fiche de déviation ci-dessous :

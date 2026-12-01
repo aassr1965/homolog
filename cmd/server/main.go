@@ -366,6 +366,11 @@ func main() {
 	r.Post("/api/v1/public/lead", publicLeadHandler.SubmitLead)
 	if superAdminHandler != nil {
 		r.Get("/api/v1/public/tenant-by-host", superAdminHandler.ResolveTenantByHost)
+		r.Route("/api/v1/internal/silo", func(ir chi.Router) {
+			ir.Use(api.RequireSiloControlToken)
+			ir.Get("/metrics", superAdminHandler.SiloGetMetrics)
+			ir.Post("/sync-policy", superAdminHandler.SiloSyncPolicy)
+		})
 	}
 
 	// Routes API Authentification, 2FA, Signature DT et Audit Trail
@@ -699,6 +704,9 @@ func main() {
 					sr.Post("/accounts/{id}/units", superAdminHandler.ProvisionUnit)
 					sr.Get("/units", superAdminHandler.ListUnits)
 					sr.Put("/units/{unitId}", superAdminHandler.UpdateUnit)
+					sr.Post("/units/{unitId}/silo-kit", superAdminHandler.GenerateSiloKit)
+					sr.Post("/units/{unitId}/silo-ping", superAdminHandler.PingSiloHealth)
+					sr.Post("/units/{unitId}/silo-sync", superAdminHandler.SyncSilo)
 					sr.Get("/invoices", superAdminHandler.ListInvoices)
 					sr.Post("/invoices", superAdminHandler.CreateInvoice)
 					sr.Post("/invoices/{id}/review", superAdminHandler.ReviewInvoiceProof)

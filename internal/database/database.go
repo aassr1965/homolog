@@ -104,6 +104,7 @@ func (db *DB) RunMigrations(ctx context.Context) error {
 		"migrations/045_iso13485_qms_md.sql",
 		"migrations/046_ged_full_text_search.sql",
 		"migrations/047_saas_accounts_subscriptions.sql",
+		"migrations/048_saas_tenant_isolation_mode.sql",
 	}
 
 	for _, file := range migrationFiles {
