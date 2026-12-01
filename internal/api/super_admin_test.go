@@ -310,6 +310,7 @@ func TestSiloControlPlaneAndConnector(t *testing.T) {
 	cpRouter.Post("/api/v1/super-admin/accounts", handler.CreateAccount)
 	cpRouter.Post("/api/v1/super-admin/accounts/{id}/units", handler.ProvisionUnit)
 	cpRouter.Post("/api/v1/super-admin/units/{unitId}/silo-kit", handler.GenerateSiloKit)
+	cpRouter.Post("/api/v1/super-admin/units/{unitId}/silo-deploy", handler.DeploySiloViaProvisioner)
 	cpRouter.Post("/api/v1/super-admin/units/{unitId}/silo-ping", handler.PingSiloHealth)
 	cpRouter.Post("/api/v1/super-admin/units/{unitId}/silo-sync", handler.SyncSilo)
 
@@ -364,5 +365,30 @@ func TestSiloControlPlaneAndConnector(t *testing.T) {
 	cpRouter.ServeHTTP(recSync, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/units/"+unit.ID.String()+"/silo-sync", bytes.NewReader(syncBody)))
 	if recSync.Code != http.StatusOK || !bytes.Contains(recSync.Body.Bytes(), []byte(`"synced"`)) {
 		t.Fatalf("SyncSilo attendu 200 synced, obtenu %d: %s", recSync.Code, recSync.Body.String())
+	}
+
+	// 7. DeploySiloViaProvisioner : 412 si non configuré, puis 200 avec mock Provisioner VPS
+	recDep412 := httptest.NewRecorder()
+	cpRouter.ServeHTTP(recDep412, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/units/"+unit.ID.String()+"/silo-deploy", nil))
+	if recDep412.Code != http.StatusPreconditionFailed {
+		t.Fatalf("attendu 412 sans SILO_PROVISIONER_URL, obtenu %d", recDep412.Code)
+	}
+
+	provSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer prov-secret" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"deployed","project":"sanad_test"}`))
+	}))
+	defer provSrv.Close()
+	t.Setenv("SILO_PROVISIONER_URL", provSrv.URL)
+	t.Setenv("SILO_PROVISIONER_TOKEN", "prov-secret")
+
+	recDep := httptest.NewRecorder()
+	cpRouter.ServeHTTP(recDep, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/units/"+unit.ID.String()+"/silo-deploy", nil))
+	if recDep.Code != http.StatusOK || !bytes.Contains(recDep.Body.Bytes(), []byte(`"deployed"`)) {
+		t.Fatalf("DeploySiloViaProvisioner attendu 200 deployed, obtenu %d: %s", recDep.Code, recDep.Body.String())
 	}
 }

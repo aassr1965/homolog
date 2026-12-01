@@ -327,6 +327,7 @@ function inspectSuperAdminUnit(idx) {
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
                 <button class="btn-pill btn-primary" onclick="saveSuperAdminUnit('${escapeSA(u.id)}')">💾 Enregistrer</button>
                 <button class="btn-pill" onclick="generateSiloKitSA('${escapeSA(u.id)}')">🔑 Kit Silo (.env + Docker)</button>
+                ${isSilo ? `<button class="btn-pill btn-primary" onclick="deploySiloAutoSA('${escapeSA(u.id)}')">🚀 Déployer Silo (1-clic VPS)</button>` : ''}
                 ${isSilo ? `<button class="btn-pill" onclick="pingSiloHealthSA('${escapeSA(u.id)}')">📡 Ping /health</button>` : ''}
                 ${isSilo ? `<button class="btn-pill" onclick="syncSiloPolicySA('${escapeSA(u.id)}')">🔄 Sync Licence & Métriques</button>` : ''}
             </div>
@@ -391,6 +392,32 @@ function downloadSiloEnvSA(slug) {
     a.download = `.env.${slug}`;
     a.click();
     URL.revokeObjectURL(a.href);
+}
+
+async function deploySiloAutoSA(unitId) {
+    const ok = await showConfirmModal(
+        'Déployer le Silo en 1 clic ?',
+        'Cette action génère les secrets du silo et demande au mini-agent Provisioner VPS de démarrer les conteneurs Docker dédiés.'
+    );
+    if (!ok) return;
+    const res = await fetch(`/api/v1/super-admin/units/${unitId}/silo-deploy`, { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+        showNotifyModal(
+            '🚀 Silo Déployé',
+            `<div style="font-size:12px;line-height:1.5;">
+                Projet Docker : <code>${escapeSA(data.project)}</code><br>
+                Domaine : <code>${escapeSA(data.domain)}</code><br><br>
+                <strong>SILO_CONTROL_TOKEN (affiché 1 seule fois) :</strong><br>
+                <code style="word-break:break-all;">${escapeSA(data.silo_control_token)}</code>
+            </div>`,
+            '🚀',
+            'Fermer'
+        );
+        await renderSuperAdminUnits();
+    } else {
+        showToast(data.error || 'Échec déploiement automatique (utilisez le Kit Silo manuel)', 'warning');
+    }
 }
 
 async function pingSiloHealthSA(unitId) {

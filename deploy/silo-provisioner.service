@@ -1,0 +1,18 @@
+[Unit]
+Description=SANAD PHARMA Silo Provisioner Agent (1-click Docker Silo)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+User=root
+Environment="PROVISIONER_LISTEN=127.0.0.1:9099"
+Environment="PROVISIONER_TOKEN=CHANGEZ_MOI_JETON_FORT"
+Environment="SILO_COMPOSE_FILE=/opt/homolog/deploy/docker-compose.silo.yml"
+Environment="SILO_ENV_DIR=/opt/homolog/silos"
+ExecStart=/usr/local/bin/silo-provisioner
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

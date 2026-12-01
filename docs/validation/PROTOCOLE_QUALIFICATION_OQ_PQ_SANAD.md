@@ -692,6 +692,7 @@ Sur la mire de connexion, une boîte interactive intitulée **« ⚡ Comptes de 
   2. Dans **« 🏭 Unités, Domaines & Quotas »**, sélectionner l'unité et cliquer sur **« 🔑 Kit Silo (.env + Docker) »** ➔ Vérifier la génération unique du `.env.<slug>` et de la commande `docker compose`.
   3. Cliquer sur **« 📡 Ping /health »** ➔ Vérifier la mise à jour du statut `🟢 UP` et de la version binaire.
   4. Cliquer sur **« 🔄 Sync Licence & Métriques »** en fournissant le `SILO_CONTROL_TOKEN` ➔ Vérifier la mise à jour des compteurs distants et le rejet `401` si le jeton est absent ou invalide.
+  5. *(Optionnel avec mini-agent VPS)* Configurer `SILO_PROVISIONER_URL` + `SILO_PROVISIONER_TOKEN` et cliquer sur **« 🚀 Déployer Silo (1-clic VPS) »** ➔ Vérifier le démarrage du projet `sanad_<slug>` via `cmd/silo-provisioner` et la trace `SILO_DEPLOYED_AUTO`.
 * **Critères d'acceptation ALCOA+ :** Seul le hash SHA-256 du jeton Silo est stocké en base Control Plane ; comparaison en temps constant (`ConstantTimeCompare`) sur le Silo ; journalisation `SILO_KIT_GENERATED` dans l'Audit Trail.
 
 ---
