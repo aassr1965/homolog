@@ -364,6 +364,9 @@ func main() {
 		publicLeadHandler = api.NewPublicLeadHandler(nil)
 	}
 	r.Post("/api/v1/public/lead", publicLeadHandler.SubmitLead)
+	if superAdminHandler != nil {
+		r.Get("/api/v1/public/tenant-by-host", superAdminHandler.ResolveTenantByHost)
+	}
 
 	// Routes API Authentification, 2FA, Signature DT et Audit Trail
 	if setupHandler != nil {

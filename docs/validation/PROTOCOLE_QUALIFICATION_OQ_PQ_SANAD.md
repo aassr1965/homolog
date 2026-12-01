@@ -666,7 +666,7 @@ Sur la mire de connexion, une boîte interactive intitulée **« ⚡ Comptes de 
   3. Dans **« 🏢 Comptes Groupes & Abonnements »**, créer un Compte Groupe (`suite_eqms`, cycle `annual`, `1 200 000 DZD`, facture initiale cochée) puis cliquer sur **« 🏭 + Provisionner Unité »** (slug, raison sociale, sous-domaine `<slug>.sanad.dz` / domaine personnalisé, admin initial) ➔ Vérifier la création de l'organisation et de son `admin_laboratoire`.
   4. Se connecter en `admin_laboratoire`, ouvrir **« 💳 Mon Abonnement & Factures DZD »**, cliquer sur **« 📤 Téléverser Preuve »** et joindre le justificatif PDF ➔ Vérifier le passage au statut `Preuve à valider` et la notification immédiate côté Super-Admin.
   5. Revenir en `super_admin_editeur` → **« 💳 Facturation DZD & Preuves »**, cliquer sur **« 👁️ Justificatif »** puis **« ✅ Valider »** ➔ Vérifier le passage au statut `Payée / Acquittée`, la prolongation automatique de l'abonnement et la disponibilité de la facture officielle imprimable (**« 🖨️ Facture »**).
-* **Critères d'acceptation ALCOA+ :** Cloisonnement strict (HTTP `403` pour tout non-`super_admin_editeur` sur `/api/v1/super-admin/*`) ; zéro suppression de données ou blocage d'Audit Trail / export `.sanad` à l'expiration.
+* **Critères d'acceptation ALCOA+ :** Cloisonnement strict (HTTP `403` pour tout non-`super_admin_editeur` sur `/api/v1/super-admin/*`) ; cloisonnement physique des fichiers CAS par tenant (`baseDir/tenants/<organization_id>/ab/cd/<sha256>`) ; résolution de sous-domaine/domaine personnalisé (`/api/v1/public/tenant-by-host`) et prise en charge du déploiement Silo Docker dédié (`deploy/docker-compose.silo.yml`) ; zéro suppression de données ou blocage d'Audit Trail / export `.sanad` à l'expiration.
 
 ---
 
