@@ -599,11 +599,12 @@ func (h *SuperAdminHandler) UploadPaymentProof(w http.ResponseWriter, r *http.Re
 	mimeType := header.Header.Get("Content-Type")
 	if mimeType == "" {
 		ext := strings.ToLower(filepath.Ext(header.Filename))
-		if ext == ".pdf" {
+		switch ext {
+		case ".pdf":
 			mimeType = "application/pdf"
-		} else if ext == ".png" {
+		case ".png":
 			mimeType = "image/png"
-		} else {
+		default:
 			mimeType = "image/jpeg"
 		}
 	}
@@ -676,11 +677,12 @@ func (h *SuperAdminHandler) RenderInvoiceHTML(w http.ResponseWriter, r *http.Req
 	}
 
 	statusLabel := "EN ATTENTE DE PAIEMENT"
-	if inv.Status == "paid" {
+	switch inv.Status {
+	case "paid":
 		statusLabel = "ACQUITTÉE / PAYÉE"
-	} else if inv.Status == "proof_uploaded" {
+	case "proof_uploaded":
 		statusLabel = "JUSTIFICATIF EN COURS DE VALIDATION"
-	} else if inv.Status == "rejected" {
+	case "rejected":
 		statusLabel = "JUSTIFICATIF REFUSÉ"
 	}
 	paidDate := "—"
