@@ -835,16 +835,16 @@ const mockAuditTrail = [
                     })
                     .catch(() => {});
             }
-            if (typeof refreshAlertsModalContent === 'function') {
+            if (typeof refreshAlertsModalContent === 'function' && typeof hasPermission === 'function' && hasPermission('DOSSIER_VIEW')) {
                 refreshAlertsModalContent();
             }
             if (typeof refreshParapheurBadge === 'function') {
                 refreshParapheurBadge();
             }
-            if (typeof refreshVariationsBadgeCount === 'function') {
+            if (typeof refreshVariationsBadgeCount === 'function' && typeof hasPermission === 'function' && hasPermission('DOSSIER_VIEW')) {
                 refreshVariationsBadgeCount();
             }
-            if (typeof refreshCorporateBadgeCount === 'function') {
+            if (typeof refreshCorporateBadgeCount === 'function' && typeof hasPermission === 'function' && hasPermission('REF_VIEW')) {
                 refreshCorporateBadgeCount();
             }
         }
@@ -1103,6 +1103,7 @@ const mockAuditTrail = [
         }
 
         async function refreshAlertsModalContent() {
+            if (typeof hasPermission === 'function' && !hasPermission('DOSSIER_VIEW')) return;
             const container = document.getElementById("alerts-cards-container");
             if (!container) return;
 

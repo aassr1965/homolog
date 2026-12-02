@@ -37,6 +37,7 @@ function updateVariationsBadgeCount(count) {
 }
 
 async function refreshVariationsBadgeCount() {
+    if (typeof hasPermission === 'function' && !hasPermission('DOSSIER_VIEW')) return;
     try {
         const resp = await fetch('/api/v1/variations');
         if (resp.ok) {
