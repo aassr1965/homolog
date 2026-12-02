@@ -24,7 +24,7 @@ services:
       - tenant_net
 
   app:
-    image: ${SANAD_IMAGE:-homolog_app:latest}
+    image: ${SANAD_IMAGE:-homolog-homolog_app:latest}
     build:
       context: ..
       dockerfile: Dockerfile
