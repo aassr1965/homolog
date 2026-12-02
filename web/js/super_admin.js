@@ -84,10 +84,10 @@ function renderSuperAdminTree() {
     ];
 
     root.innerHTML = items.map(it => {
-        const active = it.id === currentSuperAdminSection ? 'active' : '';
-        return `<div class="tree-item ${active}" onclick="loadSuperAdminSection('${it.id}')">
-            <span class="tree-icon">${it.icon}</span>
-            <span class="tree-label">${escapeSA(it.label)}</span>
+        const selected = it.id === currentSuperAdminSection ? 'selected' : '';
+        return `<div class="tree-node ${selected}" onclick="loadSuperAdminSection('${it.id}')">
+            <span class="chevron">${it.icon}</span>
+            <span>${escapeSA(it.label)}</span>
         </div>`;
     }).join('');
 }
