@@ -51,6 +51,7 @@ function updateCorporateBadgeCount(count) {
 }
 
 async function refreshCorporateBadgeCount() {
+    if (!window.currentUser || (typeof hasRole === 'function' && hasRole('super_admin_editeur', 'admin_systeme_local'))) return;
     if (typeof hasPermission === 'function' && !hasPermission('REF_VIEW')) return;
     try {
         const resp = await fetch('/api/v1/corporate/applications');

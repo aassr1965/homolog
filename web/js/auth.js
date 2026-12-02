@@ -737,6 +737,15 @@ const mockAuditTrail = [
                 const mobSA = document.getElementById('mob-act-super-admin');
                 if (mobSA) mobSA.style.display = '';
 
+                // Masquer la toolbar métier CTD, les alertes échéances CTD, Pitch Deck, recherche et onglets métier volet droit
+                const mainTb = document.getElementById('main-toolbar');
+                if (mainTb) mainTb.style.display = 'none';
+                document.querySelectorAll('.btn-urgent, #btn-pitch-commercial, #search-box, #pvt-btn-anpp, #pvt-btn-wf').forEach(el => {
+                    el.style.display = 'none';
+                });
+                const gotoBtn = document.getElementById('txt-goto-btn')?.closest('button');
+                if (gotoBtn) gotoBtn.style.display = 'none';
+
                 if (currentDomain !== 'super-admin' && currentDomain !== 'audit') {
                     setTimeout(() => switchDomainModule('super-admin'), 10);
                 }
@@ -762,11 +771,18 @@ const mockAuditTrail = [
                     setTimeout(() => switchDomainModule('sys'), 10);
                 }
             } else {
-                // Pour les profils non-IT, masquer le Cockpit IT et Super-Admin
+                // Pour les profils non-IT, masquer le Cockpit IT et Super-Admin et restaurer la toolbar métier
                 ['act-sys', 'mob-act-sys', 'act-super-admin', 'mob-act-super-admin'].forEach(id => {
                     const el = document.getElementById(id);
                     if (el) el.style.display = 'none';
                 });
+                const mainTb = document.getElementById('main-toolbar');
+                if (mainTb) mainTb.style.display = '';
+                document.querySelectorAll('.btn-urgent, #btn-pitch-commercial, #search-box, #pvt-btn-anpp, #pvt-btn-wf').forEach(el => {
+                    el.style.display = '';
+                });
+                const gotoBtn = document.getElementById('txt-goto-btn')?.closest('button');
+                if (gotoBtn) gotoBtn.style.display = '';
             }
 
             // Bouton Abonnement & Factures DZD (Admin Labo & DT) + Sélecteur DT Groupe
@@ -827,7 +843,7 @@ const mockAuditTrail = [
             switchDomainModule(targetDomain);
 
             // Rafraîchissement discret des alertes de compléments ANPP et compteur d'échéances
-            if (typeof updateDeficiencyBadgeCount === 'function' && typeof hasPermission === 'function' && hasPermission('DOSSIER_VIEW')) {
+            if (!hasRole('super_admin_editeur', 'admin_systeme_local') && typeof updateDeficiencyBadgeCount === 'function' && typeof hasPermission === 'function' && hasPermission('DOSSIER_VIEW')) {
                 fetch('/api/v1/deficiencies/dashboard')
                     .then(r => r.json())
                     .then(data => {
@@ -835,7 +851,7 @@ const mockAuditTrail = [
                     })
                     .catch(() => {});
             }
-            if (typeof refreshAlertsModalContent === 'function' && typeof hasPermission === 'function' && hasPermission('DOSSIER_VIEW')) {
+            if (!hasRole('super_admin_editeur', 'admin_systeme_local') && typeof refreshAlertsModalContent === 'function' && typeof hasPermission === 'function' && hasPermission('DOSSIER_VIEW')) {
                 refreshAlertsModalContent();
             }
             if (typeof refreshParapheurBadge === 'function') {
