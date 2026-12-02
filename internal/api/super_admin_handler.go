@@ -1029,7 +1029,7 @@ func (h *SuperAdminHandler) DeploySiloViaProvisioner(w http.ResponseWriter, r *h
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+provToken)
 
-	client := &http.Client{Timeout: 45 * time.Second}
+	client := &http.Client{Timeout: 120 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		writeJSONError(w, http.StatusBadGateway, fmt.Sprintf("Échec appel Provisioner VPS: %v", err))
@@ -1228,7 +1228,11 @@ func RequireSiloControlToken(next http.Handler) http.Handler {
 
 // SiloGetMetrics retourne la télémétrie locale du Silo (utilisateurs actifs, stockage CAS, version).
 func (h *SuperAdminHandler) SiloGetMetrics(w http.ResponseWriter, r *http.Request) {
-	metrics, err := h.repo.GetLocalSiloMetrics(r.Context(), "0.7.0")
+	version := strings.TrimSpace(os.Getenv("APP_VERSION"))
+	if version == "" {
+		version = "0.8.0"
+	}
+	metrics, err := h.repo.GetLocalSiloMetrics(r.Context(), version)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
