@@ -51,6 +51,7 @@ function updateCorporateBadgeCount(count) {
 }
 
 async function refreshCorporateBadgeCount() {
+    if (typeof hasPermission === 'function' && !hasPermission('REF_VIEW')) return;
     try {
         const resp = await fetch('/api/v1/corporate/applications');
         if (resp.ok) {
