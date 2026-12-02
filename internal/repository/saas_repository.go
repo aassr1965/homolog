@@ -25,17 +25,53 @@ func NewSaaSRepository(pool *pgxpool.Pool) *SaaSRepository {
 	return &SaaSRepository{pool: pool}
 }
 
-// ListAccounts retourne tous les comptes groupes avec leur dernier abonnement et métriques consolidées.
+// ListAccounts retourne tous les comptes groupes avec leur dernier abonnement et métriques consolidées en une seule requête SQL.
 func (r *SaaSRepository) ListAccounts(ctx context.Context) ([]domain.SaaSAccount, error) {
 	query := `
+		WITH org_stats AS (
+			SELECT
+				o.saas_account_id,
+				COUNT(*) AS units_count,
+				COALESCE(SUM(o.storage_used_bytes), 0) AS storage_used_bytes
+			FROM organizations o
+			WHERE o.saas_account_id IS NOT NULL
+			GROUP BY o.saas_account_id
+		),
+		user_stats AS (
+			SELECT
+				o.saas_account_id,
+				COUNT(*) AS users_count
+			FROM users u
+			JOIN organizations o ON u.organization_id = o.id
+			WHERE o.saas_account_id IS NOT NULL AND u.is_active = TRUE
+			GROUP BY o.saas_account_id
+		),
+		latest_sub AS (
+			SELECT DISTINCT ON (saas_account_id)
+				id, saas_account_id, plan_code, billing_cycle, amount_dzd,
+				starts_at, expires_at, grace_period_days, status,
+				max_units, max_users, storage_quota_bytes,
+				eqms_enabled, ai_assistant_enabled, fts_enabled, multi_unit_dt_enabled,
+				auto_renew, validated_by, validated_at, created_at
+			FROM subscriptions
+			ORDER BY saas_account_id, created_at DESC
+		)
 		SELECT
 			a.id, a.group_name, COALESCE(a.contract_ref, ''), COALESCE(a.billing_email, ''),
 			COALESCE(a.billing_phone, ''), a.plan_code, a.status, COALESCE(a.notes, ''),
 			a.created_at, a.updated_at,
-			(SELECT COUNT(*) FROM organizations o WHERE o.saas_account_id = a.id) AS units_count,
-			(SELECT COUNT(*) FROM users u JOIN organizations o ON u.organization_id = o.id WHERE o.saas_account_id = a.id AND u.is_active = TRUE) AS users_count,
-			COALESCE((SELECT SUM(o.storage_used_bytes) FROM organizations o WHERE o.saas_account_id = a.id), 0) AS storage_used_bytes
+			COALESCE(os.units_count, 0) AS units_count,
+			COALESCE(us.users_count, 0) AS users_count,
+			COALESCE(os.storage_used_bytes, 0) AS storage_used_bytes,
+			ls.id, ls.plan_code, ls.billing_cycle, ls.amount_dzd,
+			ls.starts_at, ls.expires_at, ls.grace_period_days, ls.status,
+			ls.max_units, ls.max_users, ls.storage_quota_bytes,
+			ls.eqms_enabled, ls.ai_assistant_enabled, ls.fts_enabled, ls.multi_unit_dt_enabled,
+			ls.auto_renew, ls.validated_by, ls.validated_at, ls.created_at
 		FROM saas_accounts a
+		LEFT JOIN org_stats os ON os.saas_account_id = a.id
+		LEFT JOIN user_stats us ON us.saas_account_id = a.id
+		LEFT JOIN latest_sub ls ON ls.saas_account_id = a.id
 		ORDER BY a.created_at DESC
 	`
 	rows, err := r.pool.Query(ctx, query)
@@ -44,31 +80,60 @@ func (r *SaaSRepository) ListAccounts(ctx context.Context) ([]domain.SaaSAccount
 	}
 	defer rows.Close()
 
+	now := time.Now().UTC()
 	var accounts []domain.SaaSAccount
 	for rows.Next() {
 		var acc domain.SaaSAccount
+		var subID, subValidatedBy *uuid.UUID
+		var subPlan, subCycle, subStatus *string
+		var subAmount, subStorageQuota *int64
+		var subStartsAt, subExpiresAt, subValidatedAt, subCreatedAt *time.Time
+		var subGraceDays, subMaxUnits, subMaxUsers *int
+		var subEQMS, subAI, subFTS, subMultiDT, subAutoRenew *bool
+
 		if err := rows.Scan(
 			&acc.ID, &acc.GroupName, &acc.ContractRef, &acc.BillingEmail,
 			&acc.BillingPhone, &acc.PlanCode, &acc.Status, &acc.Notes,
 			&acc.CreatedAt, &acc.UpdatedAt,
 			&acc.UnitsCount, &acc.UsersCount, &acc.StorageUsed,
+			&subID, &subPlan, &subCycle, &subAmount,
+			&subStartsAt, &subExpiresAt, &subGraceDays, &subStatus,
+			&subMaxUnits, &subMaxUsers, &subStorageQuota,
+			&subEQMS, &subAI, &subFTS, &subMultiDT,
+			&subAutoRenew, &subValidatedBy, &subValidatedAt, &subCreatedAt,
 		); err != nil {
 			return nil, err
 		}
+		if subID != nil {
+			sub := &domain.Subscription{
+				ID:                 *subID,
+				SaaSAccountID:      acc.ID,
+				PlanCode:           domain.PlanCode(*subPlan),
+				BillingCycle:       domain.BillingCycle(*subCycle),
+				AmountDZD:          *subAmount,
+				StartsAt:           *subStartsAt,
+				ExpiresAt:          *subExpiresAt,
+				GracePeriodDays:    *subGraceDays,
+				Status:             domain.SubscriptionStatus(*subStatus),
+				MaxUnits:           *subMaxUnits,
+				MaxUsers:           *subMaxUsers,
+				StorageQuotaBytes:  *subStorageQuota,
+				EQMSEnabled:        *subEQMS,
+				AIAssistantEnabled: *subAI,
+				FTSEnabled:         *subFTS,
+				MultiUnitDTEnabled: *subMultiDT,
+				AutoRenew:          *subAutoRenew,
+				ValidatedBy:        subValidatedBy,
+				ValidatedAt:        subValidatedAt,
+				CreatedAt:          *subCreatedAt,
+			}
+			sub.EffectiveStatus = domain.ComputeEffectiveStatus(sub.Status, sub.ExpiresAt, sub.GracePeriodDays, now)
+			sub.DaysRemaining = int(sub.ExpiresAt.Sub(now).Hours() / 24)
+			acc.Subscription = sub
+		}
 		accounts = append(accounts, acc)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	now := time.Now().UTC()
-	for i := range accounts {
-		sub, err := r.GetLatestSubscription(ctx, accounts[i].ID, now)
-		if err == nil && sub != nil {
-			accounts[i].Subscription = sub
-		}
-	}
-	return accounts, nil
+	return accounts, rows.Err()
 }
 
 // GetLatestSubscription récupère le dernier abonnement d'un compte groupe et calcule son état effectif.
@@ -293,12 +358,18 @@ func (r *SaaSRepository) UpdateSubscription(ctx context.Context, accountID uuid.
 // ListUnits retourne les unités de production (toutes ou filtrées par compte groupe).
 func (r *SaaSRepository) ListUnits(ctx context.Context, accountID *uuid.UUID) ([]domain.SaaSUnit, error) {
 	query := `
+		WITH user_counts AS (
+			SELECT organization_id, COUNT(*) AS cnt
+			FROM users
+			WHERE is_active = TRUE
+			GROUP BY organization_id
+		)
 		SELECT
 			o.id, COALESCE(o.saas_account_id, '00000000-0000-0000-0000-000000000000'::uuid),
 			o.slug, o.legal_name, COALESCE(o.miph_license_number, ''),
 			COALESCE(o.subdomain, o.slug || '.sanad.dz'), COALESCE(o.custom_domain, ''),
 			o.is_active,
-			(SELECT COUNT(*) FROM users u WHERE u.organization_id = o.id AND u.is_active = TRUE) AS users_count,
+			COALESCE(uc.cnt, 0) AS users_count,
 			COALESCE(o.storage_used_bytes, 0), COALESCE(o.storage_quota_bytes, 53687091200),
 			o.eqms_override, o.ai_assistant_override, o.fts_override,
 			COALESCE(o.isolation_mode, 'shared_db'), COALESCE(o.silo_base_url, ''),
@@ -307,6 +378,7 @@ func (r *SaaSRepository) ListUnits(ctx context.Context, accountID *uuid.UUID) ([
 			COALESCE(o.silo_remote_users_count, 0), COALESCE(o.silo_remote_storage_bytes, 0),
 			o.created_at
 		FROM organizations o
+		LEFT JOIN user_counts uc ON uc.organization_id = o.id
 	`
 	var args []any
 	if accountID != nil {
@@ -969,9 +1041,12 @@ func (r *SaaSRepository) GetDashboardKPIs(ctx context.Context) (*domain.SuperAdm
 		}
 	}
 
-	_ = r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM subscription_invoices WHERE status = 'proof_uploaded'`).Scan(&kpis.PendingProofsCount)
-	_ = r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM saas_notifications_relances WHERE direction = 'client_to_editor' AND is_read = FALSE`).Scan(&kpis.UnreadRequestsCount)
-	_ = r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM public_leads WHERE status = 'new'`).Scan(&kpis.NewLeadsCount)
+	_ = r.pool.QueryRow(ctx, `
+		SELECT
+			(SELECT COUNT(*) FROM subscription_invoices WHERE status = 'proof_uploaded'),
+			(SELECT COUNT(*) FROM saas_notifications_relances WHERE direction = 'client_to_editor' AND is_read = FALSE),
+			(SELECT COUNT(*) FROM public_leads WHERE COALESCE(status, 'new') = 'new')
+	`).Scan(&kpis.PendingProofsCount, &kpis.UnreadRequestsCount, &kpis.NewLeadsCount)
 
 	return kpis, nil
 }
@@ -1084,8 +1159,8 @@ func (r *SaaSRepository) ListDTUsersByAccount(ctx context.Context, accountID uui
 // ListPublicLeads retourne les leads issus de la vitrine pour la Console Super-Admin.
 func (r *SaaSRepository) ListPublicLeads(ctx context.Context) ([]map[string]any, error) {
 	rows, err := r.pool.Query(ctx, `
-		SELECT id, lead_type, full_name, email, COALESCE(company_name,''), COALESCE(role_title,''),
-		       COALESCE(phone,''), COALESCE(deployment_mode,''), COALESCE(message,''), status, created_at
+		SELECT id, lead_type, full_name, email, COALESCE(organization_name,''), COALESCE(role_title,''),
+		       COALESCE(phone,''), COALESCE(deployment_interest,''), COALESCE(message,''), COALESCE(status,'new'), created_at
 		FROM public_leads
 		ORDER BY created_at DESC
 		LIMIT 100
