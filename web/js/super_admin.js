@@ -48,6 +48,7 @@ function statusBadgeSA(status) {
 
 async function loadSuperAdminSection(section) {
     currentSuperAdminSection = section || 'dashboard';
+    if (typeof resetStandardTableContainer === 'function') resetStandardTableContainer();
     renderSuperAdminTree();
     switch (currentSuperAdminSection) {
         case 'accounts':
@@ -92,8 +93,8 @@ function renderSuperAdminTree() {
 }
 
 async function renderSuperAdminDashboard() {
-    const tbody = document.getElementById('table-body');
-    const thead = document.querySelector('#main-table thead');
+    const tbody = document.getElementById('doc-tbody');
+    const thead = document.getElementById('table-head');
     const preview = document.getElementById('preview-body');
     if (!tbody || !thead) return;
 
@@ -172,8 +173,8 @@ async function renderSuperAdminDashboard() {
 }
 
 async function renderSuperAdminAccounts() {
-    const tbody = document.getElementById('table-body');
-    const thead = document.querySelector('#main-table thead');
+    const tbody = document.getElementById('doc-tbody');
+    const thead = document.getElementById('table-head');
     const preview = document.getElementById('preview-body');
     if (!tbody || !thead) return;
 
@@ -254,8 +255,8 @@ function inspectSuperAdminAccount(idx) {
 }
 
 async function renderSuperAdminUnits() {
-    const tbody = document.getElementById('table-body');
-    const thead = document.querySelector('#main-table thead');
+    const tbody = document.getElementById('doc-tbody');
+    const thead = document.getElementById('table-head');
     if (!tbody || !thead) return;
 
     const res = await fetch('/api/v1/super-admin/units');
@@ -450,8 +451,8 @@ async function syncSiloPolicySA(unitId) {
 }
 
 async function renderSuperAdminInvoices() {
-    const tbody = document.getElementById('table-body');
-    const thead = document.querySelector('#main-table thead');
+    const tbody = document.getElementById('doc-tbody');
+    const thead = document.getElementById('table-head');
     if (!tbody || !thead) return;
 
     const res = await fetch('/api/v1/super-admin/invoices');
@@ -507,8 +508,8 @@ async function reviewInvoiceProofPrompt(invoiceId, accept) {
 }
 
 async function renderSuperAdminLeadsAndRequests() {
-    const tbody = document.getElementById('table-body');
-    const thead = document.querySelector('#main-table thead');
+    const tbody = document.getElementById('doc-tbody');
+    const thead = document.getElementById('table-head');
     const preview = document.getElementById('preview-body');
     if (!tbody || !thead) return;
 

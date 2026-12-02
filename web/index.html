@@ -287,7 +287,7 @@
                     <span id="theme-icon">🌙</span> <span id="theme-text">Sombre</span>
                 </button>
 
-                <button class="btn-pill" onclick="openAddressBar()" title="Ouvrir la barre d'adresse ou navigation rapide (Ctrl+K)">
+                <button class="btn-pill" id="btn-goto-address" onclick="openAddressBar()" title="Ouvrir la barre d'adresse ou navigation rapide (Ctrl+K)">
                     📁 <span id="txt-goto-btn">Aller à...</span> <kbd style="font-size:10px; opacity:0.6;">Ctrl+K</kbd>
                 </button>
                 <button class="btn-pill" id="btn-pitch-commercial" onclick="window.open('/presentation', '_blank')" style="background:linear-gradient(135deg, #0284c7, #10b981); color:white; border:none; font-weight:700;" title="Ouvrir le support de présentation commercial (Pitch Deck 10 Slides)">
@@ -301,7 +301,7 @@
                 <!-- Sélecteur Rapide de Rôles pour le Développement -->
                 <div id="dev-role-switcher-container" style="display:flex; align-items:center; gap:6px; background:rgba(2,132,199,0.08); padding:3px 8px; border-radius:6px; border:1px dashed #0284c7;">
                     <span style="font-size:11px; font-weight:700; color:#0284c7;">👤 Profil Démo :</span>
-                    <select id="dev-role-select" onchange="devSwitchRole(this.value)" style="font-size:11px; background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border-color); border-radius:4px; padding:2px 6px; cursor:pointer;" title="Basculez instantanément de rôle pour tester les habilitations et masquages">
+                    <select id="dev-role-select" onchange="devSwitchRole(this.value)" style="font-size:11px; max-width:175px; background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border-color); border-radius:4px; padding:2px 6px; cursor:pointer;" title="Basculez instantanément de rôle pour tester les habilitations et masquages">
                         <option value="pdt@pharma.dz">💊 Dr. Yacine (Pharmacien DT - 1.A.7)</option>
                         <option value="assistant.dt@pharma.dz">👩‍⚕️ Dr. Lynda (Pharmacien Assistant / Intérim DT)</option>
                         <option value="admin.lab@pharma.dz">🏢 Karim M. (Admin Labo)</option>
@@ -5644,8 +5644,8 @@
     </div>
 
     <!-- Scripts applicatifs modulaires (Zéro dépendance externe) -->
-    <script src="/js/app.js?v=2026.11.30.3"></script>
-    <script src="/js/auth.js?v=2026.11.23.11"></script>
+    <script src="/js/app.js?v=2026.12.02.1"></script>
+    <script src="/js/auth.js?v=2026.12.02.1"></script>
     <script src="/js/admin.js?v=2026.11.23.8"></script>
     <script src="/js/system_admin.js?v=2026.11.17.5"></script>
     <script src="/js/referential.js?v=2026.11.23.8"></script>
@@ -5662,6 +5662,6 @@
     <script src="/js/submissions.js?v=2026.11.17.5"></script>
     <script src="/js/appointments.js?v=2026.11.17.5"></script>
     <script src="/js/regulatory_watch.js?v=2026.11.17.5"></script>
-    <script src="/js/super_admin.js?v=2026.12.01.1"></script>
+    <script src="/js/super_admin.js?v=2026.12.02.1"></script>
 </body>
 </html>
