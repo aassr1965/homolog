@@ -857,9 +857,10 @@ function togglePasswordVisibility(inputId) {
 function openNewUserModal() {
     const roleSelect = document.getElementById("new-user-role");
     if (roleSelect) {
-        roleSelect.innerHTML = adminRoles.map(r => `
-            <option value="${r.id}">${r.name_fr}</option>
-        `).join('');
+        roleSelect.innerHTML = adminRoles
+            .filter(r => r.id !== 'super_admin_editeur' && r.id !== 'admin_systeme_local')
+            .map(r => `<option value="${r.id}">${r.name_fr}</option>`)
+            .join('');
     }
     const form = document.getElementById("form-new-user");
     if (form) form.reset();

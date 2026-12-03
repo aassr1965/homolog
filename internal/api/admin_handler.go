@@ -80,10 +80,11 @@ func (h *AdminHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 		FROM users u
 		LEFT JOIN roles r ON u.role = r.id
 		WHERE u.organization_id = $1
+		  AND ($2 = 'super_admin_editeur' OR u.role <> 'super_admin_editeur')
 		ORDER BY u.created_at ASC
 	`
 
-	rows, err := h.pool.Query(r.Context(), query, user.OrganizationID)
+	rows, err := h.pool.Query(r.Context(), query, user.OrganizationID, user.Role)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Erreur lors du chargement des utilisateurs")
 		return
@@ -114,8 +115,19 @@ func (h *AdminHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 
 // ListRoles retourne la liste des rôles avec leur matrice de permissions par défaut
 func (h *AdminHandler) ListRoles(w http.ResponseWriter, r *http.Request) {
-	rolesQuery := `SELECT id, name_fr, COALESCE(name_ar, ''), COALESCE(description, ''), is_system, created_at FROM roles ORDER BY is_system DESC, id ASC`
-	rows, err := h.pool.Query(r.Context(), rolesQuery)
+	user := GetSessionUser(r.Context())
+	rolesQuery := `
+		SELECT id, name_fr, COALESCE(name_ar, ''), COALESCE(description, ''), is_system, created_at
+		FROM roles
+		WHERE id <> 'super_admin_editeur'
+		  AND ($1 <> 'admin_laboratoire' OR id <> 'admin_systeme_local')
+		ORDER BY is_system DESC, id ASC
+	`
+	callerRole := ""
+	if user != nil {
+		callerRole = user.Role
+	}
+	rows, err := h.pool.Query(r.Context(), rolesQuery, callerRole)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Erreur base de données rôles")
 		return
