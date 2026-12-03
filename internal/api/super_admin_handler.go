@@ -26,6 +26,7 @@ import (
 	"homolog/internal/auth"
 	"homolog/internal/domain"
 	"homolog/internal/notification"
+	"homolog/internal/reporting"
 	"homolog/internal/repository"
 	"homolog/internal/storage"
 )
@@ -562,7 +563,7 @@ func (h *SuperAdminHandler) IssueLeadQuote(w http.ResponseWriter, r *http.Reques
 	})
 }
 
-// RenderLeadQuoteHTML génère un Devis / Proforma DZD imprimable (PDF via navigateur) pour une demande.
+// RenderLeadQuoteHTML génère la Facture Proforma (Devis DZD) au format PDF conforme à la réglementation algérienne.
 func (h *SuperAdminHandler) RenderLeadQuoteHTML(w http.ResponseWriter, r *http.Request) {
 	leadID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -580,9 +581,6 @@ func (h *SuperAdminHandler) RenderLeadQuoteHTML(w http.ResponseWriter, r *http.R
 	}
 	amountDZD, _ := lead["quote_amount_dzd"].(int64)
 	validDays, _ := lead["quote_valid_days"].(int)
-	if validDays <= 0 {
-		validDays = 30
-	}
 	company, _ := lead["company_name"].(string)
 	fullName, _ := lead["full_name"].(string)
 	email, _ := lead["email"].(string)
@@ -611,58 +609,34 @@ func (h *SuperAdminHandler) RenderLeadQuoteHTML(w http.ResponseWriter, r *http.R
 		optsStr = strings.Join(optList, " • ")
 	}
 
-	tva := (amountDZD * 19) / 100
-	ttc := amountDZD + tva
-	dateStr := time.Now().Format("02/01/2006")
+	issuedAt := time.Now()
 	if t, ok := lead["quote_sent_at"].(*time.Time); ok && t != nil {
-		dateStr = t.Format("02/01/2006")
+		issuedAt = *t
 	}
 
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = fmt.Fprintf(w, `<!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8"><title>Devis %s — SANAD PHARMA</title>
-<style>
-body{font-family:Arial,sans-serif;color:#0f172a;margin:32px;line-height:1.5;}
-.head{display:flex;justify-content:space-between;border-bottom:3px solid #0284c7;padding-bottom:16px;margin-bottom:24px;}
-.box{background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:14px;margin-bottom:20px;}
-table{width:100%%;border-collapse:collapse;margin-top:12px;}
-th,td{border:1px solid #cbd5e1;padding:10px;text-align:left;font-size:13px;}
-th{background:#e2e8f0;}
-.totals{margin-top:16px;text-align:right;font-size:14px;}
-@media print{.no-print{display:none;}}
-</style></head><body>
-<div class="no-print" style="margin-bottom:16px;"><button onclick="window.print()" style="padding:8px 16px;background:#0284c7;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:bold;">🖨️ Imprimer / Enregistrer en PDF</button></div>
-<div class="head">
-  <div><h1 style="margin:0;color:#0284c7;">SANAD PHARMA</h1><div style="font-size:12px;color:#475569;">Plateforme Souveraine ANPP / MIPH / GED BPF</div></div>
-  <div style="text-align:right;"><h2 style="margin:0;">DEVIS / PROFORMA DZD</h2><div>N° : <strong>%s</strong></div><div>Date : %s • Validité : %d jours</div></div>
-</div>
-<div class="box">
-  <strong>Destinataire :</strong> %s<br>
-  <strong>Contact :</strong> %s (%s %s)<br>
-  <strong>Mode d'hébergement :</strong> %s
-</div>
-<table>
-  <thead><tr><th>Désignation</th><th>Cycle</th><th>Options incluses</th><th>Montant HT (DZD)</th></tr></thead>
-  <tbody><tr><td>Abonnement SANAD PHARMA — Forfait <strong>%s</strong></td><td>%s</td><td>%s</td><td style="text-align:right;">%d DZD</td></tr></tbody>
-</table>
-<div class="totals">
-  <div>Total HT : <strong>%d DZD</strong></div>
-  <div>TVA (19%%) : <strong>%d DZD</strong></div>
-  <div style="font-size:17px;margin-top:6px;color:#0284c7;">Total TTC : <strong>%d DZD</strong></div>
-</div>
-<div class="box" style="margin-top:24px;font-size:12px;">
-  <strong>Conditions &amp; Notes :</strong><br>%s<br><br>
-  <em>L'activation du compte laboratoire et le provisionnement de l'espace interviennent dès réception de votre accord écrit sur ce devis.</em>
-</div>
-</body></html>`,
-		html.EscapeString(quoteNum),
-		html.EscapeString(quoteNum), dateStr, validDays,
-		html.EscapeString(company), html.EscapeString(fullName), html.EscapeString(email), html.EscapeString(phone),
-		html.EscapeString(mode),
-		html.EscapeString(plan), html.EscapeString(cycle), html.EscapeString(optsStr), amountDZD,
-		amountDZD, tva, ttc,
-		html.EscapeString(notes),
-	)
+	pdfBytes, err := reporting.GenerateAlgerianProformaPDF(reporting.ProformaInput{
+		QuoteNumber:    quoteNum,
+		IssuedAt:       issuedAt,
+		ValidDays:      validDays,
+		ClientCompany:  company,
+		ClientContact:  fullName,
+		ClientEmail:    email,
+		ClientPhone:    phone,
+		PlanCode:       plan,
+		BillingCycle:   cycle,
+		DeploymentMode: mode,
+		OptionsSummary: optsStr,
+		AmountHTDZD:    amountDZD,
+		Notes:          notes,
+	})
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Erreur génération PDF proforma: "+err.Error())
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=\"Proforma_%s.pdf\"", quoteNum))
+	_, _ = w.Write(pdfBytes)
 }
 
 // ListDTUsersByAccount liste les DT d'un compte groupe pour gérer leurs accès multi-unités.
