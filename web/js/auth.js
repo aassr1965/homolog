@@ -279,10 +279,6 @@ const mockAuditTrail = [
                         const switcher = document.getElementById("dev-role-switcher-container");
                         if (switcher) switcher.style.display = "none";
                     }
-                    if (data.pitch_deck_enabled === false) {
-                        const pitchBtn = document.getElementById("btn-pitch-commercial");
-                        if (pitchBtn) pitchBtn.style.display = "none";
-                    }
                     localStorage.setItem('sanad_auth_active', 'true');
                     localStorage.setItem('sanad_last_activity', Date.now().toString());
                     localStorage.removeItem('sanad_voluntary_logout');
@@ -737,10 +733,10 @@ const mockAuditTrail = [
                 const mobSA = document.getElementById('mob-act-super-admin');
                 if (mobSA) mobSA.style.display = '';
 
-                // Masquer la toolbar métier CTD, les alertes échéances CTD, Pitch Deck, recherche et onglets métier volet droit
+                // Masquer la toolbar métier CTD, les alertes échéances CTD, recherche et onglets métier volet droit
                 const mainTb = document.getElementById('main-toolbar');
                 if (mainTb) mainTb.style.display = 'none';
-                document.querySelectorAll('.btn-urgent, #btn-pitch-commercial, #search-box, #pvt-btn-anpp, #pvt-btn-wf').forEach(el => {
+                document.querySelectorAll('.btn-urgent, #search-box, #pvt-btn-anpp, #pvt-btn-wf').forEach(el => {
                     el.style.display = 'none';
                 });
                 const gotoBtn = document.getElementById('txt-goto-btn')?.closest('button');
@@ -778,7 +774,7 @@ const mockAuditTrail = [
                 });
                 const mainTb = document.getElementById('main-toolbar');
                 if (mainTb) mainTb.style.display = '';
-                document.querySelectorAll('.btn-urgent, #btn-pitch-commercial, #search-box, #pvt-btn-anpp, #pvt-btn-wf').forEach(el => {
+                document.querySelectorAll('.btn-urgent, #search-box, #pvt-btn-anpp, #pvt-btn-wf').forEach(el => {
                     el.style.display = '';
                 });
                 const gotoBtn = document.getElementById('txt-goto-btn')?.closest('button');
@@ -918,10 +914,6 @@ const mockAuditTrail = [
                     if (data.dev_switcher_enabled === false) {
                         const switcher = document.getElementById("dev-role-switcher-container");
                         if (switcher) switcher.style.display = "none";
-                    }
-                    if (data.pitch_deck_enabled === false) {
-                        const pitchBtn = document.getElementById("btn-pitch-commercial");
-                        if (pitchBtn) pitchBtn.style.display = "none";
                     }
                     localStorage.setItem('sanad_auth_active', 'true');
                     localStorage.setItem('sanad_last_activity', Date.now().toString());
