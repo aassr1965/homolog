@@ -16,6 +16,8 @@ cookies*.txt
 # Variables d'environnement locales
 .env
 .env.local
+.env.*
+!.env.example
 
 # Documentation confidentielle et stratégique
 docs/

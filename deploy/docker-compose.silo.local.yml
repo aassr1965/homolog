@@ -1,0 +1,15 @@
+# Override pour test local d'un Silo Dédié sans Traefik (Docker Desktop)
+# Usage :
+#   docker compose --env-file .env.monlab1975 -p sanad_monlab1975 -f deploy/docker-compose.silo.yml -f deploy/docker-compose.silo.local.yml up -d --build
+services:
+  app:
+    environment:
+      - APP_ENV=development
+    ports:
+      - "${SILO_HOST_PORT:-8091}:8090"
+
+networks:
+  tenant_net:
+    internal: false
+  traefik-public:
+    external: false
