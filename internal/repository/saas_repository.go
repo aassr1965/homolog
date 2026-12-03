@@ -1182,7 +1182,9 @@ func (r *SaaSRepository) ListPublicLeads(ctx context.Context) ([]map[string]any,
 		SELECT id, lead_type, full_name, email, COALESCE(organization_name,''), COALESCE(role_title,''),
 		       COALESCE(phone,''), COALESCE(deployment_interest,''), COALESCE(requested_plan,''),
 		       COALESCE(requested_billing_cycle,''), COALESCE(requested_options,'{}'::jsonb),
-		       COALESCE(message,''), COALESCE(status,'new'), created_at
+		       COALESCE(message,''), COALESCE(status,'new'),
+		       COALESCE(quote_number,''), COALESCE(quote_amount_dzd,0), COALESCE(quote_valid_days,30),
+		       COALESCE(quote_notes,''), quote_sent_at, quote_accepted_at, created_at
 		FROM public_leads
 		ORDER BY created_at DESC
 		LIMIT 100
@@ -1196,9 +1198,18 @@ func (r *SaaSRepository) ListPublicLeads(ctx context.Context) ([]map[string]any,
 	for rows.Next() {
 		var id uuid.UUID
 		var ltype, name, email, company, roleTitle, phone, mode, reqPlan, reqCycle, msg, status string
+		var quoteNum, quoteNotes string
+		var quoteAmount int64
+		var quoteValidDays int
+		var quoteSentAt, quoteAcceptedAt *time.Time
 		var reqOpts map[string]any
 		var createdAt time.Time
-		if err := rows.Scan(&id, &ltype, &name, &email, &company, &roleTitle, &phone, &mode, &reqPlan, &reqCycle, &reqOpts, &msg, &status, &createdAt); err != nil {
+		if err := rows.Scan(
+			&id, &ltype, &name, &email, &company, &roleTitle, &phone, &mode,
+			&reqPlan, &reqCycle, &reqOpts, &msg, &status,
+			&quoteNum, &quoteAmount, &quoteValidDays, &quoteNotes, &quoteSentAt, &quoteAcceptedAt,
+			&createdAt,
+		); err != nil {
 			return nil, err
 		}
 		leads = append(leads, map[string]any{
@@ -1215,14 +1226,106 @@ func (r *SaaSRepository) ListPublicLeads(ctx context.Context) ([]map[string]any,
 			"requested_options":       reqOpts,
 			"message":                 msg,
 			"status":                  status,
+			"quote_number":            quoteNum,
+			"quote_amount_dzd":        quoteAmount,
+			"quote_valid_days":        quoteValidDays,
+			"quote_notes":             quoteNotes,
+			"quote_sent_at":           quoteSentAt,
+			"quote_accepted_at":       quoteAcceptedAt,
 			"created_at":              createdAt,
 		})
 	}
 	return leads, rows.Err()
 }
 
-// UpdatePublicLeadStatus met à jour le statut d'un lead vitrine (new -> contacted -> converted -> archived).
+// GetPublicLeadByID récupère un lead vitrine complet pour émission/rendu de devis.
+func (r *SaaSRepository) GetPublicLeadByID(ctx context.Context, leadID uuid.UUID) (map[string]any, error) {
+	var id uuid.UUID
+	var ltype, name, email, company, roleTitle, phone, mode, reqPlan, reqCycle, msg, status string
+	var quoteNum, quoteNotes string
+	var quoteAmount int64
+	var quoteValidDays int
+	var quoteSentAt, quoteAcceptedAt *time.Time
+	var reqOpts map[string]any
+	var createdAt time.Time
+	err := r.pool.QueryRow(ctx, `
+		SELECT id, lead_type, full_name, email, COALESCE(organization_name,''), COALESCE(role_title,''),
+		       COALESCE(phone,''), COALESCE(deployment_interest,''), COALESCE(requested_plan,''),
+		       COALESCE(requested_billing_cycle,''), COALESCE(requested_options,'{}'::jsonb),
+		       COALESCE(message,''), COALESCE(status,'new'),
+		       COALESCE(quote_number,''), COALESCE(quote_amount_dzd,0), COALESCE(quote_valid_days,30),
+		       COALESCE(quote_notes,''), quote_sent_at, quote_accepted_at, created_at
+		FROM public_leads WHERE id = $1
+	`, leadID).Scan(
+		&id, &ltype, &name, &email, &company, &roleTitle, &phone, &mode,
+		&reqPlan, &reqCycle, &reqOpts, &msg, &status,
+		&quoteNum, &quoteAmount, &quoteValidDays, &quoteNotes, &quoteSentAt, &quoteAcceptedAt,
+		&createdAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{
+		"id":                      id,
+		"lead_type":               ltype,
+		"full_name":               name,
+		"email":                   email,
+		"company_name":            company,
+		"role_title":              roleTitle,
+		"phone":                   phone,
+		"deployment_mode":         mode,
+		"requested_plan":          reqPlan,
+		"requested_billing_cycle": reqCycle,
+		"requested_options":       reqOpts,
+		"message":                 msg,
+		"status":                  status,
+		"quote_number":            quoteNum,
+		"quote_amount_dzd":        quoteAmount,
+		"quote_valid_days":        quoteValidDays,
+		"quote_notes":             quoteNotes,
+		"quote_sent_at":           quoteSentAt,
+		"quote_accepted_at":       quoteAcceptedAt,
+		"created_at":              createdAt,
+	}, nil
+}
+
+// IssueLeadQuote enregistre un Devis / Proforma DZD sur un lead et le passe au statut quote_sent.
+func (r *SaaSRepository) IssueLeadQuote(ctx context.Context, leadID uuid.UUID, amountDZD int64, validDays int, notes string) (string, error) {
+	if validDays <= 0 {
+		validDays = 30
+	}
+	quoteNum := fmt.Sprintf("DEV-%d-%s", time.Now().UTC().Year(), strings.ToUpper(leadID.String()[:6]))
+	_, err := r.pool.Exec(ctx, `
+		UPDATE public_leads
+		SET quote_number = CASE WHEN COALESCE(quote_number,'') = '' THEN $2 ELSE quote_number END,
+		    quote_amount_dzd = $3,
+		    quote_valid_days = $4,
+		    quote_notes = $5,
+		    quote_sent_at = NOW(),
+		    status = 'quote_sent'
+		WHERE id = $1
+	`, leadID, quoteNum, amountDZD, validDays, strings.TrimSpace(notes))
+	if err != nil {
+		return "", err
+	}
+	var savedNum string
+	_ = r.pool.QueryRow(ctx, `SELECT COALESCE(quote_number,'') FROM public_leads WHERE id = $1`, leadID).Scan(&savedNum)
+	if savedNum != "" {
+		quoteNum = savedNum
+	}
+	return quoteNum, nil
+}
+
+// UpdatePublicLeadStatus met à jour le statut d'un lead vitrine.
 func (r *SaaSRepository) UpdatePublicLeadStatus(ctx context.Context, leadID uuid.UUID, status string) error {
+	if status == "quote_accepted" {
+		_, err := r.pool.Exec(ctx, `
+			UPDATE public_leads
+			SET status = $2, quote_accepted_at = COALESCE(quote_accepted_at, NOW())
+			WHERE id = $1
+		`, leadID, status)
+		return err
+	}
 	_, err := r.pool.Exec(ctx, `UPDATE public_leads SET status = $2 WHERE id = $1`, leadID, status)
 	return err
 }

@@ -512,6 +512,159 @@ func (h *SuperAdminHandler) UpdateLeadStatus(w http.ResponseWriter, r *http.Requ
 	writeJSON(w, http.StatusOK, map[string]string{"status": req.Status})
 }
 
+// IssueLeadQuote émet un devis / proforma DZD pour une demande d'enregistrement et passe son statut à quote_sent.
+func (h *SuperAdminHandler) IssueLeadQuote(w http.ResponseWriter, r *http.Request) {
+	leadID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant lead invalide")
+		return
+	}
+	var req struct {
+		AmountDZD int64  `json:"amount_dzd"`
+		ValidDays int    `json:"valid_days"`
+		Notes     string `json:"notes"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.AmountDZD <= 0 {
+		writeJSONError(w, http.StatusBadRequest, "Montant du devis (DZD > 0) requis")
+		return
+	}
+	lead, err := h.repo.GetPublicLeadByID(r.Context(), leadID)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "Demande introuvable")
+		return
+	}
+	quoteNum, err := h.repo.IssueLeadQuote(r.Context(), leadID, req.AmountDZD, req.ValidDays, req.Notes)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if req.ValidDays <= 0 {
+		req.ValidDays = 30
+	}
+
+	toEmail, _ := lead["email"].(string)
+	company, _ := lead["company_name"].(string)
+	plan, _ := lead["requested_plan"].(string)
+	cycle, _ := lead["requested_billing_cycle"].(string)
+	subject := fmt.Sprintf("[SANAD PHARMA] Devis / Proforma %s — %s", quoteNum, company)
+	body := fmt.Sprintf(
+		"Bonjour %v,\n\nSuite à votre demande d'enregistrement SANAD PHARMA, veuillez trouver votre proposition tarifaire :\n\nRéférence Devis : %s\nLaboratoire : %s\nForfait : %s (%s)\nMontant HT : %d DZD\nValidité : %d jours\n\nConditions / Notes :\n%s\n\nDès réception de votre accord (réponse à cet email), notre équipe procédera à l'activation de votre espace.\n\nCordialement,\nÉquipe SANAD PHARMA",
+		lead["full_name"], quoteNum, company, plan, cycle, req.AmountDZD, req.ValidDays, req.Notes,
+	)
+	emailSent, _ := notification.SendOptionalEmail(toEmail, subject, body)
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"quote_number": quoteNum,
+		"amount_dzd":   req.AmountDZD,
+		"valid_days":   req.ValidDays,
+		"status":       "quote_sent",
+		"email_sent":   emailSent,
+	})
+}
+
+// RenderLeadQuoteHTML génère un Devis / Proforma DZD imprimable (PDF via navigateur) pour une demande.
+func (h *SuperAdminHandler) RenderLeadQuoteHTML(w http.ResponseWriter, r *http.Request) {
+	leadID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant lead invalide")
+		return
+	}
+	lead, err := h.repo.GetPublicLeadByID(r.Context(), leadID)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "Demande introuvable")
+		return
+	}
+	quoteNum, _ := lead["quote_number"].(string)
+	if quoteNum == "" {
+		quoteNum = "BROUILLON"
+	}
+	amountDZD, _ := lead["quote_amount_dzd"].(int64)
+	validDays, _ := lead["quote_valid_days"].(int)
+	if validDays <= 0 {
+		validDays = 30
+	}
+	company, _ := lead["company_name"].(string)
+	fullName, _ := lead["full_name"].(string)
+	email, _ := lead["email"].(string)
+	phone, _ := lead["phone"].(string)
+	plan, _ := lead["requested_plan"].(string)
+	cycle, _ := lead["requested_billing_cycle"].(string)
+	mode, _ := lead["deployment_mode"].(string)
+	notes, _ := lead["quote_notes"].(string)
+
+	optsMap, _ := lead["requested_options"].(map[string]any)
+	var optList []string
+	if optsMap["eqms_enabled"] == true {
+		optList = append(optList, "SMQ ISO 13485:2016 (eQMS)")
+	}
+	if optsMap["fts_enabled"] == true {
+		optList = append(optList, "Recherche Plein Texte Bilingue FR/AR")
+	}
+	if optsMap["ai_assistant_enabled"] == true {
+		optList = append(optList, "Assistant IA Réglementaire")
+	}
+	if optsMap["multi_unit_dt_enabled"] == true {
+		optList = append(optList, "Gouvernance Multi-Unités DT Groupe")
+	}
+	optsStr := "Socle standard"
+	if len(optList) > 0 {
+		optsStr = strings.Join(optList, " • ")
+	}
+
+	tva := (amountDZD * 19) / 100
+	ttc := amountDZD + tva
+	dateStr := time.Now().Format("02/01/2006")
+	if t, ok := lead["quote_sent_at"].(*time.Time); ok && t != nil {
+		dateStr = t.Format("02/01/2006")
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = fmt.Fprintf(w, `<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Devis %s — SANAD PHARMA</title>
+<style>
+body{font-family:Arial,sans-serif;color:#0f172a;margin:32px;line-height:1.5;}
+.head{display:flex;justify-content:space-between;border-bottom:3px solid #0284c7;padding-bottom:16px;margin-bottom:24px;}
+.box{background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:14px;margin-bottom:20px;}
+table{width:100%%;border-collapse:collapse;margin-top:12px;}
+th,td{border:1px solid #cbd5e1;padding:10px;text-align:left;font-size:13px;}
+th{background:#e2e8f0;}
+.totals{margin-top:16px;text-align:right;font-size:14px;}
+@media print{.no-print{display:none;}}
+</style></head><body>
+<div class="no-print" style="margin-bottom:16px;"><button onclick="window.print()" style="padding:8px 16px;background:#0284c7;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:bold;">🖨️ Imprimer / Enregistrer en PDF</button></div>
+<div class="head">
+  <div><h1 style="margin:0;color:#0284c7;">SANAD PHARMA</h1><div style="font-size:12px;color:#475569;">Plateforme Souveraine ANPP / MIPH / GED BPF</div></div>
+  <div style="text-align:right;"><h2 style="margin:0;">DEVIS / PROFORMA DZD</h2><div>N° : <strong>%s</strong></div><div>Date : %s • Validité : %d jours</div></div>
+</div>
+<div class="box">
+  <strong>Destinataire :</strong> %s<br>
+  <strong>Contact :</strong> %s (%s %s)<br>
+  <strong>Mode d'hébergement :</strong> %s
+</div>
+<table>
+  <thead><tr><th>Désignation</th><th>Cycle</th><th>Options incluses</th><th>Montant HT (DZD)</th></tr></thead>
+  <tbody><tr><td>Abonnement SANAD PHARMA — Forfait <strong>%s</strong></td><td>%s</td><td>%s</td><td style="text-align:right;">%d DZD</td></tr></tbody>
+</table>
+<div class="totals">
+  <div>Total HT : <strong>%d DZD</strong></div>
+  <div>TVA (19%%) : <strong>%d DZD</strong></div>
+  <div style="font-size:17px;margin-top:6px;color:#0284c7;">Total TTC : <strong>%d DZD</strong></div>
+</div>
+<div class="box" style="margin-top:24px;font-size:12px;">
+  <strong>Conditions &amp; Notes :</strong><br>%s<br><br>
+  <em>L'activation du compte laboratoire et le provisionnement de l'espace interviennent dès réception de votre accord écrit sur ce devis.</em>
+</div>
+</body></html>`,
+		html.EscapeString(quoteNum),
+		html.EscapeString(quoteNum), dateStr, validDays,
+		html.EscapeString(company), html.EscapeString(fullName), html.EscapeString(email), html.EscapeString(phone),
+		html.EscapeString(mode),
+		html.EscapeString(plan), html.EscapeString(cycle), html.EscapeString(optsStr), amountDZD,
+		amountDZD, tva, ttc,
+		html.EscapeString(notes),
+	)
+}
+
 // ListDTUsersByAccount liste les DT d'un compte groupe pour gérer leurs accès multi-unités.
 func (h *SuperAdminHandler) ListDTUsersByAccount(w http.ResponseWriter, r *http.Request) {
 	accountID, err := uuid.Parse(chi.URLParam(r, "id"))
