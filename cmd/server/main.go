@@ -90,6 +90,7 @@ func main() {
 			if err := api.EnsureCleanSiloOrganization(ctx, db.Pool, cfg.OnPremOrgSlug, cfg.OnPremOrgName); err != nil {
 				log.Printf("[AVERTISSEMENT] Erreur initialisation organisation Silo vierge : %v", err)
 			}
+			api.SeedOfficialRegulatoryWatchForSlug(ctx, db.Pool, cfg.OnPremOrgSlug)
 		} else {
 			// Initialisation des données de démarrage (Labo principal + comptes DT/Admin)
 			if err := api.SeedInitialData(ctx, db.Pool, cfg.OnPremOrgSlug, cfg.OnPremOrgName); err != nil {

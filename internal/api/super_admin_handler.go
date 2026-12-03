@@ -303,6 +303,9 @@ func (h *SuperAdminHandler) ProvisionUnit(w http.ResponseWriter, r *http.Request
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if h.pool != nil {
+		SeedOfficialRegulatoryWatchForOrg(r.Context(), h.pool, unit.ID)
+	}
 
 	// Envoi email de bienvenue optionnel si SMTP configuré (non-bloquant)
 	accessURL := "https://" + unit.Subdomain
