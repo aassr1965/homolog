@@ -15,15 +15,15 @@ const RBAC_PERM_METADATA = {
     "REF_EDIT": { icon: "✏️", label: "Édit Réf.", fullTitle: "Éditer Référentiel & Agréments", desc: "Création/mise à jour d'Établissements, Demandes d'Agréments MIPH, soumission Tabadol et octroi d'Arrêtés", cat: "ref", isLast: true },
 
     "DOSSIER_VIEW": { icon: "📁", label: "Voir CTD", fullTitle: "Consulter Dossiers", desc: "Consultation des dossiers d'enregistrement CTD et homologation DM", cat: "dossier", isLast: false },
-    "DOSSIER_EDIT": { icon: "📝", label: "Rédig CTD", fullTitle: "Rédiger Dossiers", desc: "Édition, composition des modules CTD et rattachement des pièces", cat: "dossier", isLast: false },
-    "DOSSIER_SUBMIT": { icon: "🚀", label: "Dépôt ANPP", fullTitle: "Soumettre Dépôt", desc: "Verrouillage et soumission officielle du dossier pour dépôt ANPP", cat: "dossier", isLast: false },
-    "VARIATION_MANAGE": { icon: "🔄", label: "Variations", fullTitle: "Gérer Variations", desc: "Instruction et gestion des 12 types de variations post-enregistrement", cat: "dossier", isLast: true },
+    "DOSSIER_CREATE": { icon: "📝", label: "Créer CTD", fullTitle: "Créer / Éditer Dossiers", desc: "Création et instanciation des dossiers réglementaires ANPP / DM", cat: "dossier", isLast: false },
+    "EXPORT_PACKAGE": { icon: "📦", label: "Export ANPP", fullTitle: "Export Package Soumission", desc: "Génération du dossier de soumission E-TASJIL et exports de conformité ANPP", cat: "dossier", isLast: true },
 
     "DOC_READ": { icon: "📖", label: "Lire GED", fullTitle: "Lire / Télécharger GED", desc: "Lecture et téléchargement des pièces GED (bloqué aux profils IT par Zero-Trust)", cat: "ged", isLast: false },
-    "DOC_WRITE": { icon: "📤", label: "Dépôt GED", fullTitle: "Déposer en GED", desc: "Téléversement de pièces, nouvelles versions et check-in/out", cat: "ged", isLast: false },
-    "DOC_REVIEW": { icon: "🔍", label: "Revue BPF", fullTitle: "Revue Qualité BPF", desc: "Revue technique contradictoire et vérification qualité BPF (Double Contrôle)", cat: "ged", isLast: false },
-    "DOC_APPROVE_PDT": { icon: "✍️", label: "Visa PDT", fullTitle: "Visa Légal DT (1.A.7)", desc: "Signature électronique légale exclusive du Pharmacien Directeur Technique", cat: "ged", isLast: false },
-    "EXPORT_LEGAL": { icon: "📦", label: "Export ANPP", fullTitle: "Export Légal Souverain", desc: "Génération de l'archive officielle scellée ANPP et bordereaux BV", cat: "ged", isLast: true },
+    "DOC_DRAFT_MAKER": { icon: "📤", label: "Dépôt GED", fullTitle: "Déposer / Rédiger en GED", desc: "Création de brouillon, téléversement de pièces et nouvelles versions (Maker)", cat: "ged", isLast: false },
+    "DOC_CHECK_REVIEW": { icon: "🔍", label: "Revue BPF", fullTitle: "Relecture Qualité (Checker)", desc: "Vérification qualité, formulation d'observations et validation intermédiaire", cat: "ged", isLast: false },
+    "DOC_LOCK_CHECKOUT": { icon: "🔒", label: "Check-out", fullTitle: "Verrouillage Check-out", desc: "Verrouillage exclusif temporaire d'un document en cours de révision", cat: "ged", isLast: false },
+    "DOC_APPROVE_PDT": { icon: "✍️", label: "Visa PDT", fullTitle: "Visa Légal DT (1.A.7)", desc: "Approbation finale réglementaire et signature électronique 21 CFR Part 11 du PDT", cat: "ged", isLast: false },
+    "DOC_ARCHIVE": { icon: "🗄️", label: "Archiver", fullTitle: "Archivage Documents", desc: "Déclaration d'obsolescence et archivage définitif de documents ou dossiers", cat: "ged", isLast: true },
 
     "AUDIT_VIEW": { icon: "🛡️", label: "Piste Audit", fullTitle: "Audit Trail 21 CFR", desc: "Consultation des journaux d'audit immuables ALCOA+ (21 CFR Part 11)", cat: "sys", isLast: false },
     "USER_MANAGE": { icon: "👥", label: "Comptes RH", fullTitle: "Gestion Utilisateurs", desc: "Gestion des comptes collaborateurs, attribution des rôles et dérogations", cat: "sys", isLast: false },
@@ -34,14 +34,14 @@ const RBAC_PERMS_LIST = [
     { code: "REF_VIEW", ...RBAC_PERM_METADATA["REF_VIEW"] },
     { code: "REF_EDIT", ...RBAC_PERM_METADATA["REF_EDIT"] },
     { code: "DOSSIER_VIEW", ...RBAC_PERM_METADATA["DOSSIER_VIEW"] },
-    { code: "DOSSIER_EDIT", ...RBAC_PERM_METADATA["DOSSIER_EDIT"] },
-    { code: "DOSSIER_SUBMIT", ...RBAC_PERM_METADATA["DOSSIER_SUBMIT"] },
-    { code: "VARIATION_MANAGE", ...RBAC_PERM_METADATA["VARIATION_MANAGE"] },
+    { code: "DOSSIER_CREATE", ...RBAC_PERM_METADATA["DOSSIER_CREATE"] },
+    { code: "EXPORT_PACKAGE", ...RBAC_PERM_METADATA["EXPORT_PACKAGE"] },
     { code: "DOC_READ", ...RBAC_PERM_METADATA["DOC_READ"] },
-    { code: "DOC_WRITE", ...RBAC_PERM_METADATA["DOC_WRITE"] },
-    { code: "DOC_REVIEW", ...RBAC_PERM_METADATA["DOC_REVIEW"] },
+    { code: "DOC_DRAFT_MAKER", ...RBAC_PERM_METADATA["DOC_DRAFT_MAKER"] },
+    { code: "DOC_CHECK_REVIEW", ...RBAC_PERM_METADATA["DOC_CHECK_REVIEW"] },
+    { code: "DOC_LOCK_CHECKOUT", ...RBAC_PERM_METADATA["DOC_LOCK_CHECKOUT"] },
     { code: "DOC_APPROVE_PDT", ...RBAC_PERM_METADATA["DOC_APPROVE_PDT"] },
-    { code: "EXPORT_LEGAL", ...RBAC_PERM_METADATA["EXPORT_LEGAL"] },
+    { code: "DOC_ARCHIVE", ...RBAC_PERM_METADATA["DOC_ARCHIVE"] },
     { code: "AUDIT_VIEW", ...RBAC_PERM_METADATA["AUDIT_VIEW"] },
     { code: "USER_MANAGE", ...RBAC_PERM_METADATA["USER_MANAGE"] },
     { code: "SYS_MAINT", ...RBAC_PERM_METADATA["SYS_MAINT"] }
@@ -340,8 +340,8 @@ function renderAdminUserPreview(user) {
 
     const categories = [
         { name: "🏢 Référentiel & Agréments Corporate", perms: ["REF_VIEW", "REF_EDIT"] },
-        { name: "📋 Dossiers CTD & Soumission", perms: ["DOSSIER_VIEW", "DOSSIER_EDIT", "DOSSIER_SUBMIT", "VARIATION_MANAGE"] },
-        { name: "📄 Coffre-Fort GED & Visa", perms: ["DOC_READ", "DOC_WRITE", "DOC_REVIEW", "DOC_APPROVE_PDT", "EXPORT_LEGAL"] },
+        { name: "📋 Dossiers CTD & Soumission", perms: ["DOSSIER_VIEW", "DOSSIER_CREATE", "EXPORT_PACKAGE"] },
+        { name: "📄 Coffre-Fort GED & Visa", perms: ["DOC_READ", "DOC_DRAFT_MAKER", "DOC_CHECK_REVIEW", "DOC_LOCK_CHECKOUT", "DOC_APPROVE_PDT", "DOC_ARCHIVE"] },
         { name: "🔒 Sécurité & Administration", perms: ["AUDIT_VIEW", "USER_MANAGE", "SYS_MAINT"] }
     ];
 
@@ -578,8 +578,8 @@ function renderRolePreview(role, permsList) {
 
     const categories = [
         { name: "🏢 Référentiel & Agréments Corporate", perms: ["REF_VIEW", "REF_EDIT"] },
-        { name: "📋 Dossiers CTD & Soumission", perms: ["DOSSIER_VIEW", "DOSSIER_EDIT", "DOSSIER_SUBMIT", "VARIATION_MANAGE"] },
-        { name: "📄 Coffre-Fort GED & Visa", perms: ["DOC_READ", "DOC_WRITE", "DOC_REVIEW", "DOC_APPROVE_PDT", "EXPORT_LEGAL"] },
+        { name: "📋 Dossiers CTD & Soumission", perms: ["DOSSIER_VIEW", "DOSSIER_CREATE", "EXPORT_PACKAGE"] },
+        { name: "📄 Coffre-Fort GED & Visa", perms: ["DOC_READ", "DOC_DRAFT_MAKER", "DOC_CHECK_REVIEW", "DOC_LOCK_CHECKOUT", "DOC_APPROVE_PDT", "DOC_ARCHIVE"] },
         { name: "🔒 Sécurité & Administration", perms: ["AUDIT_VIEW", "USER_MANAGE", "SYS_MAINT"] }
     ];
 
@@ -1129,7 +1129,7 @@ function openUserPermissionsModal(userId) {
     document.getElementById("perm-user-name").innerText = `${user.first_name} ${user.last_name} (${user.email})`;
 
     const isSelf = window.currentUser && (window.currentUser.id === userId || window.currentUser.email === user.email);
-    const prohibitedForAdminLab = ['DOSSIER_VIEW', 'DOSSIER_CREATE', 'DOC_READ', 'DOC_DRAFT_MAKER', 'DOC_CHECK_REVIEW', 'DOC_APPROVE_PDT', 'SYS_MAINT'];
+    const prohibitedForAdminLab = ['DOSSIER_VIEW', 'DOSSIER_CREATE', 'EXPORT_PACKAGE', 'DOC_READ', 'DOC_DRAFT_MAKER', 'DOC_CHECK_REVIEW', 'DOC_LOCK_CHECKOUT', 'DOC_APPROVE_PDT', 'DOC_ARCHIVE', 'SYS_MAINT'];
     const isAdminLabUser = user.role === 'admin_laboratoire';
 
     const roleObj = adminRoles.find(r => r.id === user.role);
@@ -1157,8 +1157,8 @@ function openUserPermissionsModal(userId) {
 
     const categories = {
         "Référentiel & Agréments Corporate (MIPH Décret 21-82)": ["REF_VIEW", "REF_EDIT"],
-        "Dossiers ANPP (CTD)": ["DOSSIER_VIEW", "DOSSIER_EDIT", "DOSSIER_SUBMIT", "VARIATION_MANAGE"],
-        "Coffre-Fort GED & Approbation": ["DOC_READ", "DOC_WRITE", "DOC_REVIEW", "DOC_APPROVE_PDT", "EXPORT_LEGAL"],
+        "Dossiers ANPP (CTD) & Soumission": ["DOSSIER_VIEW", "DOSSIER_CREATE", "EXPORT_PACKAGE"],
+        "Coffre-Fort GED & Approbation": ["DOC_READ", "DOC_DRAFT_MAKER", "DOC_CHECK_REVIEW", "DOC_LOCK_CHECKOUT", "DOC_APPROVE_PDT", "DOC_ARCHIVE"],
         "Système & Audit": ["AUDIT_VIEW", "USER_MANAGE", "SYS_MAINT"]
     };
 
@@ -1308,9 +1308,9 @@ function exportRBACMatrixCSV() {
     }
 
     const perms = [
-        "REF_VIEW", "REF_EDIT", "DOSSIER_VIEW", "DOSSIER_EDIT", "DOSSIER_SUBMIT",
-        "VARIATION_MANAGE", "DOC_READ", "DOC_WRITE", "DOC_REVIEW", "DOC_APPROVE_PDT",
-        "EXPORT_LEGAL", "AUDIT_VIEW", "USER_MANAGE", "SYS_MAINT"
+        "REF_VIEW", "REF_EDIT", "DOSSIER_VIEW", "DOSSIER_CREATE", "EXPORT_PACKAGE",
+        "DOC_READ", "DOC_DRAFT_MAKER", "DOC_CHECK_REVIEW", "DOC_LOCK_CHECKOUT", "DOC_APPROVE_PDT",
+        "DOC_ARCHIVE", "AUDIT_VIEW", "USER_MANAGE", "SYS_MAINT"
     ];
 
     const permsHeaders = perms.map(p => {
