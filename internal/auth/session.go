@@ -109,13 +109,13 @@ func (sm *SessionManager) ValidateSession(ctx context.Context, rawToken string) 
 	query := `
 		SELECT 
 			s.id, s.user_id, s.expires_at, s.last_activity_at,
-			u.organization_id, u.email, u.first_name, u.last_name, u.role, 
+			COALESCE(s.active_organization_id, u.organization_id), u.email, u.first_name, u.last_name, u.role, 
 			u.totp_enabled, u.failed_login_attempts, u.locked_until, u.is_active,
 			COALESCE(u.permissions_version, 1),
 			o.slug, o.legal_name
 		FROM sessions s
 		JOIN users u ON s.user_id = u.id
-		JOIN organizations o ON u.organization_id = o.id
+		JOIN organizations o ON COALESCE(s.active_organization_id, u.organization_id) = o.id
 		WHERE s.token_hash = $1
 	`
 

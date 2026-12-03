@@ -71,7 +71,7 @@ func ensureDMGEDDoc(
 
 	content := makeDMSeedPDF(titleFR, code, "Laboratoires Saidal / ANPP DDM")
 	r := bytes.NewReader([]byte(content))
-	fileSHA, sizeBytes, storagePath, err := storageProvider.Save(ctx, r)
+	fileSHA, sizeBytes, storagePath, err := storageProvider.SaveForTenant(ctx, orgID.String(), r)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("sauvegarde CAS %s: %w", code, err)
 	}

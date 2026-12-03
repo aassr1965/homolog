@@ -73,6 +73,7 @@ func main() {
 	var dmModHandler *api.DMModificationHandler
 	var corpHandler *api.CorporateHandler
 	var recallHandler *api.RecallHandler
+	var superAdminHandler *api.SuperAdminHandler
 	var inspectionHandler *api.InspectionHandler
 	var anppDraftHandler *api.ANPPDraftHandler
 	var anppTemplateHandler *api.ANPPTemplateHandler
@@ -170,6 +171,8 @@ func main() {
 		dmQMSRepo := repository.NewDMQMSRepository(db.Pool)
 		dmQMSHandler = api.NewDMQMSHandler(dmQMSRepo, auditService)
 		api.SeedDMQMSData(ctx, db.Pool)
+
+		superAdminHandler = api.NewSuperAdminHandler(db.Pool, storageProvider, auditService)
 
 		// Indexation rétroactive FTS (Jalon 2.8) des documents GED existants
 		go func() {
@@ -361,6 +364,14 @@ func main() {
 		publicLeadHandler = api.NewPublicLeadHandler(nil)
 	}
 	r.Post("/api/v1/public/lead", publicLeadHandler.SubmitLead)
+	if superAdminHandler != nil {
+		r.Get("/api/v1/public/tenant-by-host", superAdminHandler.ResolveTenantByHost)
+		r.Route("/api/v1/internal/silo", func(ir chi.Router) {
+			ir.Use(api.RequireSiloControlToken)
+			ir.Get("/metrics", superAdminHandler.SiloGetMetrics)
+			ir.Post("/sync-policy", superAdminHandler.SiloSyncPolicy)
+		})
+	}
 
 	// Routes API Authentification, 2FA, Signature DT et Audit Trail
 	if setupHandler != nil {
@@ -463,7 +474,7 @@ func main() {
 				protected.With(api.RequirePermission(auditService, domain.PermDocRead)).Get("/api/v1/ged/taxonomy", gedHandler.GetTaxonomy)
 
 				// Documents & Versions
-				protected.With(api.RequirePermission(auditService, domain.PermDocRead)).Get("/api/v1/ged/search", gedHandler.SearchFullText)
+				protected.With(api.RequireFeatureFlag(db.Pool, "fts"), api.RequirePermission(auditService, domain.PermDocRead)).Get("/api/v1/ged/search", gedHandler.SearchFullText)
 				protected.With(api.RequirePermission(auditService, domain.PermDocRead)).Get("/api/v1/ged/documents", gedHandler.ListDocuments)
 				protected.With(api.RequireAnyPermission(auditService, domain.PermDocDraftMaker, domain.PermDocApprovePDT, domain.PermDossierCreate)).Post("/api/v1/ged/documents", gedHandler.CreateDocument)
 				protected.With(api.RequirePermission(auditService, domain.PermDocRead)).Get("/api/v1/ged/documents/{id}", gedHandler.GetDocument)
@@ -659,25 +670,62 @@ func main() {
 
 			// SMQ Dispositifs Médicaux ISO 13485:2016 (Jalon 2.6bis : MDF, Matériovigilance, Réclamations, CAPA VOE)
 			if dmQMSHandler != nil {
-				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/dm/qms/overview", dmQMSHandler.GetOverview)
-				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/dm/qms/mdf", dmQMSHandler.ListMDFs)
-				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker)).Post("/api/v1/dm/qms/mdf", dmQMSHandler.CreateMDF)
-				protected.With(api.RequirePermission(auditService, domain.PermDocApprovePDT)).Post("/api/v1/dm/qms/mdf/{id}/seal", dmQMSHandler.SealMDF)
+				qmsFlag := api.RequireFeatureFlag(db.Pool, "eqms")
+				protected.With(qmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/dm/qms/overview", dmQMSHandler.GetOverview)
+				protected.With(qmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/dm/qms/mdf", dmQMSHandler.ListMDFs)
+				protected.With(qmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker)).Post("/api/v1/dm/qms/mdf", dmQMSHandler.CreateMDF)
+				protected.With(qmsFlag, api.RequirePermission(auditService, domain.PermDocApprovePDT)).Post("/api/v1/dm/qms/mdf/{id}/seal", dmQMSHandler.SealMDF)
 
-				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/dm/qms/materiovigilance", dmQMSHandler.ListMVIncidents)
-				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker, domain.PermDocCheckReview)).Post("/api/v1/dm/qms/materiovigilance", dmQMSHandler.CreateMVIncident)
-				protected.With(api.RequirePermission(auditService, domain.PermDocApprovePDT)).Post("/api/v1/dm/qms/materiovigilance/{id}/notify", dmQMSHandler.NotifyMVIncident)
-				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/dm/qms/materiovigilance/{id}/report", dmQMSHandler.RenderMVNotificationHTML)
+				protected.With(qmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/dm/qms/materiovigilance", dmQMSHandler.ListMVIncidents)
+				protected.With(qmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker, domain.PermDocCheckReview)).Post("/api/v1/dm/qms/materiovigilance", dmQMSHandler.CreateMVIncident)
+				protected.With(qmsFlag, api.RequirePermission(auditService, domain.PermDocApprovePDT)).Post("/api/v1/dm/qms/materiovigilance/{id}/notify", dmQMSHandler.NotifyMVIncident)
+				protected.With(qmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/dm/qms/materiovigilance/{id}/report", dmQMSHandler.RenderMVNotificationHTML)
 
-				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/dm/qms/complaints", dmQMSHandler.ListComplaints)
-				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker)).Post("/api/v1/dm/qms/complaints", dmQMSHandler.CreateComplaint)
-				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/dm/qms/complaints/{id}/escalate-vigilance", dmQMSHandler.EscalateComplaintToMV)
-				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocCheckReview)).Put("/api/v1/dm/qms/complaints/{id}/conclude", dmQMSHandler.ConcludeComplaint)
+				protected.With(qmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/dm/qms/complaints", dmQMSHandler.ListComplaints)
+				protected.With(qmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker)).Post("/api/v1/dm/qms/complaints", dmQMSHandler.CreateComplaint)
+				protected.With(qmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/dm/qms/complaints/{id}/escalate-vigilance", dmQMSHandler.EscalateComplaintToMV)
+				protected.With(qmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocCheckReview)).Put("/api/v1/dm/qms/complaints/{id}/conclude", dmQMSHandler.ConcludeComplaint)
 
-				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/dm/qms/capas", dmQMSHandler.ListNCCAPAs)
-				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker)).Post("/api/v1/dm/qms/capas", dmQMSHandler.CreateNCCAPA)
-				protected.With(api.RequireAnyPermission(auditService, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Put("/api/v1/dm/qms/capas/{id}/verify-voe", dmQMSHandler.VerifyCAPAVOE)
-				protected.With(api.RequirePermission(auditService, domain.PermDocApprovePDT)).Post("/api/v1/dm/qms/capas/{id}/close", dmQMSHandler.CloseNCCAPA)
+				protected.With(qmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/dm/qms/capas", dmQMSHandler.ListNCCAPAs)
+				protected.With(qmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker)).Post("/api/v1/dm/qms/capas", dmQMSHandler.CreateNCCAPA)
+				protected.With(qmsFlag, api.RequireAnyPermission(auditService, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Put("/api/v1/dm/qms/capas/{id}/verify-voe", dmQMSHandler.VerifyCAPAVOE)
+				protected.With(qmsFlag, api.RequirePermission(auditService, domain.PermDocApprovePDT)).Post("/api/v1/dm/qms/capas/{id}/close", dmQMSHandler.CloseNCCAPA)
+			}
+
+			// Console Super-Admin Éditeur, Facturation DZD & DT Groupe (Jalon 2.9)
+			if superAdminHandler != nil {
+				protected.Route("/api/v1/super-admin", func(sr chi.Router) {
+					sr.Use(api.RequireSuperAdmin)
+					sr.Get("/dashboard", superAdminHandler.GetDashboard)
+					sr.Get("/accounts", superAdminHandler.ListAccounts)
+					sr.Post("/accounts", superAdminHandler.CreateAccount)
+					sr.Put("/accounts/{id}/subscription", superAdminHandler.UpdateSubscription)
+					sr.Get("/accounts/{id}/dt-users", superAdminHandler.ListDTUsersByAccount)
+					sr.Post("/accounts/{id}/units", superAdminHandler.ProvisionUnit)
+					sr.Get("/units", superAdminHandler.ListUnits)
+					sr.Put("/units/{unitId}", superAdminHandler.UpdateUnit)
+					sr.Post("/units/{unitId}/silo-kit", superAdminHandler.GenerateSiloKit)
+					sr.Post("/units/{unitId}/silo-deploy", superAdminHandler.DeploySiloViaProvisioner)
+					sr.Post("/units/{unitId}/silo-ping", superAdminHandler.PingSiloHealth)
+					sr.Post("/units/{unitId}/silo-sync", superAdminHandler.SyncSilo)
+					sr.Get("/invoices", superAdminHandler.ListInvoices)
+					sr.Post("/invoices", superAdminHandler.CreateInvoice)
+					sr.Post("/invoices/{id}/review", superAdminHandler.ReviewInvoiceProof)
+					sr.Post("/relances", superAdminHandler.SendRelance)
+					sr.Get("/requests", superAdminHandler.ListClientRequests)
+					sr.Get("/leads", superAdminHandler.ListLeads)
+					sr.Put("/leads/{id}/status", superAdminHandler.UpdateLeadStatus)
+					sr.Post("/dt-groupe/grant", superAdminHandler.GrantDTGroupeAccess)
+				})
+
+				protected.Get("/api/v1/tenant/subscription", superAdminHandler.GetMySubscription)
+				protected.Post("/api/v1/tenant/invoices/{id}/proof", superAdminHandler.UploadPaymentProof)
+				protected.Get("/api/v1/tenant/invoices/{id}/proof", superAdminHandler.ViewInvoiceProof)
+				protected.Get("/api/v1/tenant/invoices/{id}/render", superAdminHandler.RenderInvoiceHTML)
+				protected.Post("/api/v1/tenant/requests", superAdminHandler.SubmitClientRequest)
+
+				protected.Get("/api/v1/dt-groupe/units", superAdminHandler.ListDTGroupeUnits)
+				protected.Post("/api/v1/auth/switch-unit", superAdminHandler.SwitchUnit)
 			}
 
 			// Libération de Lots Importés (DCE) & Base PDT/QPPV (DVTIV)

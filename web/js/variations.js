@@ -37,6 +37,8 @@ function updateVariationsBadgeCount(count) {
 }
 
 async function refreshVariationsBadgeCount() {
+    if (!window.currentUser || (typeof hasRole === 'function' && hasRole('super_admin_editeur', 'admin_systeme_local'))) return;
+    if (typeof hasPermission === 'function' && !hasPermission('DOSSIER_VIEW')) return;
     try {
         const resp = await fetch('/api/v1/variations');
         if (resp.ok) {

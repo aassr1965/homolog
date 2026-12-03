@@ -1,0 +1,394 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+
+	"homolog/internal/audit"
+	"homolog/internal/auth"
+	"homolog/internal/database"
+	"homolog/internal/domain"
+	"homolog/internal/storage"
+)
+
+func TestSubscriptionLifecycleAndCycles(t *testing.T) {
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+
+	trialExp := domain.ComputeCycleExpiry(now, domain.CycleTrial, 0)
+	if trialExp.Sub(now) != 14*24*time.Hour {
+		t.Fatalf("CycleTrial attendu 14j, obtenu %v", trialExp.Sub(now))
+	}
+
+	if st := domain.ComputeEffectiveStatus(domain.SubStatusActive, now.Add(24*time.Hour), 15, now); st != domain.SubStatusActive {
+		t.Fatalf("attendu active, obtenu %s", st)
+	}
+	if st := domain.ComputeEffectiveStatus(domain.SubStatusActive, now.Add(-5*24*time.Hour), 15, now); st != domain.SubStatusGracePeriod {
+		t.Fatalf("attendu grace_period, obtenu %s", st)
+	}
+	if st := domain.ComputeEffectiveStatus(domain.SubStatusActive, now.Add(-20*24*time.Hour), 15, now); st != domain.SubStatusReadOnlyExpired {
+		t.Fatalf("attendu read_only_expired, obtenu %s", st)
+	}
+	if st := domain.ComputeEffectiveStatus(domain.SubStatusSuspended, now.Add(30*24*time.Hour), 15, now); st != domain.SubStatusSuspended {
+		t.Fatalf("attendu suspended, obtenu %s", st)
+	}
+}
+
+func TestSuperAdminSaaS_RBAC_Billing_FeatureFlags_DTGroupe(t *testing.T) {
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		dbURL = "postgres://homolog:homolog_secret_2026@127.0.0.1:5434/homolog?sslmode=disable"
+	}
+	ctx := context.Background()
+	db, err := database.Connect(ctx, dbURL)
+	if err != nil {
+		t.Skipf("PostgreSQL non accessible (%v)", err)
+	}
+	defer db.Close()
+	if err := db.RunMigrations(ctx); err != nil {
+		t.Fatalf("RunMigrations: %v", err)
+	}
+
+	tmpDir := t.TempDir()
+	store, err := storage.NewLocalCASStorage(tmpDir)
+	if err != nil {
+		t.Fatalf("NewLocalCASStorage: %v", err)
+	}
+	auditSvc := audit.NewService(db.Pool)
+	handler := NewSuperAdminHandler(db.Pool, store, auditSvc)
+
+	// Créer un utilisateur super_admin_editeur temporaire sur l'org par défaut
+	var defaultOrgID uuid.UUID
+	if err := db.Pool.QueryRow(ctx, `SELECT id FROM organizations LIMIT 1`).Scan(&defaultOrgID); err != nil {
+		t.Fatalf("org par défaut introuvable: %v", err)
+	}
+	saUserID := uuid.New()
+	_, err = db.Pool.Exec(ctx, `
+		INSERT INTO users (id, organization_id, email, password_hash, first_name, last_name, role, is_active)
+		VALUES ($1, $2, $3, 'hash', 'Super', 'Admin', 'super_admin_editeur', TRUE)
+	`, saUserID, defaultOrgID, fmt.Sprintf("sa-%s@sanad.dz", saUserID.String()[:8]))
+	if err != nil {
+		t.Fatalf("insert super_admin user: %v", err)
+	}
+	defer func() {
+		_, _ = db.Pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, saUserID)
+	}()
+
+	var currentUser *auth.SessionUser
+	r := chi.NewRouter()
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			ctxWithUser := context.WithValue(req.Context(), UserContextKey, currentUser)
+			next.ServeHTTP(w, req.WithContext(ctxWithUser))
+		})
+	})
+	r.Route("/api/v1/super-admin", func(sr chi.Router) {
+		sr.Use(RequireSuperAdmin)
+		sr.Get("/dashboard", handler.GetDashboard)
+		sr.Post("/accounts", handler.CreateAccount)
+		sr.Post("/accounts/{id}/units", handler.ProvisionUnit)
+		sr.Get("/invoices", handler.ListInvoices)
+		sr.Post("/invoices/{id}/review", handler.ReviewInvoiceProof)
+	})
+	r.Post("/api/v1/tenant/invoices/{id}/proof", handler.UploadPaymentProof)
+	r.Get("/api/v1/tenant/invoices/{id}/proof", handler.ViewInvoiceProof)
+	r.With(RequireFeatureFlag(db.Pool, "eqms")).Get("/api/v1/dm/qms/overview", func(w http.ResponseWriter, req *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+
+	// 1. RBAC : un admin_laboratoire ne peut pas accéder au dashboard Super-Admin
+	currentUser = &auth.SessionUser{
+		UserID:         uuid.New(),
+		OrganizationID: defaultOrgID,
+		Role:           string(domain.RoleAdminLaboratoire),
+	}
+	req403 := httptest.NewRequest(http.MethodGet, "/api/v1/super-admin/dashboard", nil)
+	rec403 := httptest.NewRecorder()
+	r.ServeHTTP(rec403, req403)
+	if rec403.Code != http.StatusForbidden {
+		t.Fatalf("attendu 403 pour admin_laboratoire, obtenu %d", rec403.Code)
+	}
+
+	// 2. Super-Admin crée un Compte Groupe core_rim (eqms_enabled=false) avec facture DZD
+	currentUser = &auth.SessionUser{
+		UserID:         saUserID,
+		OrganizationID: defaultOrgID,
+		Role:           string(domain.RoleSuperAdminEditeur),
+	}
+	bodyAcc, _ := json.Marshal(map[string]any{
+		"group_name":     "GROUPE TEST 2.9",
+		"contract_ref":   "CTR-29-TEST",
+		"billing_email":  "billing@test29.dz",
+		"plan_code":      "core_rim",
+		"billing_cycle":  "annual",
+		"amount_dzd":     650000,
+		"create_invoice": true,
+	})
+	reqAcc := httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/accounts", bytes.NewReader(bodyAcc))
+	recAcc := httptest.NewRecorder()
+	r.ServeHTTP(recAcc, reqAcc)
+	if recAcc.Code != http.StatusCreated {
+		t.Fatalf("CreateAccount attendu 201, obtenu %d: %s", recAcc.Code, recAcc.Body.String())
+	}
+	var createdAcc domain.SaaSAccount
+	_ = json.Unmarshal(recAcc.Body.Bytes(), &createdAcc)
+	defer func() {
+		_, _ = db.Pool.Exec(ctx, `DELETE FROM saas_accounts WHERE id = $1`, createdAcc.ID)
+	}()
+
+	// 3. Provisioning 1-clic d'une unité sous ce compte
+	slug := "unit-" + uuid.New().String()[:6]
+	bodyUnit, _ := json.Marshal(map[string]any{
+		"slug":             slug,
+		"legal_name":       "Unité Test 2.9",
+		"custom_domain":    slug + ".monlabo.dz",
+		"admin_email":      "admin@" + slug + ".dz",
+		"admin_first_name": "Karim",
+		"admin_last_name":  "Test",
+		"admin_password":   "SecurePass2026!",
+	})
+	reqUnit := httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/accounts/"+createdAcc.ID.String()+"/units", bytes.NewReader(bodyUnit))
+	recUnit := httptest.NewRecorder()
+	r.ServeHTTP(recUnit, reqUnit)
+	if recUnit.Code != http.StatusCreated {
+		t.Fatalf("ProvisionUnit attendu 201, obtenu %d: %s", recUnit.Code, recUnit.Body.String())
+	}
+	var createdUnit domain.SaaSUnit
+	_ = json.Unmarshal(recUnit.Body.Bytes(), &createdUnit)
+	defer func() {
+		_, _ = db.Pool.Exec(ctx, `DELETE FROM organizations WHERE id = $1`, createdUnit.ID)
+	}()
+
+	// 4. Feature Flag : eqms_enabled=false sur core_rim -> 403 sur /api/v1/dm/qms/overview
+	var unitAdminID uuid.UUID
+	if err := db.Pool.QueryRow(ctx, `SELECT id FROM users WHERE organization_id = $1 LIMIT 1`, createdUnit.ID).Scan(&unitAdminID); err != nil {
+		t.Fatalf("admin unité introuvable: %v", err)
+	}
+	currentUser = &auth.SessionUser{
+		UserID:         unitAdminID,
+		OrganizationID: createdUnit.ID,
+		Role:           string(domain.RoleAdminLaboratoire),
+	}
+	reqQMS := httptest.NewRequest(http.MethodGet, "/api/v1/dm/qms/overview", nil)
+	recQMS := httptest.NewRecorder()
+	r.ServeHTTP(recQMS, reqQMS)
+	if recQMS.Code != http.StatusForbidden {
+		t.Fatalf("attendu 403 quand eqms_enabled=false, obtenu %d", recQMS.Code)
+	}
+
+	// 5. Récupérer la facture émise, téléverser preuve côté client, puis valider côté Super-Admin
+	var invID uuid.UUID
+	if err := db.Pool.QueryRow(ctx, `SELECT id FROM subscription_invoices WHERE saas_account_id = $1 LIMIT 1`, createdAcc.ID).Scan(&invID); err != nil {
+		t.Fatalf("facture introuvable: %v", err)
+	}
+	var mpBuf bytes.Buffer
+	mw := multipart.NewWriter(&mpBuf)
+	_ = mw.WriteField("payment_reference", "VIR-CPA-999")
+	fw, _ := mw.CreateFormFile("proof_file", "virement.pdf")
+	_, _ = fw.Write([]byte("%PDF-1.4 fake proof"))
+	_ = mw.Close()
+
+	reqProof := httptest.NewRequest(http.MethodPost, "/api/v1/tenant/invoices/"+invID.String()+"/proof", &mpBuf)
+	reqProof.Header.Set("Content-Type", mw.FormDataContentType())
+	recProof := httptest.NewRecorder()
+	r.ServeHTTP(recProof, reqProof)
+	if recProof.Code != http.StatusOK {
+		t.Fatalf("UploadPaymentProof attendu 200, obtenu %d: %s", recProof.Code, recProof.Body.String())
+	}
+
+	// Vérifier que la preuve est bien lisible via ViewInvoiceProof
+	reqViewProof := httptest.NewRequest(http.MethodGet, "/api/v1/tenant/invoices/"+invID.String()+"/proof", nil)
+	recViewProof := httptest.NewRecorder()
+	r.ServeHTTP(recViewProof, reqViewProof)
+	if recViewProof.Code != http.StatusOK || !bytes.Contains(recViewProof.Body.Bytes(), []byte("%PDF-1.4 fake proof")) {
+		t.Fatalf("ViewInvoiceProof attendu 200 + contenu PDF, obtenu %d: %s", recViewProof.Code, recViewProof.Body.String())
+	}
+
+	// Super-Admin valide la preuve
+	currentUser = &auth.SessionUser{
+		UserID:         saUserID,
+		OrganizationID: defaultOrgID,
+		Role:           string(domain.RoleSuperAdminEditeur),
+	}
+	revBody, _ := json.Marshal(map[string]any{"accept": true})
+	reqRev := httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/invoices/"+invID.String()+"/review", bytes.NewReader(revBody))
+	recRev := httptest.NewRecorder()
+	r.ServeHTTP(recRev, reqRev)
+	if recRev.Code != http.StatusOK {
+		t.Fatalf("ReviewInvoiceProof attendu 200, obtenu %d: %s", recRev.Code, recRev.Body.String())
+	}
+
+	var invStatus string
+	_ = db.Pool.QueryRow(ctx, `SELECT status FROM subscription_invoices WHERE id = $1`, invID).Scan(&invStatus)
+	if invStatus != "paid" {
+		t.Fatalf("statut facture attendu 'paid', obtenu %q", invStatus)
+	}
+}
+
+func TestSiloControlPlaneAndConnector(t *testing.T) {
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		dbURL = "postgres://homolog:homolog_secret_2026@127.0.0.1:5434/homolog?sslmode=disable"
+	}
+	ctx := context.Background()
+	db, err := database.Connect(ctx, dbURL)
+	if err != nil {
+		t.Skipf("PostgreSQL non accessible (%v)", err)
+	}
+	defer db.Close()
+	if err := db.RunMigrations(ctx); err != nil {
+		t.Fatalf("RunMigrations: %v", err)
+	}
+
+	tmpDir := t.TempDir()
+	store, err := storage.NewLocalCASStorage(tmpDir)
+	if err != nil {
+		t.Fatalf("NewLocalCASStorage: %v", err)
+	}
+	auditSvc := audit.NewService(db.Pool)
+	handler := NewSuperAdminHandler(db.Pool, store, auditSvc)
+
+	// 1. Démarrer un faux Silo distant (httptest.Server) qui expose /health + /api/v1/internal/silo/*
+	t.Setenv("SILO_CONTROL_TOKEN", "test_silo_secret_token_1234567890")
+	siloRouter := chi.NewRouter()
+	siloRouter.Get("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"ok","version":"0.7.0"}`))
+	})
+	siloRouter.Route("/api/v1/internal/silo", func(ir chi.Router) {
+		ir.Use(RequireSiloControlToken)
+		ir.Get("/metrics", handler.SiloGetMetrics)
+		ir.Post("/sync-policy", handler.SiloSyncPolicy)
+	})
+	siloSrv := httptest.NewServer(siloRouter)
+	defer siloSrv.Close()
+
+	// 2. Vérifier le rejet 401 sans token sur le connecteur Silo
+	respNoTok, err := http.Get(siloSrv.URL + "/api/v1/internal/silo/metrics")
+	if err != nil {
+		t.Fatalf("http get metrics sans token: %v", err)
+	}
+	_ = respNoTok.Body.Close()
+	if respNoTok.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("attendu 401 sans Bearer token, obtenu %d", respNoTok.StatusCode)
+	}
+
+	// 3. Créer un Compte Groupe + Unité en mode dedicated_silo pointant vers siloSrv.URL
+	var defaultOrgID uuid.UUID
+	if err := db.Pool.QueryRow(ctx, `SELECT id FROM organizations LIMIT 1`).Scan(&defaultOrgID); err != nil {
+		t.Fatalf("org par défaut introuvable: %v", err)
+	}
+	saUserID := uuid.New()
+	_, err = db.Pool.Exec(ctx, `
+		INSERT INTO users (id, organization_id, email, password_hash, first_name, last_name, role, is_active)
+		VALUES ($1, $2, $3, 'hash', 'Super', 'Admin', 'super_admin_editeur', TRUE)
+	`, saUserID, defaultOrgID, fmt.Sprintf("sa-silo-%s@sanad.dz", saUserID.String()[:8]))
+	if err != nil {
+		t.Fatalf("insert super_admin user: %v", err)
+	}
+	defer func() {
+		_, _ = db.Pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, saUserID)
+	}()
+
+	saUser := &auth.SessionUser{UserID: saUserID, OrganizationID: defaultOrgID, Role: string(domain.RoleSuperAdminEditeur)}
+	cpRouter := chi.NewRouter()
+	cpRouter.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			next.ServeHTTP(w, req.WithContext(context.WithValue(req.Context(), UserContextKey, saUser)))
+		})
+	})
+	cpRouter.Post("/api/v1/super-admin/accounts", handler.CreateAccount)
+	cpRouter.Post("/api/v1/super-admin/accounts/{id}/units", handler.ProvisionUnit)
+	cpRouter.Post("/api/v1/super-admin/units/{unitId}/silo-kit", handler.GenerateSiloKit)
+	cpRouter.Post("/api/v1/super-admin/units/{unitId}/silo-deploy", handler.DeploySiloViaProvisioner)
+	cpRouter.Post("/api/v1/super-admin/units/{unitId}/silo-ping", handler.PingSiloHealth)
+	cpRouter.Post("/api/v1/super-admin/units/{unitId}/silo-sync", handler.SyncSilo)
+
+	accBody, _ := json.Marshal(map[string]any{
+		"group_name": "SILO TEST CORP", "plan_code": "suite_eqms", "billing_cycle": "annual", "amount_dzd": 1200000,
+	})
+	recAcc := httptest.NewRecorder()
+	cpRouter.ServeHTTP(recAcc, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/accounts", bytes.NewReader(accBody)))
+	if recAcc.Code != http.StatusCreated {
+		t.Fatalf("CreateAccount: %d %s", recAcc.Code, recAcc.Body.String())
+	}
+	var acc domain.SaaSAccount
+	_ = json.Unmarshal(recAcc.Body.Bytes(), &acc)
+	defer func() { _, _ = db.Pool.Exec(ctx, `DELETE FROM saas_accounts WHERE id = $1`, acc.ID) }()
+
+	slug := "silo-" + uuid.New().String()[:6]
+	uBody, _ := json.Marshal(map[string]any{
+		"slug": slug, "legal_name": "Silo Labo", "isolation_mode": "dedicated_silo", "silo_base_url": siloSrv.URL,
+		"admin_email": "adm@" + slug + ".dz", "admin_first_name": "Ali", "admin_last_name": "Silo", "admin_password": "Password2026!",
+	})
+	recUnit := httptest.NewRecorder()
+	cpRouter.ServeHTTP(recUnit, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/accounts/"+acc.ID.String()+"/units", bytes.NewReader(uBody)))
+	if recUnit.Code != http.StatusCreated {
+		t.Fatalf("ProvisionUnit silo: %d %s", recUnit.Code, recUnit.Body.String())
+	}
+	var unit domain.SaaSUnit
+	_ = json.Unmarshal(recUnit.Body.Bytes(), &unit)
+	defer func() { _, _ = db.Pool.Exec(ctx, `DELETE FROM organizations WHERE id = $1`, unit.ID) }()
+
+	// 4. Générer Kit Silo -> vérifier SILO_CONTROL_TOKEN + docker command
+	recKit := httptest.NewRecorder()
+	cpRouter.ServeHTTP(recKit, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/units/"+unit.ID.String()+"/silo-kit", nil))
+	if recKit.Code != http.StatusOK {
+		t.Fatalf("GenerateSiloKit: %d %s", recKit.Code, recKit.Body.String())
+	}
+	var kit domain.SiloKitResponse
+	_ = json.Unmarshal(recKit.Body.Bytes(), &kit)
+	if kit.SiloToken == "" || !bytes.Contains([]byte(kit.EnvContent), []byte("SILO_CONTROL_TOKEN=")) {
+		t.Fatalf("Kit Silo incomplet: %+v", kit)
+	}
+
+	// 5. Ping /health -> UP + version 0.7.0
+	recPing := httptest.NewRecorder()
+	cpRouter.ServeHTTP(recPing, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/units/"+unit.ID.String()+"/silo-ping", nil))
+	if recPing.Code != http.StatusOK || !bytes.Contains(recPing.Body.Bytes(), []byte(`"UP"`)) {
+		t.Fatalf("PingSiloHealth attendu UP, obtenu %d: %s", recPing.Code, recPing.Body.String())
+	}
+
+	// 6. SyncSilo avec le SILO_CONTROL_TOKEN configuré sur siloSrv
+	syncBody, _ := json.Marshal(map[string]string{"silo_control_token": "test_silo_secret_token_1234567890"})
+	recSync := httptest.NewRecorder()
+	cpRouter.ServeHTTP(recSync, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/units/"+unit.ID.String()+"/silo-sync", bytes.NewReader(syncBody)))
+	if recSync.Code != http.StatusOK || !bytes.Contains(recSync.Body.Bytes(), []byte(`"synced"`)) {
+		t.Fatalf("SyncSilo attendu 200 synced, obtenu %d: %s", recSync.Code, recSync.Body.String())
+	}
+
+	// 7. DeploySiloViaProvisioner : 412 si non configuré, puis 200 avec mock Provisioner VPS
+	recDep412 := httptest.NewRecorder()
+	cpRouter.ServeHTTP(recDep412, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/units/"+unit.ID.String()+"/silo-deploy", nil))
+	if recDep412.Code != http.StatusPreconditionFailed {
+		t.Fatalf("attendu 412 sans SILO_PROVISIONER_URL, obtenu %d", recDep412.Code)
+	}
+
+	provSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer prov-secret" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"deployed","project":"sanad_test"}`))
+	}))
+	defer provSrv.Close()
+	t.Setenv("SILO_PROVISIONER_URL", provSrv.URL)
+	t.Setenv("SILO_PROVISIONER_TOKEN", "prov-secret")
+
+	recDep := httptest.NewRecorder()
+	cpRouter.ServeHTTP(recDep, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/units/"+unit.ID.String()+"/silo-deploy", nil))
+	if recDep.Code != http.StatusOK || !bytes.Contains(recDep.Body.Bytes(), []byte(`"deployed"`)) {
+		t.Fatalf("DeploySiloViaProvisioner attendu 200 deployed, obtenu %d: %s", recDep.Code, recDep.Body.String())
+	}
+}

@@ -580,6 +580,15 @@ window.escapeHTML = escapeHtml;
                 if (typeof loadSystemSection === 'function') {
                     loadSystemSection(currentSystemSection || 'status');
                 }
+            } else if (domain === 'super-admin') {
+                document.getElementById("bc-root").innerText = "ÉDITEUR_SAAS";
+                document.getElementById("bc-sec").innerText = "Console_Super_Admin";
+                document.getElementById("bc-prod").innerText = "Abonnements & Quotas";
+                document.getElementById("bc-mod").innerText = "Gouvernance Multi-Unités";
+                resetStandardTableContainer();
+                if (typeof loadSuperAdminSection === 'function') {
+                    loadSuperAdminSection(typeof currentSuperAdminSection !== 'undefined' ? currentSuperAdminSection : 'dashboard');
+                }
             }
 
             // Réapplication dynamique des permissions UI sur les nouveaux boutons injectés

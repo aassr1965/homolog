@@ -32,6 +32,8 @@ services:
       - DEPLOYMENT_MODE=${DEPLOYMENT_MODE:-saas}
     ports:
       - "8090:8090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - homolog_storage:/var/lib/homolog/data/storage
     networks:
@@ -41,7 +43,7 @@ services:
       - "traefik.enable=true"
       - "traefik.docker.network=traefik-public"
       - "traefik.http.routers.homolog.entrypoints=websecure"
-      - "traefik.http.routers.homolog.rule=Host(`pharma.dzairdev.com`)"
+      - "traefik.http.routers.homolog.rule=Host(`pharma.dzairdev.com`) || HostRegexp(`^[a-z0-9-]+\\.pharma\\.dzairdev\\.com$`)"
       - "traefik.http.routers.homolog.tls.certresolver=myresolver"
       - "traefik.http.services.homolog.loadbalancer.server.port=8090"
 

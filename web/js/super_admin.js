@@ -1,0 +1,1100 @@
+// ============================================================================
+// Jalon 2.9 : Console Super-Admin Éditeur SaaS, Facturation DZD, Options & DT Groupe
+// ============================================================================
+
+let currentSuperAdminSection = 'dashboard';
+let superAdminCache = { accounts: [], units: [], invoices: [], requests: [], leads: [], dashboard: null };
+
+function escapeSA(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function formatBytesSA(bytes) {
+    const b = Number(bytes || 0);
+    if (b >= 1024 * 1024 * 1024) return (b / (1024 * 1024 * 1024)).toFixed(2) + ' Go';
+    if (b >= 1024 * 1024) return (b / (1024 * 1024)).toFixed(1) + ' Mo';
+    if (b >= 1024) return (b / 1024).toFixed(0) + ' Ko';
+    return b + ' o';
+}
+
+function formatDZD(amount) {
+    return Number(amount || 0).toLocaleString('fr-DZ') + ' DZD';
+}
+
+function statusBadgeSA(status) {
+    const map = {
+        active: { label: 'Actif', bg: '#dcfce7', fg: '#166534' },
+        grace_period: { label: 'Période de grâce', bg: '#fef3c7', fg: '#92400e' },
+        read_only_expired: { label: 'Expiré (Lecture GxP)', bg: '#fee2e2', fg: '#991b1b' },
+        suspended: { label: 'Suspendu', bg: '#e2e8f0', fg: '#334155' },
+        pending_payment: { label: 'En attente paiement', bg: '#fef3c7', fg: '#92400e' },
+        proof_uploaded: { label: 'Preuve à valider', bg: '#dbeafe', fg: '#1e40af' },
+        paid: { label: 'Payée / Acquittée', bg: '#dcfce7', fg: '#166534' },
+        rejected: { label: 'Preuve refusée', bg: '#fee2e2', fg: '#991b1b' }
+    };
+    const cfg = map[status] || { label: status || '-', bg: '#e2e8f0', fg: '#334155' };
+    return `<span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;background:${cfg.bg};color:${cfg.fg};">${escapeSA(cfg.label)}</span>`;
+}
+
+// ============================================================================
+// 1. CONSOLE SUPER-ADMIN ÉDITEUR (3 VOLETS)
+// ============================================================================
+
+async function loadSuperAdminSection(section) {
+    currentSuperAdminSection = section || 'dashboard';
+    if (typeof resetStandardTableContainer === 'function') resetStandardTableContainer();
+    renderSuperAdminTree();
+    switch (currentSuperAdminSection) {
+        case 'accounts':
+            await renderSuperAdminAccounts();
+            break;
+        case 'units':
+            await renderSuperAdminUnits();
+            break;
+        case 'invoices':
+            await renderSuperAdminInvoices();
+            break;
+        case 'leads':
+            await renderSuperAdminLeadsAndRequests();
+            break;
+        default:
+            await renderSuperAdminDashboard();
+            break;
+    }
+}
+
+function renderSuperAdminTree() {
+    const titleEl = document.getElementById('tree-section-title');
+    if (titleEl) titleEl.innerHTML = '<span>🌐</span> <span>Console Super-Admin SaaS</span>';
+    const root = document.getElementById('tree-root');
+    if (!root) return;
+
+    const items = [
+        { id: 'dashboard', icon: '📊', label: 'Tableau de Bord & Alertes' },
+        { id: 'accounts', icon: '🏢', label: 'Comptes Groupes & Abonnements' },
+        { id: 'units', icon: '🏭', label: 'Unités, Domaines & Quotas' },
+        { id: 'invoices', icon: '💳', label: 'Facturation DZD & Preuves' },
+        { id: 'leads', icon: '📣', label: 'Leads Vitrine & Demandes' }
+    ];
+
+    root.innerHTML = items.map(it => {
+        const selected = it.id === currentSuperAdminSection ? 'selected' : '';
+        return `<div class="tree-node ${selected}" onclick="loadSuperAdminSection('${it.id}')">
+            <span class="chevron">${it.icon}</span>
+            <span>${escapeSA(it.label)}</span>
+        </div>`;
+    }).join('');
+}
+
+async function renderSuperAdminDashboard() {
+    const tbody = document.getElementById('doc-tbody');
+    const thead = document.getElementById('table-head');
+    const preview = document.getElementById('preview-body');
+    if (!tbody || !thead) return;
+
+    try {
+        const res = await fetch('/api/v1/super-admin/dashboard');
+        if (!res.ok) throw new Error('Accès refusé ou erreur serveur');
+        const k = await res.json();
+        superAdminCache.dashboard = k;
+
+        thead.innerHTML = `<tr>
+            <th>Sévérité</th>
+            <th>Compte Groupe</th>
+            <th>Type d'alerte</th>
+            <th>Détail</th>
+            <th>Action Éditeur</th>
+        </tr>`;
+
+        const alerts = k.alerts || [];
+        if (alerts.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted);">✅ Aucune alerte active sur le parc SaaS. Tous les tenants sont conformes.</td></tr>`;
+        } else {
+            tbody.innerHTML = alerts.map(a => {
+                const badge = a.severity === 'critical'
+                    ? '<span style="background:#fee2e2;color:#991b1b;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;">CRITIQUE</span>'
+                    : '<span style="background:#fef3c7;color:#92400e;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;">ATTENTION</span>';
+                return `<tr>
+                    <td>${badge}</td>
+                    <td><strong>${escapeSA(a.group_name)}</strong><div style="font-size:10px;color:var(--text-dim);">${escapeSA(a.billing_email || '')}</div></td>
+                    <td><code>${escapeSA(a.alert_type)}</code></td>
+                    <td>${escapeSA(a.message)}</td>
+                    <td><button class="btn-pill" onclick="openRelanceModal('${escapeSA(a.saas_account_id)}','${escapeSA(a.group_name)}','${escapeSA(a.billing_email || '')}','${escapeSA(a.alert_type)}','${escapeSA(a.message)}')">📣 Relancer</button></td>
+                </tr>`;
+            }).join('');
+        }
+
+        if (preview) {
+            preview.innerHTML = `
+                <div style="display:flex;flex-direction:column;gap:12px;">
+                    <h3 style="margin:0;font-size:14px;">📊 Synthèse Parc Cloud SaaS</h3>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                        <div class="kpi-mini" style="padding:10px;border:1px solid var(--border-color);border-radius:6px;">
+                            <div style="font-size:10px;color:var(--text-dim);">Comptes Groupes</div>
+                            <div style="font-size:18px;font-weight:800;">${k.total_accounts}</div>
+                        </div>
+                        <div class="kpi-mini" style="padding:10px;border:1px solid var(--border-color);border-radius:6px;">
+                            <div style="font-size:10px;color:var(--text-dim);">Unités Provisionnées</div>
+                            <div style="font-size:18px;font-weight:800;">${k.total_units}</div>
+                        </div>
+                        <div class="kpi-mini" style="padding:10px;border:1px solid var(--border-color);border-radius:6px;">
+                            <div style="font-size:10px;color:var(--text-dim);">Contrats Actifs (DZD)</div>
+                            <div style="font-size:15px;font-weight:800;color:var(--accent-emerald);">${formatDZD(k.annual_contract_dzd)}</div>
+                        </div>
+                        <div class="kpi-mini" style="padding:10px;border:1px solid var(--border-color);border-radius:6px;">
+                            <div style="font-size:10px;color:var(--text-dim);">Échéances ≤ 30j / Grâce</div>
+                            <div style="font-size:18px;font-weight:800;color:var(--accent-amber);">${k.expiring_soon_count} / ${k.grace_period_count}</div>
+                        </div>
+                        <div class="kpi-mini" style="padding:10px;border:1px solid var(--border-color);border-radius:6px;">
+                            <div style="font-size:10px;color:var(--text-dim);">Preuves Paiement à valider</div>
+                            <div style="font-size:18px;font-weight:800;color:var(--accent-blue);">${k.pending_proofs_count}</div>
+                        </div>
+                        <div class="kpi-mini" style="padding:10px;border:1px solid var(--border-color);border-radius:6px;">
+                            <div style="font-size:10px;color:var(--text-dim);">Leads Vitrine & Demandes</div>
+                            <div style="font-size:18px;font-weight:800;">${k.new_leads_count} / ${k.unread_requests_count}</div>
+                        </div>
+                    </div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+                        <button class="btn-pill btn-primary" onclick="openCreateAccountModal()">+ Nouveau Compte Groupe</button>
+                        <button class="btn-pill" onclick="loadSuperAdminSection('invoices')">💳 Valider Preuves (${k.pending_proofs_count})</button>
+                    </div>
+                </div>
+            `;
+        }
+    } catch (e) {
+        showToast(e.message || 'Erreur chargement tableau de bord SaaS', 'error');
+    }
+}
+
+async function renderSuperAdminAccounts() {
+    const tbody = document.getElementById('doc-tbody');
+    const thead = document.getElementById('table-head');
+    const preview = document.getElementById('preview-body');
+    if (!tbody || !thead) return;
+
+    const res = await fetch('/api/v1/super-admin/accounts');
+    const accounts = res.ok ? await res.json() : [];
+    superAdminCache.accounts = accounts || [];
+
+    thead.innerHTML = `<tr>
+        <th>Compte Groupe</th>
+        <th>Forfait & Cycle</th>
+        <th>Unités / Utilisateurs</th>
+        <th>Stockage CAS</th>
+        <th>Statut & Échéance</th>
+        <th>Actions</th>
+    </tr>`;
+
+    if (superAdminCache.accounts.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:24px;">Aucun compte SaaS enregistré.</td></tr>`;
+    } else {
+        tbody.innerHTML = superAdminCache.accounts.map((a, idx) => {
+            const sub = a.subscription || {};
+            const exp = sub.expires_at ? new Date(sub.expires_at).toLocaleDateString('fr-FR') : '—';
+            const quota = sub.storage_quota_bytes || 1;
+            const pct = Math.min(100, Math.round((a.storage_used_bytes || 0) * 100 / quota));
+            return `<tr onclick="inspectSuperAdminAccount(${idx})" style="cursor:pointer;">
+                <td><strong>${escapeSA(a.group_name)}</strong><div style="font-size:10px;color:var(--text-dim);">${escapeSA(a.contract_ref || '')}</div></td>
+                <td><code>${escapeSA(a.plan_code)}</code><div style="font-size:10px;">${escapeSA(sub.billing_cycle || '')} • ${formatDZD(sub.amount_dzd || 0)}</div></td>
+                <td>${a.units_count} / ${sub.max_units || 1} unités<div style="font-size:10px;">${a.users_count} / ${sub.max_users || 15} util.</div></td>
+                <td>${formatBytesSA(a.storage_used_bytes)} (${pct}%)</td>
+                <td>${statusBadgeSA(sub.effective_status || a.status)}<div style="font-size:10px;">Exp: ${exp} (${sub.days_remaining ?? '—'}j)</div></td>
+                <td><button class="btn-pill" onclick="event.stopPropagation();inspectSuperAdminAccount(${idx})">Gérer</button></td>
+            </tr>`;
+        }).join('');
+    }
+
+    if (preview) {
+        preview.innerHTML = `
+            <div style="padding:12px;">
+                <h3 style="margin-top:0;">🏢 Gestion des Comptes Groupes</h3>
+                <p style="font-size:12px;color:var(--text-muted);">Sélectionnez un compte dans le tableau pour modifier ses options, prolonger l'abonnement, provisionner une unité ou habiliter un DT Groupe.</p>
+                <button class="btn-pill btn-primary" onclick="openCreateAccountModal()">+ Nouveau Compte Groupe</button>
+            </div>
+        `;
+    }
+}
+
+function inspectSuperAdminAccount(idx) {
+    const a = superAdminCache.accounts[idx];
+    if (!a) return;
+    if (typeof togglePreviewPane === 'function') togglePreviewPane(true);
+    const sub = a.subscription || {};
+    const preview = document.getElementById('preview-body');
+    if (!preview) return;
+
+    preview.innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+                <h3 style="margin:0;font-size:14px;">🏢 ${escapeSA(a.group_name)}</h3>
+                ${statusBadgeSA(sub.effective_status || a.status)}
+            </div>
+            <div style="font-size:11px;color:var(--text-muted);">
+                Contrat : <strong>${escapeSA(a.contract_ref || '—')}</strong> • Email : <strong>${escapeSA(a.billing_email || '—')}</strong>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <span class="btn-pill" style="font-size:10px;">eQMS: ${sub.eqms_enabled ? '✅' : '🔒'}</span>
+                <span class="btn-pill" style="font-size:10px;">IA: ${sub.ai_assistant_enabled ? '✅' : '🔒'}</span>
+                <span class="btn-pill" style="font-size:10px;">FTS FR/AR: ${sub.fts_enabled ? '✅' : '🔒'}</span>
+                <span class="btn-pill" style="font-size:10px;">DT Groupe: ${sub.multi_unit_dt_enabled ? '✅' : '🔒'}</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+                <button class="btn-pill btn-primary" onclick="openEditSubscriptionModal(${idx})">⚙️ Abonnement & Options</button>
+                <button class="btn-pill" onclick="openProvisionUnitModal('${escapeSA(a.id)}','${escapeSA(a.group_name)}')">🏭 + Provisionner Unité</button>
+                <button class="btn-pill" onclick="openCreateInvoiceModal('${escapeSA(a.id)}','${escapeSA(a.group_name)}',${sub.amount_dzd || 0})">💳 + Émettre Facture DZD</button>
+                <button class="btn-pill" onclick="openDTGroupeGrantModal('${escapeSA(a.id)}','${escapeSA(a.group_name)}')">⚖️ Habilitations DT Groupe</button>
+                <button class="btn-pill" onclick="openRelanceModal('${escapeSA(a.id)}','${escapeSA(a.group_name)}','${escapeSA(a.billing_email || '')}','relance_expiration','')">📣 Relancer</button>
+            </div>
+        </div>
+    `;
+}
+
+async function renderSuperAdminUnits() {
+    const tbody = document.getElementById('doc-tbody');
+    const thead = document.getElementById('table-head');
+    if (!tbody || !thead) return;
+
+    const res = await fetch('/api/v1/super-admin/units');
+    const units = res.ok ? await res.json() : [];
+    superAdminCache.units = units || [];
+
+    thead.innerHTML = `<tr>
+        <th>Unité / Laboratoire</th>
+        <th>Hébergement</th>
+        <th>Sous-domaine & Domaine Perso</th>
+        <th>Utilisateurs</th>
+        <th>Stockage CAS</th>
+        <th>Statut</th>
+    </tr>`;
+
+    tbody.innerHTML = superAdminCache.units.map((u, idx) => {
+        const isSilo = u.isolation_mode === 'dedicated_silo';
+        const modeBadge = isSilo
+            ? `<span style="background:#dbeafe;color:#1e40af;padding:2px 7px;border-radius:10px;font-size:10px;font-weight:700;">🛡️ Silo Dédié</span>`
+            : `<span style="background:#f1f5f9;color:#334155;padding:2px 7px;border-radius:10px;font-size:10px;font-weight:700;">🗄️ Mutualisé</span>`;
+        let healthHtml = '';
+        if (isSilo) {
+            const st = u.silo_last_status || 'N/A';
+            const dot = st === 'UP' ? '🟢' : (st === 'DOWN' ? '🔴' : '⚪');
+            healthHtml = `<div style="font-size:10px;margin-top:2px;">${dot} ${escapeSA(st)} ${escapeSA(u.silo_last_version || '')}</div>`;
+        }
+        const usersVal = isSilo && u.silo_remote_users_count ? `${u.silo_remote_users_count} (dist.)` : `${u.users_count}`;
+        const storageVal = isSilo && u.silo_remote_storage_bytes ? formatBytesSA(u.silo_remote_storage_bytes) : formatBytesSA(u.storage_used_bytes);
+        return `
+        <tr onclick="inspectSuperAdminUnit(${idx})" style="cursor:pointer;">
+            <td><strong>${escapeSA(u.legal_name)}</strong><div style="font-size:10px;color:var(--text-dim);">slug: ${escapeSA(u.slug)}</div></td>
+            <td>${modeBadge}${healthHtml}</td>
+            <td><code>${escapeSA(u.subdomain)}</code>${u.custom_domain ? `<div style="font-size:10px;color:var(--accent-blue);">🌐 ${escapeSA(u.custom_domain)}</div>` : ''}</td>
+            <td>${usersVal}</td>
+            <td>${storageVal} / ${formatBytesSA(u.storage_quota_bytes)}</td>
+            <td>${u.is_active ? statusBadgeSA('active') : statusBadgeSA('suspended')}</td>
+        </tr>`;
+    }).join('') || `<tr><td colspan="6" style="text-align:center;padding:24px;">Aucune unité trouvée.</td></tr>`;
+}
+
+function inspectSuperAdminUnit(idx) {
+    const u = superAdminCache.units[idx];
+    const preview = document.getElementById('preview-body');
+    if (!u || !preview) return;
+    if (typeof togglePreviewPane === 'function') togglePreviewPane(true);
+    const isSilo = u.isolation_mode === 'dedicated_silo';
+
+    preview.innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+                <h3 style="margin:0;">🏭 ${escapeSA(u.legal_name)}</h3>
+                ${isSilo ? '<span style="background:#dbeafe;color:#1e40af;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;">🛡️ Silo Dédié</span>' : '<span style="background:#f1f5f9;color:#334155;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;">🗄️ Mutualisé</span>'}
+            </div>
+            <div style="font-size:11px;">Sous-domaine : <code>${escapeSA(u.subdomain)}</code></div>
+            <label style="font-size:11px;">Mode d'hébergement :
+                <select id="sa-unit-iso-mode" style="width:100%;padding:6px;margin-top:4px;background:var(--bg-surface);border:1px solid var(--border-color);color:var(--text-main);border-radius:4px;">
+                    <option value="shared_db" ${!isSilo ? 'selected' : ''}>🗄️ Mutualisé (Base partagée + CAS isolé)</option>
+                    <option value="dedicated_silo" ${isSilo ? 'selected' : ''}>🛡️ Silo Docker Dédié (Base PostgreSQL séparée)</option>
+                </select>
+            </label>
+            <label style="font-size:11px;">URL du Silo (si Silo Dédié) :
+                <input id="sa-unit-silo-url" type="text" value="${escapeSA(u.silo_base_url || '')}" placeholder="https://saidal.pharma.dzairdev.com" style="width:100%;padding:6px;margin-top:4px;background:var(--bg-surface);border:1px solid var(--border-color);color:var(--text-main);border-radius:4px;">
+            </label>
+            <label style="font-size:11px;">Domaine personnalisé (CNAME) :
+                <input id="sa-unit-custom-domain" type="text" value="${escapeSA(u.custom_domain || '')}" placeholder="ex: reglementaire.monlabo.dz" style="width:100%;padding:6px;margin-top:4px;background:var(--bg-surface);border:1px solid var(--border-color);color:var(--text-main);border-radius:4px;">
+            </label>
+            <label style="font-size:11px;display:flex;align-items:center;gap:6px;">
+                <input id="sa-unit-active" type="checkbox" ${u.is_active ? 'checked' : ''}> Unité active
+            </label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+                <button class="btn-pill btn-primary" onclick="saveSuperAdminUnit('${escapeSA(u.id)}')">💾 Enregistrer</button>
+                <button class="btn-pill" onclick="generateSiloKitSA('${escapeSA(u.id)}')">🔑 Kit Silo (.env + Docker)</button>
+                ${isSilo ? `<button class="btn-pill btn-primary" onclick="deploySiloAutoSA('${escapeSA(u.id)}')">🚀 Déployer Silo (1-clic VPS)</button>` : ''}
+                ${isSilo ? `<button class="btn-pill" onclick="pingSiloHealthSA('${escapeSA(u.id)}')">📡 Ping /health</button>` : ''}
+                ${isSilo ? `<button class="btn-pill" onclick="syncSiloPolicySA('${escapeSA(u.id)}')">🔄 Sync Licence & Métriques</button>` : ''}
+            </div>
+        </div>
+    `;
+}
+
+async function saveSuperAdminUnit(unitId) {
+    const customDomain = document.getElementById('sa-unit-custom-domain')?.value || '';
+    const isolationMode = document.getElementById('sa-unit-iso-mode')?.value || 'shared_db';
+    const siloBaseURL = document.getElementById('sa-unit-silo-url')?.value || '';
+    const isActive = !!document.getElementById('sa-unit-active')?.checked;
+    const res = await fetch(`/api/v1/super-admin/units/${unitId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            is_active: isActive,
+            custom_domain: customDomain,
+            isolation_mode: isolationMode,
+            silo_base_url: siloBaseURL
+        })
+    });
+    if (res.ok) {
+        showToast('Unité mise à jour', 'success');
+        await renderSuperAdminUnits();
+    } else {
+        showToast('Erreur mise à jour unité', 'error');
+    }
+}
+
+async function generateSiloKitSA(unitId) {
+    const res = await fetch(`/api/v1/super-admin/units/${unitId}/silo-kit`, { method: 'POST' });
+    if (!res.ok) {
+        showToast('Erreur génération du Kit Silo', 'error');
+        return;
+    }
+    const kit = await res.json();
+    ensureDynamicSAModal(
+        'modal-sa-silo-kit',
+        `🔑 Kit Silo Docker — ${escapeSA(kit.slug)}`,
+        `<div style="display:flex;flex-direction:column;gap:10px;font-size:12px;">
+            <div style="background:#fef3c7;border:1px solid #f59e0b;border-radius:6px;padding:8px;color:#78350f;font-size:11px;">
+                ⚠️ <strong>Attention :</strong> Le jeton <code>SILO_CONTROL_TOKEN</code> n'est affiché qu'une seule fois (seul son hash SHA-256 est conservé). Conservez ce fichier <code>.env.${escapeSA(kit.slug)}</code> en lieu sûr.
+            </div>
+            <label>Fichier <code>.env.${escapeSA(kit.slug)}</code> :
+                <textarea id="sa-kit-env-text" rows="8" readonly style="width:100%;font-family:monospace;font-size:11px;padding:8px;margin-top:4px;background:var(--bg-surface);color:var(--text-main);border:1px solid var(--border-color);border-radius:4px;">${escapeSA(kit.env_content)}</textarea>
+            </label>
+            <label>Commande à exécuter sur le VPS :
+                <input type="text" readonly value="${escapeSA(kit.docker_command)}" style="width:100%;font-family:monospace;font-size:11px;padding:6px;margin-top:4px;background:var(--bg-surface);color:var(--text-main);border:1px solid var(--border-color);border-radius:4px;">
+            </label>
+        </div>`,
+        `<button class="btn-pill" onclick="downloadSiloEnvSA('${escapeSA(kit.slug)}')">⬇️ Télécharger .env.${escapeSA(kit.slug)}</button>
+         <button class="btn-pill btn-primary" onclick="closeModal('modal-sa-silo-kit')">Fermer</button>`
+    );
+}
+
+function downloadSiloEnvSA(slug) {
+    const txt = document.getElementById('sa-kit-env-text')?.value || '';
+    const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `.env.${slug}`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+}
+
+async function deploySiloAutoSA(unitId) {
+    const ok = await showConfirmModal(
+        'Déployer le Silo en 1 clic ?',
+        'Cette action génère les secrets du silo et demande au mini-agent Provisioner VPS de démarrer les conteneurs Docker dédiés.'
+    );
+    if (!ok) return;
+    const res = await fetch(`/api/v1/super-admin/units/${unitId}/silo-deploy`, { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+        showNotifyModal(
+            '🚀 Silo Déployé',
+            `<div style="font-size:12px;line-height:1.5;">
+                Projet Docker : <code>${escapeSA(data.project)}</code><br>
+                Domaine : <code>${escapeSA(data.domain)}</code><br><br>
+                <strong>SILO_CONTROL_TOKEN (affiché 1 seule fois) :</strong><br>
+                <code style="word-break:break-all;">${escapeSA(data.silo_control_token)}</code>
+            </div>`,
+            '🚀',
+            'Fermer'
+        );
+        await renderSuperAdminUnits();
+    } else {
+        showToast(data.error || 'Échec déploiement automatique (utilisez le Kit Silo manuel)', 'warning');
+    }
+}
+
+async function pingSiloHealthSA(unitId) {
+    const res = await fetch(`/api/v1/super-admin/units/${unitId}/silo-ping`, { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.status === 'UP') {
+        showToast(`Silo UP (version ${data.version || '0.7.0'})`, 'success');
+    } else {
+        showToast(`Silo injoignable (${data.status || 'DOWN'})`, 'warning');
+    }
+    await renderSuperAdminUnits();
+}
+
+async function syncSiloPolicySA(unitId) {
+    const token = await showPromptModal('Synchroniser le Silo', 'Saisissez le SILO_CONTROL_TOKEN du fichier .env du silo :', '', { placeholder: 'Jeton hexadécimal 48 caractères' });
+    if (!token) return;
+    const res = await fetch(`/api/v1/super-admin/units/${unitId}/silo-sync`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ silo_control_token: token })
+    });
+    if (res.ok) {
+        const data = await res.json();
+        showToast(`Silo synchronisé (${data.metrics?.active_users_count ?? 0} utilisateurs)`, 'success');
+        await renderSuperAdminUnits();
+    } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Échec synchronisation Silo', 'error');
+    }
+}
+
+async function renderSuperAdminInvoices() {
+    const tbody = document.getElementById('doc-tbody');
+    const thead = document.getElementById('table-head');
+    if (!tbody || !thead) return;
+
+    const res = await fetch('/api/v1/super-admin/invoices');
+    const invoices = res.ok ? await res.json() : [];
+    superAdminCache.invoices = invoices || [];
+
+    thead.innerHTML = `<tr>
+        <th>N° Facture</th>
+        <th>Compte Groupe</th>
+        <th>Période</th>
+        <th>Montant DZD</th>
+        <th>Statut</th>
+        <th>Actions</th>
+    </tr>`;
+
+    tbody.innerHTML = superAdminCache.invoices.map((inv, idx) => `
+        <tr>
+            <td><strong>${escapeSA(inv.invoice_number)}</strong></td>
+            <td>${escapeSA(inv.group_name || '')}</td>
+            <td>${escapeSA(inv.period_label)} (${inv.period_months}m)</td>
+            <td><strong>${formatDZD(inv.amount_dzd)}</strong></td>
+            <td>${statusBadgeSA(inv.status)}</td>
+            <td style="display:flex;gap:4px;flex-wrap:wrap;">
+                ${inv.proof_filename ? `<button class="btn-pill" onclick="previewPaymentProofModal('${escapeSA(inv.id)}','${escapeSA(inv.invoice_number)}')">👁️ Justificatif</button>` : ''}
+                ${inv.status === 'proof_uploaded' ? `<button class="btn-pill btn-primary" onclick="reviewInvoiceProofPrompt('${escapeSA(inv.id)}', true)">✅ Valider</button><button class="btn-pill" onclick="reviewInvoiceProofPrompt('${escapeSA(inv.id)}', false)">❌ Rejeter</button>` : ''}
+                <button class="btn-pill" onclick="window.open('/api/v1/tenant/invoices/${escapeSA(inv.id)}/render','_blank')">🖨️ Facture</button>
+            </td>
+        </tr>
+    `).join('') || `<tr><td colspan="6" style="text-align:center;padding:24px;">Aucune facture DZD émise.</td></tr>`;
+}
+
+async function reviewInvoiceProofPrompt(invoiceId, accept) {
+    let reason = '';
+    if (!accept) {
+        reason = await showPromptModal('Rejeter le justificatif', 'Motif du refus transmis au client :', '', { placeholder: 'Justificatif illisible ou montant incomplet' });
+        if (!reason) return;
+    } else {
+        const ok = await showConfirmModal('Valider le paiement ?', 'Cette action marquera la facture comme payée, prolongera l’abonnement et notifiera le client.');
+        if (!ok) return;
+    }
+    const res = await fetch(`/api/v1/super-admin/invoices/${invoiceId}/review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accept, rejection_reason: reason })
+    });
+    if (res.ok) {
+        showToast(accept ? 'Paiement validé & abonnement prolongé' : 'Justificatif rejeté', 'success');
+        await renderSuperAdminInvoices();
+    } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Erreur validation paiement', 'error');
+    }
+}
+
+async function renderSuperAdminLeadsAndRequests() {
+    const tbody = document.getElementById('doc-tbody');
+    const thead = document.getElementById('table-head');
+    const preview = document.getElementById('preview-body');
+    if (!tbody || !thead) return;
+
+    const [reqRes, leadRes] = await Promise.all([
+        fetch('/api/v1/super-admin/requests'),
+        fetch('/api/v1/super-admin/leads')
+    ]);
+    const requests = reqRes.ok ? await reqRes.json() : [];
+    const leads = leadRes.ok ? await leadRes.json() : [];
+
+    thead.innerHTML = `<tr>
+        <th>Source</th>
+        <th>Origine / Groupe</th>
+        <th>Objet / Besoin</th>
+        <th>Contact</th>
+        <th>Statut</th>
+    </tr>`;
+
+    const rows = [
+        ...(requests || []).map(r => `<tr>
+            <td><span class="btn-pill" style="font-size:10px;">Demande Client</span></td>
+            <td><strong>${escapeSA(r.group_name || 'Client')}</strong></td>
+            <td><strong>${escapeSA(r.title)}</strong><div style="font-size:11px;color:var(--text-dim);">${escapeSA(r.message)}</div></td>
+            <td>${escapeSA(r.requested_feature || r.category)}</td>
+            <td>${new Date(r.created_at).toLocaleDateString('fr-FR')}</td>
+        </tr>`),
+        ...(leads || []).map(l => `<tr>
+            <td><span class="btn-pill" style="font-size:10px;">Lead Vitrine (${escapeSA(l.lead_type)})</span></td>
+            <td><strong>${escapeSA(l.company_name || l.full_name)}</strong><div style="font-size:10px;">${escapeSA(l.deployment_mode || '')}</div></td>
+            <td>${escapeSA(l.message || '—')}</td>
+            <td>${escapeSA(l.full_name)}<div style="font-size:10px;">${escapeSA(l.email)} ${escapeSA(l.phone || '')}</div></td>
+            <td>
+                <select onchange="updateLeadStatusSA('${escapeSA(l.id)}', this.value)" style="font-size:11px;padding:3px;">
+                    ${['new', 'contacted', 'converted', 'archived'].map(s => `<option value="${s}" ${l.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+                </select>
+            </td>
+        </tr>`)
+    ];
+    tbody.innerHTML = rows.join('') || `<tr><td colspan="5" style="text-align:center;padding:24px;">Aucune demande ni lead.</td></tr>`;
+
+    if (preview) {
+        preview.innerHTML = `<div style="padding:12px;"><h3>📣 Leads & Demandes</h3><p style="font-size:12px;color:var(--text-muted);">Retrouvez ici les demandes d'activation d'options, de renouvellement et les prospects issus de la vitrine.</p></div>`;
+    }
+}
+
+async function updateLeadStatusSA(id, status) {
+    const res = await fetch(`/api/v1/super-admin/leads/${id}/status`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status })
+    });
+    if (res.ok) showToast('Statut lead mis à jour', 'success');
+}
+
+// ============================================================================
+// 2. MODALES SUPER-ADMIN (DÉPLAÇABLES & REDIMENSIONNABLES)
+// ============================================================================
+
+function ensureDynamicSAModal(id, title, bodyHtml, footerHtml) {
+    let overlay = document.getElementById(id);
+    if (overlay) overlay.remove();
+    overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.id = id;
+    overlay.onclick = (e) => { if (e.target === overlay) closeModal(id); };
+    overlay.innerHTML = `
+        <div class="modal" style="max-width:560px;width:94vw;">
+            <div class="modal-header">
+                <h3>${title}</h3>
+                <button class="close-btn" onclick="closeModal('${id}')">✕</button>
+            </div>
+            <div class="modal-body" style="max-height:70vh;overflow-y:auto;">${bodyHtml}</div>
+            <div class="modal-footer">${footerHtml}</div>
+        </div>
+    `;
+    document.body.appendChild(overlay);
+    if (typeof initAllMovableResizableModals === 'function') initAllMovableResizableModals();
+    openModal(id);
+}
+
+function openCreateAccountModal() {
+    ensureDynamicSAModal(
+        'modal-sa-create-account',
+        '🏢 Nouveau Compte Groupe SaaS',
+        `<div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+            <label>Nom du Groupe / Laboratoire * <input id="sa-new-name" type="text" class="form-control" style="width:100%;padding:6px;"></label>
+            <label>Référence Contrat <input id="sa-new-ref" type="text" placeholder="CTR-2026-001" style="width:100%;padding:6px;"></label>
+            <label>Email Facturation <input id="sa-new-email" type="email" style="width:100%;padding:6px;"></label>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <label>Forfait
+                    <select id="sa-new-plan" style="width:100%;padding:6px;">
+                        <option value="core_rim">Socle Réglementaire (core_rim)</option>
+                        <option value="suite_eqms" selected>Suite + ISO 13485 (suite_eqms)</option>
+                        <option value="groupe_multi">Groupe Multi-Sites (groupe_multi)</option>
+                    </select>
+                </label>
+                <label>Cycle
+                    <select id="sa-new-cycle" style="width:100%;padding:6px;">
+                        <option value="trial">Essai 14 jours</option>
+                        <option value="monthly">Mensuel</option>
+                        <option value="annual" selected>Annuel (12 mois)</option>
+                        <option value="multi_year">Pluriannuel (24 mois)</option>
+                    </select>
+                </label>
+            </div>
+            <label>Montant (DZD) <input id="sa-new-dzd" type="number" value="1200000" style="width:100%;padding:6px;"></label>
+            <label style="display:flex;align-items:center;gap:6px;"><input id="sa-new-inv" type="checkbox" checked> Émettre la facture DZD initiale</label>
+        </div>`,
+        `<button class="btn-pill" onclick="closeModal('modal-sa-create-account')">Annuler</button>
+         <button class="btn-pill btn-primary" onclick="submitCreateAccountSA()">Créer le Compte</button>`
+    );
+}
+
+async function submitCreateAccountSA() {
+    const group_name = document.getElementById('sa-new-name')?.value?.trim();
+    if (!group_name) { showToast('Nom du groupe requis', 'warning'); return; }
+    const res = await fetch('/api/v1/super-admin/accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            group_name,
+            contract_ref: document.getElementById('sa-new-ref')?.value || '',
+            billing_email: document.getElementById('sa-new-email')?.value || '',
+            plan_code: document.getElementById('sa-new-plan')?.value || 'suite_eqms',
+            billing_cycle: document.getElementById('sa-new-cycle')?.value || 'annual',
+            amount_dzd: parseInt(document.getElementById('sa-new-dzd')?.value || '0', 10),
+            create_invoice: !!document.getElementById('sa-new-inv')?.checked
+        })
+    });
+    if (res.ok) {
+        closeModal('modal-sa-create-account');
+        showToast('Compte Groupe créé avec succès', 'success');
+        await loadSuperAdminSection('accounts');
+    } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Erreur création compte', 'error');
+    }
+}
+
+function openEditSubscriptionModal(idx) {
+    const a = superAdminCache.accounts[idx];
+    const sub = a?.subscription;
+    if (!a || !sub) return;
+
+    ensureDynamicSAModal(
+        'modal-sa-edit-sub',
+        `⚙️ Abonnement — ${escapeSA(a.group_name)}`,
+        `<div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <label>Forfait
+                    <select id="sa-sub-plan" style="width:100%;padding:6px;">
+                        ${['core_rim', 'suite_eqms', 'groupe_multi'].map(p => `<option value="${p}" ${sub.plan_code === p ? 'selected' : ''}>${p}</option>`).join('')}
+                    </select>
+                </label>
+                <label>Statut
+                    <select id="sa-sub-status" style="width:100%;padding:6px;">
+                        ${['active', 'suspended'].map(s => `<option value="${s}" ${sub.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+                    </select>
+                </label>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <label>Prolonger de (mois) <input id="sa-sub-extend" type="number" value="0" min="0" style="width:100%;padding:6px;"></label>
+                <label>Montant DZD <input id="sa-sub-dzd" type="number" value="${sub.amount_dzd || 0}" style="width:100%;padding:6px;"></label>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <label>Unités Max <input id="sa-sub-units" type="number" value="${sub.max_units || 1}" style="width:100%;padding:6px;"></label>
+                <label>Utilisateurs Max <input id="sa-sub-users" type="number" value="${sub.max_users || 15}" style="width:100%;padding:6px;"></label>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px;">
+                <label><input id="sa-sub-eqms" type="checkbox" ${sub.eqms_enabled ? 'checked' : ''}> SMQ ISO 13485 (eQMS)</label>
+                <label><input id="sa-sub-ai" type="checkbox" ${sub.ai_assistant_enabled ? 'checked' : ''}> Assistant IA</label>
+                <label><input id="sa-sub-fts" type="checkbox" ${sub.fts_enabled ? 'checked' : ''}> Recherche FTS FR/AR</label>
+                <label><input id="sa-sub-dt" type="checkbox" ${sub.multi_unit_dt_enabled ? 'checked' : ''}> Accès DT Groupe</label>
+            </div>
+        </div>`,
+        `<button class="btn-pill" onclick="closeModal('modal-sa-edit-sub')">Annuler</button>
+         <button class="btn-pill btn-primary" onclick="submitEditSubscriptionSA('${escapeSA(a.id)}','${escapeSA(sub.billing_cycle)}',${sub.storage_quota_bytes})">Enregistrer</button>`
+    );
+}
+
+async function submitEditSubscriptionSA(accountId, cycle, storageQuota) {
+    const res = await fetch(`/api/v1/super-admin/accounts/${accountId}/subscription`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            plan_code: document.getElementById('sa-sub-plan').value,
+            billing_cycle: cycle || 'annual',
+            status: document.getElementById('sa-sub-status').value,
+            extend_months: parseInt(document.getElementById('sa-sub-extend').value || '0', 10),
+            amount_dzd: parseInt(document.getElementById('sa-sub-dzd').value || '0', 10),
+            max_units: parseInt(document.getElementById('sa-sub-units').value || '1', 10),
+            max_users: parseInt(document.getElementById('sa-sub-users').value || '15', 10),
+            storage_quota_bytes: storageQuota,
+            eqms_enabled: !!document.getElementById('sa-sub-eqms').checked,
+            ai_assistant_enabled: !!document.getElementById('sa-sub-ai').checked,
+            fts_enabled: !!document.getElementById('sa-sub-fts').checked,
+            multi_unit_dt_enabled: !!document.getElementById('sa-sub-dt').checked
+        })
+    });
+    if (res.ok) {
+        closeModal('modal-sa-edit-sub');
+        showToast('Abonnement mis à jour', 'success');
+        await renderSuperAdminAccounts();
+    } else {
+        showToast('Erreur mise à jour abonnement', 'error');
+    }
+}
+
+function openProvisionUnitModal(accountId, groupName) {
+    ensureDynamicSAModal(
+        'modal-sa-provision-unit',
+        `🏭 Provisionner une Unité — ${escapeSA(groupName)}`,
+        `<div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+            <label>Raison Sociale Unité * <input id="sa-u-legal" type="text" placeholder="Ex: BIOGALENIC Usine Alger" style="width:100%;padding:6px;"></label>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <label>Slug * <input id="sa-u-slug" type="text" placeholder="biogalenic-alger" style="width:100%;padding:6px;"></label>
+                <label>N° Agrément MIPH <input id="sa-u-miph" type="text" style="width:100%;padding:6px;"></label>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <label>Type d'hébergement
+                    <select id="sa-u-iso" style="width:100%;padding:6px;">
+                        <option value="shared_db">🗄️ Mutualisé (DB partagée)</option>
+                        <option value="dedicated_silo">🛡️ Silo Docker Dédié (DB séparée)</option>
+                    </select>
+                </label>
+                <label>URL Silo (si Silo Dédié) <input id="sa-u-silo-url" type="text" placeholder="https://slug.pharma.dzairdev.com" style="width:100%;padding:6px;"></label>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <label>Sous-domaine <input id="sa-u-sub" type="text" placeholder="slug.sanad.dz" style="width:100%;padding:6px;"></label>
+                <label>Domaine perso (optionnel) <input id="sa-u-custom" type="text" placeholder="reglementaire.labo.dz" style="width:100%;padding:6px;"></label>
+            </div>
+            <hr style="border:none;border-top:1px solid var(--border-color);margin:4px 0;">
+            <div style="font-weight:700;">Premier Administrateur Laboratoire :</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <label>Prénom <input id="sa-u-fn" type="text" style="width:100%;padding:6px;"></label>
+                <label>Nom <input id="sa-u-ln" type="text" style="width:100%;padding:6px;"></label>
+            </div>
+            <label>Email Admin * <input id="sa-u-email" type="email" style="width:100%;padding:6px;"></label>
+            <label>Mot de passe initial * (≥ 8 car.) <input id="sa-u-pwd" type="password" style="width:100%;padding:6px;"></label>
+        </div>`,
+        `<button class="btn-pill" onclick="closeModal('modal-sa-provision-unit')">Annuler</button>
+         <button class="btn-pill btn-primary" onclick="submitProvisionUnitSA('${escapeSA(accountId)}')">🚀 Provisionner</button>`
+    );
+}
+
+async function submitProvisionUnitSA(accountId) {
+    const res = await fetch(`/api/v1/super-admin/accounts/${accountId}/units`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            legal_name: document.getElementById('sa-u-legal').value,
+            slug: document.getElementById('sa-u-slug').value,
+            miph_license_number: document.getElementById('sa-u-miph').value,
+            subdomain: document.getElementById('sa-u-sub').value,
+            custom_domain: document.getElementById('sa-u-custom').value,
+            isolation_mode: document.getElementById('sa-u-iso')?.value || 'shared_db',
+            silo_base_url: document.getElementById('sa-u-silo-url')?.value || '',
+            admin_first_name: document.getElementById('sa-u-fn').value,
+            admin_last_name: document.getElementById('sa-u-ln').value,
+            admin_email: document.getElementById('sa-u-email').value,
+            admin_password: document.getElementById('sa-u-pwd').value
+        })
+    });
+    if (res.ok) {
+        closeModal('modal-sa-provision-unit');
+        showToast('Unité provisionnée avec succès', 'success');
+        await renderSuperAdminAccounts();
+    } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Erreur provisioning', 'error');
+    }
+}
+
+function openCreateInvoiceModal(accountId, groupName, defaultDZD) {
+    ensureDynamicSAModal(
+        'modal-sa-create-invoice',
+        `💳 Émettre Facture DZD — ${escapeSA(groupName)}`,
+        `<div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+            <label>Période couverte * <input id="sa-inv-period" type="text" value="Année 2026-2027" style="width:100%;padding:6px;"></label>
+            <label>Durée (mois) <input id="sa-inv-months" type="number" value="12" style="width:100%;padding:6px;"></label>
+            <label>Montant (DZD) * <input id="sa-inv-dzd" type="number" value="${defaultDZD || 1200000}" style="width:100%;padding:6px;"></label>
+        </div>`,
+        `<button class="btn-pill" onclick="closeModal('modal-sa-create-invoice')">Annuler</button>
+         <button class="btn-pill btn-primary" onclick="submitCreateInvoiceSA('${escapeSA(accountId)}')">Émettre Facture</button>`
+    );
+}
+
+async function submitCreateInvoiceSA(accountId) {
+    const res = await fetch('/api/v1/super-admin/invoices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            saas_account_id: accountId,
+            period_label: document.getElementById('sa-inv-period').value,
+            period_months: parseInt(document.getElementById('sa-inv-months').value || '12', 10),
+            amount_dzd: parseInt(document.getElementById('sa-inv-dzd').value || '0', 10)
+        })
+    });
+    if (res.ok) {
+        closeModal('modal-sa-create-invoice');
+        showToast('Facture DZD émise', 'success');
+        await loadSuperAdminSection('invoices');
+    } else {
+        showToast('Erreur émission facture', 'error');
+    }
+}
+
+function previewPaymentProofModal(invoiceId, invoiceNumber) {
+    ensureDynamicSAModal(
+        'modal-sa-view-proof',
+        `🧾 Justificatif de Paiement — ${escapeSA(invoiceNumber)}`,
+        `<iframe src="/api/v1/tenant/invoices/${escapeSA(invoiceId)}/proof" style="width:100%;height:60vh;border:1px solid var(--border-color);border-radius:6px;"></iframe>`,
+        `<button class="btn-pill" onclick="closeModal('modal-sa-view-proof')">Fermer</button>`
+    );
+}
+
+function openRelanceModal(accountId, groupName, billingEmail, alertType, defaultMsg) {
+    const prefill = defaultMsg
+        ? `Bonjour ${groupName},\n\nNous vous informons concernant votre abonnement SANAD PHARMA : ${defaultMsg}.\nMerci de procéder au renouvellement ou de téléverser votre preuve de paiement depuis votre espace.\n\nCordialement,\nÉquipe SANAD PHARMA`
+        : `Bonjour ${groupName},\n\nRappel concernant le suivi de votre abonnement SANAD PHARMA.\n\nCordialement,\nÉquipe SANAD PHARMA`;
+
+    ensureDynamicSAModal(
+        'modal-sa-relance',
+        `📣 Relancer — ${escapeSA(groupName)}`,
+        `<div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+            <label>Titre <input id="sa-rel-title" type="text" value="Relance Abonnement SANAD PHARMA" style="width:100%;padding:6px;"></label>
+            <label>Email destinataire (si SMTP configuré) <input id="sa-rel-email" type="email" value="${escapeSA(billingEmail || '')}" style="width:100%;padding:6px;"></label>
+            <label>Message (affiché en alerte in-app + email) <textarea id="sa-rel-msg" rows="5" style="width:100%;padding:6px;">${escapeSA(prefill)}</textarea></label>
+        </div>`,
+        `<button class="btn-pill" onclick="closeModal('modal-sa-relance')">Annuler</button>
+         <button class="btn-pill btn-primary" onclick="submitRelanceSA('${escapeSA(accountId)}','${escapeSA(alertType || 'relance_expiration')}')">Envoyer Relance</button>`
+    );
+}
+
+async function submitRelanceSA(accountId, category) {
+    const res = await fetch('/api/v1/super-admin/relances', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            saas_account_id: accountId,
+            billing_email: document.getElementById('sa-rel-email').value,
+            category,
+            title: document.getElementById('sa-rel-title').value,
+            message: document.getElementById('sa-rel-msg').value
+        })
+    });
+    if (res.ok) {
+        const data = await res.json();
+        closeModal('modal-sa-relance');
+        showToast(data.sent_via_email ? 'Relance envoyée (In-App + Email)' : 'Relance enregistrée (In-App)', 'success');
+    } else {
+        showToast('Erreur envoi relance', 'error');
+    }
+}
+
+async function openDTGroupeGrantModal(accountId, groupName) {
+    const [dtRes, unitRes] = await Promise.all([
+        fetch(`/api/v1/super-admin/accounts/${accountId}/dt-users`),
+        fetch(`/api/v1/super-admin/units?account_id=${accountId}`)
+    ]);
+    const dtUsers = dtRes.ok ? await dtRes.json() : [];
+    const units = unitRes.ok ? await unitRes.json() : [];
+
+    ensureDynamicSAModal(
+        'modal-sa-dt-grant',
+        `⚖️ Habilitations DT Groupe — ${escapeSA(groupName)}`,
+        dtUsers.length === 0
+            ? `<p style="font-size:12px;">Aucun utilisateur avec le rôle <code>directeur_technique</code> dans ce groupe.</p>`
+            : `<div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+                <label>Directeur Technique
+                    <select id="sa-dt-user" style="width:100%;padding:6px;">
+                        ${dtUsers.map(u => `<option value="${escapeSA(u.id)}">${escapeSA(u.first_name)} ${escapeSA(u.last_name)} (${escapeSA(u.organization_name)})</option>`).join('')}
+                    </select>
+                </label>
+                <label>Unité cible à autoriser
+                    <select id="sa-dt-unit" style="width:100%;padding:6px;">
+                        ${units.map(u => `<option value="${escapeSA(u.id)}">${escapeSA(u.legal_name)} (${escapeSA(u.slug)})</option>`).join('')}
+                    </select>
+                </label>
+            </div>`,
+        `<button class="btn-pill" onclick="closeModal('modal-sa-dt-grant')">Fermer</button>
+         ${dtUsers.length > 0 ? `<button class="btn-pill btn-primary" onclick="submitDTGroupeGrantSA()">Accorder Accès Multi-Unités</button>` : ''}`
+    );
+}
+
+async function submitDTGroupeGrantSA() {
+    const res = await fetch('/api/v1/super-admin/dt-groupe/grant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            user_id: document.getElementById('sa-dt-user').value,
+            organization_id: document.getElementById('sa-dt-unit').value
+        })
+    });
+    if (res.ok) {
+        closeModal('modal-sa-dt-grant');
+        showToast('Habilitation DT Groupe accordée', 'success');
+    } else {
+        showToast('Erreur habilitation DT Groupe', 'error');
+    }
+}
+
+// ============================================================================
+// 3. CÔTÉ CLIENT : ABONNEMENT, PREUVE PAIEMENT DZD, OPTIONS VERROUILLÉES & DT GROUPE
+// ============================================================================
+
+async function openTenantSubscriptionModal() {
+    const res = await fetch('/api/v1/tenant/subscription');
+    if (!res.ok) {
+        showToast('Impossible de charger votre abonnement', 'error');
+        return;
+    }
+    const d = await res.json();
+    const sub = d.subscription || {};
+    const f = d.features || {};
+    const invoices = d.invoices || [];
+    const relances = d.relances || [];
+    const pctStorage = d.storage_quota_bytes ? Math.round((d.storage_used_bytes || 0) * 100 / d.storage_quota_bytes) : 0;
+
+    const relancesHtml = relances.length > 0
+        ? `<div style="background:#fef3c7;border:1px solid #f59e0b;border-radius:6px;padding:8px;margin-bottom:10px;font-size:11px;color:#78350f;">
+            <strong>📣 Messages de l'éditeur SANAD PHARMA :</strong>
+            ${relances.slice(0, 3).map(r => `<div style="margin-top:4px;">• <strong>${escapeSA(r.title)}</strong> : ${escapeSA(r.message)}</div>`).join('')}
+        </div>`
+        : '';
+
+    const invHtml = invoices.length === 0
+        ? `<p style="font-size:11px;color:var(--text-muted);">Aucune facture enregistrée.</p>`
+        : `<table style="width:100%;border-collapse:collapse;font-size:11px;">
+            <thead><tr style="border-bottom:1px solid var(--border-color);text-align:left;">
+                <th style="padding:6px;">Facture</th><th>Période</th><th>Montant</th><th>Statut</th><th>Action</th>
+            </tr></thead>
+            <tbody>
+            ${invoices.map(inv => `<tr style="border-bottom:1px solid var(--border-color);">
+                <td style="padding:6px;"><strong>${escapeSA(inv.invoice_number)}</strong></td>
+                <td>${escapeSA(inv.period_label)}</td>
+                <td>${formatDZD(inv.amount_dzd)}</td>
+                <td>${statusBadgeSA(inv.status)}</td>
+                <td style="display:flex;gap:4px;padding:4px 0;">
+                    ${(inv.status === 'pending_payment' || inv.status === 'rejected') ? `<button class="btn-pill btn-primary" onclick="openUploadProofModal('${escapeSA(inv.id)}','${escapeSA(inv.invoice_number)}')">📤 Téléverser Preuve</button>` : ''}
+                    <button class="btn-pill" onclick="window.open('/api/v1/tenant/invoices/${escapeSA(inv.id)}/render','_blank')">🖨️ Facture</button>
+                </td>
+            </tr>`).join('')}
+            </tbody>
+        </table>`;
+
+    ensureDynamicSAModal(
+        'modal-tenant-subscription',
+        '💳 Mon Abonnement & Facturation SANAD PHARMA',
+        `<div style="display:flex;flex-direction:column;gap:10px;font-size:12px;">
+            ${relancesHtml}
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+                <div>Forfait : <code>${escapeSA(sub.plan_code || 'suite_eqms')}</code> (${escapeSA(sub.billing_cycle || 'annual')})</div>
+                ${statusBadgeSA(d.effective_status)}
+            </div>
+            <div>Échéance : <strong>${sub.expires_at ? new Date(sub.expires_at).toLocaleDateString('fr-FR') : '—'}</strong> (${sub.days_remaining ?? '—'} jours restants)</div>
+            <div>Stockage CAS : <strong>${formatBytesSA(d.storage_used_bytes)} / ${formatBytesSA(d.storage_quota_bytes)} (${pctStorage}%)</strong> • Utilisateurs actifs : <strong>${d.users_count} / ${sub.max_users || '—'}</strong></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button class="btn-pill" onclick="submitClientOptionRequest('eqms_enabled','SMQ ISO 13485:2016')">${f.eqms_enabled ? '✅' : '🔒'} SMQ ISO 13485</button>
+                <button class="btn-pill" onclick="submitClientOptionRequest('ai_assistant_enabled','Assistant IA')">${f.ai_assistant_enabled ? '✅' : '🔒'} Assistant IA</button>
+                <button class="btn-pill" onclick="submitClientOptionRequest('fts_enabled','Recherche FTS FR/AR')">${f.fts_enabled ? '✅' : '🔒'} FTS FR/AR</button>
+            </div>
+            <h4 style="margin:6px 0 2px;">📄 Factures DZD</h4>
+            ${invHtml}
+        </div>`,
+        `<button class="btn-pill" onclick="submitClientRenewalRequest()">🔄 Demander Renouvellement</button>
+         <button class="btn-pill" onclick="closeModal('modal-tenant-subscription')">Fermer</button>`
+    );
+}
+
+function openUploadProofModal(invoiceId, invoiceNumber) {
+    ensureDynamicSAModal(
+        'modal-upload-proof',
+        `📤 Preuve de Paiement — ${escapeSA(invoiceNumber)}`,
+        `<div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+            <label>Référence virement / chèque / BC * <input id="proof-ref" type="text" placeholder="VIR-CPA-2026-8841" style="width:100%;padding:6px;"></label>
+            <label>Justificatif (PDF, PNG, JPG) * <input id="proof-file" type="file" accept=".pdf,.png,.jpg,.jpeg" style="width:100%;padding:6px;"></label>
+        </div>`,
+        `<button class="btn-pill" onclick="closeModal('modal-upload-proof')">Annuler</button>
+         <button class="btn-pill btn-primary" onclick="submitPaymentProof('${escapeSA(invoiceId)}')">Envoyer à l'Éditeur</button>`
+    );
+}
+
+async function submitPaymentProof(invoiceId) {
+    const fileInput = document.getElementById('proof-file');
+    const ref = document.getElementById('proof-ref')?.value || '';
+    if (!fileInput?.files?.[0]) {
+        showToast('Veuillez sélectionner un fichier justificatif', 'warning');
+        return;
+    }
+    const fd = new FormData();
+    fd.append('payment_reference', ref);
+    fd.append('proof_file', fileInput.files[0]);
+
+    const res = await fetch(`/api/v1/tenant/invoices/${invoiceId}/proof`, { method: 'POST', body: fd });
+    if (res.ok) {
+        closeModal('modal-upload-proof');
+        showToast('Preuve de paiement transmise à SANAD PHARMA', 'success');
+        await openTenantSubscriptionModal();
+    } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Erreur envoi preuve', 'error');
+    }
+}
+
+function showLockedOptionModal(featureKey, featureLabel) {
+    ensureDynamicSAModal(
+        'modal-locked-option',
+        `🔒 Option disponible sur demande`,
+        `<div style="font-size:12px;line-height:1.5;">
+            Le module <strong>${escapeSA(featureLabel)}</strong> n'est pas inclus dans votre forfait actuel.<br>
+            Vous pouvez envoyer une demande d'activation immédiate à l'éditeur SANAD PHARMA.
+        </div>`,
+        `<button class="btn-pill" onclick="closeModal('modal-locked-option')">Fermer</button>
+         <button class="btn-pill btn-primary" onclick="submitClientOptionRequest('${escapeSA(featureKey)}','${escapeSA(featureLabel)}');closeModal('modal-locked-option');">📣 Demander l'activation</button>`
+    );
+}
+
+async function submitClientOptionRequest(featureKey, featureLabel) {
+    const res = await fetch('/api/v1/tenant/requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            category: 'option_request',
+            requested_feature: featureKey,
+            title: `Demande d'activation : ${featureLabel}`,
+            message: `Le laboratoire souhaite activer l'option ${featureLabel} (${featureKey}).`
+        })
+    });
+    if (res.ok) showToast(`Demande envoyée pour ${featureLabel}`, 'success');
+}
+
+async function submitClientRenewalRequest() {
+    const msg = await showPromptModal('Demande de renouvellement', 'Précisez la durée souhaitée ou votre n° de bon de commande :', 'Renouvellement annuel 12 mois');
+    if (!msg) return;
+    const res = await fetch('/api/v1/tenant/requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            category: 'renewal_request',
+            title: 'Demande de renouvellement d\'abonnement',
+            message: msg
+        })
+    });
+    if (res.ok) showToast('Demande de renouvellement transmise à l\'éditeur', 'success');
+}
+
+async function openDTGroupeModal() {
+    const res = await fetch('/api/v1/dt-groupe/units');
+    if (!res.ok) {
+        showToast('Impossible de charger les unités DT Groupe', 'error');
+        return;
+    }
+    const units = await res.json();
+    ensureDynamicSAModal(
+        'modal-dt-groupe-units',
+        '⚖️ DT Groupe — Vue Consolidée & Bascule d\'Unité',
+        `<div style="display:flex;flex-direction:column;gap:8px;">
+            ${(units || []).map(u => `
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:10px;border:1px solid var(--border-color);border-radius:6px;background:${u.is_current ? 'var(--bg-hover)' : 'transparent'};">
+                    <div>
+                        <strong>${escapeSA(u.legal_name)}</strong> ${u.is_current ? '<span style="font-size:10px;color:var(--accent-emerald);font-weight:700;">(Active)</span>' : ''}
+                        <div style="font-size:11px;color:var(--text-dim);">Dossiers ouverts: ${u.open_dossiers} • Alertes MV: ${u.pending_mv_alerts} • Signatures GED: ${u.pending_ged_signs}</div>
+                    </div>
+                    ${u.is_current ? '' : `<button class="btn-pill btn-primary" onclick="switchDTGroupeUnit('${escapeSA(u.organization_id)}')">Basculer</button>`}
+                </div>
+            `).join('')}
+        </div>`,
+        `<button class="btn-pill" onclick="closeModal('modal-dt-groupe-units')">Fermer</button>`
+    );
+}
+
+async function switchDTGroupeUnit(targetOrgId) {
+    const res = await fetch('/api/v1/auth/switch-unit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target_organization_id: targetOrgId })
+    });
+    if (res.ok) {
+        showToast('Unité active basculée — rechargement du cockpit...', 'success');
+        setTimeout(() => window.location.reload(), 400);
+    } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Erreur bascule d\'unité', 'error');
+    }
+}

@@ -207,7 +207,7 @@ func (h *GEDHandler) CreateDocument(w http.ResponseWriter, r *http.Request) {
 	defer file.Close()
 
 	// 1. Stockage CAS physique avec hachage SHA-256 à la volée
-	fileSHA256, sizeBytes, storagePath, err := h.storageProvider.Save(r.Context(), file)
+	fileSHA256, sizeBytes, storagePath, err := h.storageProvider.SaveForTenant(r.Context(), user.OrganizationID.String(), file)
 	if err != nil {
 		log.Printf("[ERREUR CAS] Échec de sauvegarde fichier : %v", err)
 		writeJSONError(w, http.StatusInternalServerError, "Échec de stockage sécurisé du document")
@@ -362,7 +362,7 @@ func (h *GEDHandler) UploadNewVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 
-	fileSHA256, sizeBytes, storagePath, err := h.storageProvider.Save(r.Context(), file)
+	fileSHA256, sizeBytes, storagePath, err := h.storageProvider.SaveForTenant(r.Context(), user.OrganizationID.String(), file)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Échec de stockage physique dans le CAS")
 		return
