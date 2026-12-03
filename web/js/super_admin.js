@@ -521,13 +521,15 @@ async function renderSuperAdminLeadsAndRequests() {
     ]);
     const requests = reqRes.ok ? await reqRes.json() : [];
     const leads = leadRes.ok ? await leadRes.json() : [];
+    superAdminCache.requests = requests || [];
+    superAdminCache.leads = leads || [];
 
     thead.innerHTML = `<tr>
         <th>Source</th>
         <th>Origine / Groupe</th>
-        <th>Objet / Besoin</th>
+        <th>Plan, Options & Besoin</th>
         <th>Contact</th>
-        <th>Statut</th>
+        <th>Statut & Action</th>
     </tr>`;
 
     const rows = [
@@ -538,17 +540,37 @@ async function renderSuperAdminLeadsAndRequests() {
             <td>${escapeSA(r.requested_feature || r.category)}</td>
             <td>${new Date(r.created_at).toLocaleDateString('fr-FR')}</td>
         </tr>`),
-        ...(leads || []).map(l => `<tr>
-            <td><span class="btn-pill" style="font-size:10px;">Lead Vitrine (${escapeSA(l.lead_type)})</span></td>
-            <td><strong>${escapeSA(l.company_name || l.full_name)}</strong><div style="font-size:10px;">${escapeSA(l.deployment_mode || '')}</div></td>
-            <td>${escapeSA(l.message || '—')}</td>
-            <td>${escapeSA(l.full_name)}<div style="font-size:10px;">${escapeSA(l.email)} ${escapeSA(l.phone || '')}</div></td>
-            <td>
-                <select onchange="updateLeadStatusSA('${escapeSA(l.id)}', this.value)" style="font-size:11px;padding:3px;">
-                    ${['new', 'contacted', 'converted', 'archived'].map(s => `<option value="${s}" ${l.status === s ? 'selected' : ''}>${s}</option>`).join('')}
-                </select>
-            </td>
-        </tr>`)
+        ...(leads || []).map((l, idx) => {
+            const isOnb = l.lead_type === 'onboarding';
+            const sourceBadge = isOnb
+                ? `<span style="background:#dbeafe;color:#1e40af;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;">📝 Enregistrement</span>`
+                : `<span class="btn-pill" style="font-size:10px;">Lead (${escapeSA(l.lead_type)})</span>`;
+            const opts = l.requested_options || {};
+            const optTags = [
+                opts.eqms_enabled ? 'eQMS' : '',
+                opts.fts_enabled ? 'FTS FR/AR' : '',
+                opts.ai_assistant_enabled ? 'IA' : '',
+                opts.multi_unit_dt_enabled ? 'DT Groupe' : ''
+            ].filter(Boolean).join(' • ');
+            const planInfo = l.requested_plan
+                ? `<div style="font-size:10px;margin-bottom:2px;"><code>${escapeSA(l.requested_plan)}</code> ${l.requested_billing_cycle ? `(${escapeSA(l.requested_billing_cycle)})` : ''} ${optTags ? `<span style="color:var(--accent-blue);">• ${escapeSA(optTags)}</span>` : ''}</div>`
+                : '';
+            const convertBtn = l.status !== 'converted'
+                ? `<button class="btn-pill btn-primary" style="font-size:10px;padding:2px 8px;" onclick="convertLeadToAccountSA(${idx})">✅ Activer</button>`
+                : `<span style="font-size:10px;color:var(--accent-emerald);font-weight:700;">✓ Converti</span>`;
+            return `<tr>
+                <td>${sourceBadge}</td>
+                <td><strong>${escapeSA(l.company_name || l.full_name)}</strong><div style="font-size:10px;color:var(--text-dim);">${escapeSA(l.deployment_mode || '')}</div></td>
+                <td>${planInfo}<div>${escapeSA(l.message || '—')}</div></td>
+                <td>${escapeSA(l.full_name)}<div style="font-size:10px;">${escapeSA(l.email)} ${escapeSA(l.phone || '')}</div></td>
+                <td style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                    <select onchange="updateLeadStatusSA('${escapeSA(l.id)}', this.value)" style="font-size:11px;padding:3px;">
+                        ${['new', 'contacted', 'converted', 'archived'].map(s => `<option value="${s}" ${l.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+                    </select>
+                    ${convertBtn}
+                </td>
+            </tr>`;
+        })
     ];
     tbody.innerHTML = rows.join('') || `<tr><td colspan="5" style="text-align:center;padding:24px;">Aucune demande ni lead.</td></tr>`;
 
@@ -592,36 +614,90 @@ function ensureDynamicSAModal(id, title, bodyHtml, footerHtml) {
     openModal(id);
 }
 
-function openCreateAccountModal() {
+let pendingLeadConversionSA = null;
+
+function convertLeadToAccountSA(idx) {
+    const l = (superAdminCache.leads || [])[idx];
+    if (!l) return;
+    pendingLeadConversionSA = {
+        lead_id: l.id,
+        group_name: l.company_name || l.full_name,
+        billing_email: l.email || '',
+        billing_phone: l.phone || '',
+        full_name: l.full_name || '',
+        plan_code: ['core_rim', 'suite_eqms', 'groupe_multi'].includes(l.requested_plan) ? l.requested_plan : 'suite_eqms',
+        billing_cycle: ['trial', 'monthly', 'annual', 'multi_year'].includes(l.requested_billing_cycle) ? l.requested_billing_cycle : 'annual',
+        deployment_mode: l.deployment_mode || 'saas',
+        options: l.requested_options || {}
+    };
+    openCreateAccountModal(pendingLeadConversionSA);
+}
+
+function syncCreateAccountPlanOptionsSA(plan) {
+    const eqms = document.getElementById('sa-new-eqms');
+    const fts = document.getElementById('sa-new-fts');
+    const ai = document.getElementById('sa-new-ai');
+    const dt = document.getElementById('sa-new-dt');
+    if (!eqms || !fts || !ai || !dt) return;
+    if (plan === 'core_rim') {
+        eqms.checked = false; fts.checked = false; ai.checked = false; dt.checked = false;
+    } else if (plan === 'suite_eqms') {
+        eqms.checked = true; fts.checked = true; ai.checked = false; dt.checked = false;
+    } else if (plan === 'groupe_multi') {
+        eqms.checked = true; fts.checked = true; ai.checked = false; dt.checked = true;
+    }
+}
+
+function openCreateAccountModal(prefill) {
+    if (!prefill) pendingLeadConversionSA = null;
+    const p = prefill || {};
+    const plan = p.plan_code || 'suite_eqms';
+    const cycle = p.billing_cycle || 'annual';
+    const opts = p.options || {};
+    const hasOpts = Object.keys(opts).length > 0;
+    const eqmsChecked = hasOpts ? !!opts.eqms_enabled : (plan !== 'core_rim');
+    const ftsChecked = hasOpts ? !!opts.fts_enabled : (plan !== 'core_rim');
+    const aiChecked = hasOpts ? !!opts.ai_assistant_enabled : false;
+    const dtChecked = hasOpts ? !!opts.multi_unit_dt_enabled : (plan === 'groupe_multi');
+
     ensureDynamicSAModal(
         'modal-sa-create-account',
-        '🏢 Nouveau Compte Groupe SaaS',
+        p.lead_id ? '✅ Activer Demande d’Enregistrement' : '🏢 Nouveau Compte Groupe SaaS',
         `<div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
-            <label>Nom du Groupe / Laboratoire * <input id="sa-new-name" type="text" class="form-control" style="width:100%;padding:6px;"></label>
+            <label>Nom du Groupe / Laboratoire * <input id="sa-new-name" type="text" value="${escapeSA(p.group_name || '')}" class="form-control" style="width:100%;padding:6px;"></label>
             <label>Référence Contrat <input id="sa-new-ref" type="text" placeholder="CTR-2026-001" style="width:100%;padding:6px;"></label>
-            <label>Email Facturation <input id="sa-new-email" type="email" style="width:100%;padding:6px;"></label>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <label>Email Facturation <input id="sa-new-email" type="email" value="${escapeSA(p.billing_email || '')}" style="width:100%;padding:6px;"></label>
+                <label>Téléphone <input id="sa-new-phone" type="text" value="${escapeSA(p.billing_phone || '')}" style="width:100%;padding:6px;"></label>
+            </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                 <label>Forfait
-                    <select id="sa-new-plan" style="width:100%;padding:6px;">
-                        <option value="core_rim">Socle Réglementaire (core_rim)</option>
-                        <option value="suite_eqms" selected>Suite + ISO 13485 (suite_eqms)</option>
-                        <option value="groupe_multi">Groupe Multi-Sites (groupe_multi)</option>
+                    <select id="sa-new-plan" onchange="syncCreateAccountPlanOptionsSA(this.value)" style="width:100%;padding:6px;">
+                        <option value="core_rim" ${plan === 'core_rim' ? 'selected' : ''}>Socle Réglementaire (core_rim)</option>
+                        <option value="suite_eqms" ${plan === 'suite_eqms' ? 'selected' : ''}>Suite + ISO 13485 (suite_eqms)</option>
+                        <option value="groupe_multi" ${plan === 'groupe_multi' ? 'selected' : ''}>Groupe Multi-Sites (groupe_multi)</option>
                     </select>
                 </label>
                 <label>Cycle
                     <select id="sa-new-cycle" style="width:100%;padding:6px;">
-                        <option value="trial">Essai 14 jours</option>
-                        <option value="monthly">Mensuel</option>
-                        <option value="annual" selected>Annuel (12 mois)</option>
-                        <option value="multi_year">Pluriannuel (24 mois)</option>
+                        <option value="trial" ${cycle === 'trial' ? 'selected' : ''}>Essai 14 jours</option>
+                        <option value="monthly" ${cycle === 'monthly' ? 'selected' : ''}>Mensuel</option>
+                        <option value="annual" ${cycle === 'annual' ? 'selected' : ''}>Annuel (12 mois)</option>
+                        <option value="multi_year" ${cycle === 'multi_year' ? 'selected' : ''}>Pluriannuel (24 mois)</option>
                     </select>
                 </label>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;border:1px solid var(--border-color);border-radius:6px;">
+                <label><input id="sa-new-eqms" type="checkbox" ${eqmsChecked ? 'checked' : ''}> SMQ ISO 13485 (eQMS)</label>
+                <label><input id="sa-new-fts" type="checkbox" ${ftsChecked ? 'checked' : ''}> Recherche FTS FR/AR</label>
+                <label><input id="sa-new-ai" type="checkbox" ${aiChecked ? 'checked' : ''}> Assistant IA</label>
+                <label><input id="sa-new-dt" type="checkbox" ${dtChecked ? 'checked' : ''}> Accès DT Groupe</label>
             </div>
             <label>Montant (DZD) <input id="sa-new-dzd" type="number" value="1200000" style="width:100%;padding:6px;"></label>
             <label style="display:flex;align-items:center;gap:6px;"><input id="sa-new-inv" type="checkbox" checked> Émettre la facture DZD initiale</label>
         </div>`,
         `<button class="btn-pill" onclick="closeModal('modal-sa-create-account')">Annuler</button>
-         <button class="btn-pill btn-primary" onclick="submitCreateAccountSA()">Créer le Compte</button>`
+         <button class="btn-pill btn-primary" onclick="submitCreateAccountSA()">${p.lead_id ? 'Créer Compte & Provisionner Unité ➔' : 'Créer le Compte'}</button>`
     );
 }
 
@@ -635,16 +711,33 @@ async function submitCreateAccountSA() {
             group_name,
             contract_ref: document.getElementById('sa-new-ref')?.value || '',
             billing_email: document.getElementById('sa-new-email')?.value || '',
+            billing_phone: document.getElementById('sa-new-phone')?.value || '',
             plan_code: document.getElementById('sa-new-plan')?.value || 'suite_eqms',
             billing_cycle: document.getElementById('sa-new-cycle')?.value || 'annual',
             amount_dzd: parseInt(document.getElementById('sa-new-dzd')?.value || '0', 10),
-            create_invoice: !!document.getElementById('sa-new-inv')?.checked
+            create_invoice: !!document.getElementById('sa-new-inv')?.checked,
+            eqms_enabled: !!document.getElementById('sa-new-eqms')?.checked,
+            fts_enabled: !!document.getElementById('sa-new-fts')?.checked,
+            ai_assistant_enabled: !!document.getElementById('sa-new-ai')?.checked,
+            multi_unit_dt_enabled: !!document.getElementById('sa-new-dt')?.checked
         })
     });
     if (res.ok) {
+        const acc = await res.json();
         closeModal('modal-sa-create-account');
         showToast('Compte Groupe créé avec succès', 'success');
-        await loadSuperAdminSection('accounts');
+        const conv = pendingLeadConversionSA;
+        pendingLeadConversionSA = null;
+        if (conv && conv.lead_id) {
+            await fetch(`/api/v1/super-admin/leads/${conv.lead_id}/status`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: 'converted' })
+            });
+            openProvisionUnitModal(acc.id, acc.group_name, conv);
+        } else {
+            await loadSuperAdminSection('accounts');
+        }
     } else {
         const err = await res.json().catch(() => ({}));
         showToast(err.error || 'Erreur création compte', 'error');
@@ -720,44 +813,73 @@ async function submitEditSubscriptionSA(accountId, cycle, storageQuota) {
     }
 }
 
-function openProvisionUnitModal(accountId, groupName) {
+function slugifySA(str) {
+    return String(str || '').toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+}
+
+function generateTempPasswordSA() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+    let pwd = 'Sanad#2026!';
+    for (let i = 0; i < 6; i++) pwd += chars[Math.floor(Math.random() * chars.length)];
+    return pwd;
+}
+
+function openProvisionUnitModal(accountId, groupName, prefill) {
+    const p = prefill || {};
+    const slugGuess = slugifySA(p.group_name || groupName);
+    const nameParts = String(p.full_name || '').trim().split(/\s+/);
+    const fn = nameParts[0] || '';
+    const ln = nameParts.slice(1).join(' ') || '';
+    const isSilo = p.deployment_mode === 'dedicated_silo';
+    const tempPwd = p.lead_id ? generateTempPasswordSA() : '';
+
     ensureDynamicSAModal(
         'modal-sa-provision-unit',
         `🏭 Provisionner une Unité — ${escapeSA(groupName)}`,
         `<div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
-            <label>Raison Sociale Unité * <input id="sa-u-legal" type="text" placeholder="Ex: BIOGALENIC Usine Alger" style="width:100%;padding:6px;"></label>
+            <label>Raison Sociale Unité * <input id="sa-u-legal" type="text" value="${escapeSA(p.group_name || groupName || '')}" placeholder="Ex: BIOGALENIC Usine Alger" style="width:100%;padding:6px;"></label>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-                <label>Slug * <input id="sa-u-slug" type="text" placeholder="biogalenic-alger" style="width:100%;padding:6px;"></label>
-                <label>N° Agrément MIPH <input id="sa-u-miph" type="text" style="width:100%;padding:6px;"></label>
+                <label>Slug * <input id="sa-u-slug" type="text" value="${escapeSA(slugGuess)}" placeholder="biogalenic-alger" style="width:100%;padding:6px;"></label>
+                <label>N° Agrément MIPH <input id="sa-u-miph" type="text" placeholder="Optionnel (si en cours)" style="width:100%;padding:6px;"></label>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                 <label>Type d'hébergement
                     <select id="sa-u-iso" style="width:100%;padding:6px;">
-                        <option value="shared_db">🗄️ Mutualisé (DB partagée)</option>
-                        <option value="dedicated_silo">🛡️ Silo Docker Dédié (DB séparée)</option>
+                        <option value="shared_db" ${!isSilo ? 'selected' : ''}>🗄️ Mutualisé (DB partagée)</option>
+                        <option value="dedicated_silo" ${isSilo ? 'selected' : ''}>🛡️ Silo Docker Dédié (DB séparée)</option>
                     </select>
                 </label>
                 <label>URL Silo (si Silo Dédié) <input id="sa-u-silo-url" type="text" placeholder="https://slug.pharma.dzairdev.com" style="width:100%;padding:6px;"></label>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-                <label>Sous-domaine <input id="sa-u-sub" type="text" placeholder="slug.sanad.dz" style="width:100%;padding:6px;"></label>
+                <label>Sous-domaine <input id="sa-u-sub" type="text" value="${escapeSA(slugGuess ? slugGuess + '.sanad.dz' : '')}" placeholder="slug.sanad.dz" style="width:100%;padding:6px;"></label>
                 <label>Domaine perso (optionnel) <input id="sa-u-custom" type="text" placeholder="reglementaire.labo.dz" style="width:100%;padding:6px;"></label>
             </div>
             <hr style="border:none;border-top:1px solid var(--border-color);margin:4px 0;">
             <div style="font-weight:700;">Premier Administrateur Laboratoire :</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-                <label>Prénom <input id="sa-u-fn" type="text" style="width:100%;padding:6px;"></label>
-                <label>Nom <input id="sa-u-ln" type="text" style="width:100%;padding:6px;"></label>
+                <label>Prénom <input id="sa-u-fn" type="text" value="${escapeSA(fn)}" style="width:100%;padding:6px;"></label>
+                <label>Nom <input id="sa-u-ln" type="text" value="${escapeSA(ln)}" style="width:100%;padding:6px;"></label>
             </div>
-            <label>Email Admin * <input id="sa-u-email" type="email" style="width:100%;padding:6px;"></label>
-            <label>Mot de passe initial * (≥ 8 car.) <input id="sa-u-pwd" type="password" style="width:100%;padding:6px;"></label>
+            <label>Email Admin * <input id="sa-u-email" type="email" value="${escapeSA(p.billing_email || '')}" style="width:100%;padding:6px;"></label>
+            <label>Mot de passe initial * (≥ 8 car.) <input id="sa-u-pwd" type="text" value="${escapeSA(tempPwd)}" style="width:100%;padding:6px;font-family:monospace;"></label>
         </div>`,
         `<button class="btn-pill" onclick="closeModal('modal-sa-provision-unit')">Annuler</button>
          <button class="btn-pill btn-primary" onclick="submitProvisionUnitSA('${escapeSA(accountId)}')">🚀 Provisionner</button>`
     );
 }
 
+function copySACredentialsText() {
+    const txt = document.getElementById('sa-creds-summary')?.value || '';
+    if (!txt) return;
+    navigator.clipboard?.writeText(txt).then(() => showToast('Accès copiés dans le presse-papiers', 'success'));
+}
+
 async function submitProvisionUnitSA(accountId) {
+    const adminEmail = document.getElementById('sa-u-email').value;
+    const adminPwd = document.getElementById('sa-u-pwd').value;
     const res = await fetch(`/api/v1/super-admin/accounts/${accountId}/units`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -771,14 +893,30 @@ async function submitProvisionUnitSA(accountId) {
             silo_base_url: document.getElementById('sa-u-silo-url')?.value || '',
             admin_first_name: document.getElementById('sa-u-fn').value,
             admin_last_name: document.getElementById('sa-u-ln').value,
-            admin_email: document.getElementById('sa-u-email').value,
-            admin_password: document.getElementById('sa-u-pwd').value
+            admin_email: adminEmail,
+            admin_password: adminPwd
         })
     });
     if (res.ok) {
+        const data = await res.json();
         closeModal('modal-sa-provision-unit');
         showToast('Unité provisionnée avec succès', 'success');
-        await renderSuperAdminAccounts();
+        const accessUrl = data.access_url || (`https://${data.subdomain}/app`);
+        const smtpInfo = data.welcome_email_sent
+            ? '✅ Email de bienvenue envoyé automatiquement via SMTP.'
+            : 'ℹ️ SMTP non configuré : transmettez ces accès manuellement au client.';
+        const summary = `Unité : ${data.legal_name}\nURL d'accès : ${accessUrl}\nEmail Admin : ${adminEmail}\nMot de passe initial : ${adminPwd}`;
+        ensureDynamicSAModal(
+            'modal-sa-unit-credentials',
+            '✅ Espace Client Activé — Accès Initiaux',
+            `<div style="display:flex;flex-direction:column;gap:10px;font-size:12px;">
+                <div style="padding:8px;border-radius:6px;background:rgba(16,185,129,0.1);color:var(--accent-emerald);font-weight:600;">${smtpInfo}</div>
+                <textarea id="sa-creds-summary" rows="5" readonly style="width:100%;font-family:monospace;font-size:12px;padding:8px;background:var(--bg-surface);color:var(--text-main);border:1px solid var(--border-color);border-radius:6px;">${escapeSA(summary)}</textarea>
+            </div>`,
+            `<button class="btn-pill" onclick="copySACredentialsText()">📋 Copier les accès</button>
+             <button class="btn-pill btn-primary" onclick="closeModal('modal-sa-unit-credentials')">Fermer</button>`
+        );
+        await loadSuperAdminSection('accounts');
     } else {
         const err = await res.json().catch(() => ({}));
         showToast(err.error || 'Erreur provisioning', 'error');

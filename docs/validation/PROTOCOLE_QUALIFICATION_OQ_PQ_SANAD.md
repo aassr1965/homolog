@@ -695,6 +695,17 @@ Sur la mire de connexion, une boîte interactive intitulée **« ⚡ Comptes de 
   5. *(Optionnel avec mini-agent VPS)* Configurer `SILO_PROVISIONER_URL` + `SILO_PROVISIONER_TOKEN` et cliquer sur **« 🚀 Déployer Silo (1-clic VPS) »** ➔ Vérifier le démarrage du projet `sanad_<slug>` via `cmd/silo-provisioner` et la trace `SILO_DEPLOYED_AUTO`.
 * **Critères d'acceptation ALCOA+ :** Seul le hash SHA-256 du jeton Silo est stocké en base Control Plane ; comparaison en temps constant (`ConstantTimeCompare`) sur le Silo ; journalisation `SILO_KIT_GENERATED` dans l'Audit Trail.
 
+### OQ-ONBOARD-01 — Demande d'Enregistrement Client (Plan & Options), Activation Super-Admin & Assistant 5 Étapes
+* **Référence CDC :** Jalon 2.9ter (`050_public_leads_plan_options.sql`, `web/portal.html`, `web/js/super_admin.js`, `web/js/onboarding.js`, `/api/v1/tenant/onboarding-status`).
+* **Objectif :** Vérifier qu'un prospect peut soumettre une demande d'enregistrement avec choix du forfait, cycle, mode et options sans auto-activation, que le Super-Admin l'active en 1 clic avec récapitulatif copiable (et email SMTP optionnel), et que l'Admin Labo dispose de l'assistant guidé non-bloquant en 5 étapes à sa connexion.
+* **Données d'entrée :** Formulaire vitrine `#/demo?type=onboarding&plan=core_rim` (avec options `eQMS` + `FTS FR/AR` cochées), compte `super.admin@homolog.dz`, compte `admin_laboratoire` activé.
+* **Étapes de test pas-à-pas (« Click-by-Click ») :**
+  1. Ouvrir la vitrine (`/`) puis cliquer sur **« Demander un enregistrement »** dans le Hero (ou **« Choisir ce plan & s'enregistrer »** sur une offre, ou **« 📝 Nouveau laboratoire ? Demander un enregistrement »** sur la page de login `/app`).
+  2. Vérifier que le formulaire affiche le type `onboarding`, les sélecteurs **Forfait / Cycle / Mode** et les **4 options à la carte**, sans aucun prix public affiché (mention *« Sur devis »*) et sans champ d'agrément MIPH obligatoire. Soumettre la demande ➔ Vérifier le toast de confirmation précisant l'activation par le Super-Admin.
+  3. Se connecter en tant que `super.admin@homolog.dz` (`/app`), ouvrir **« 📣 Leads Vitrine & Demandes »** ➔ Vérifier l'affichage du badge `📝 Enregistrement`, du plan et des options demandées. Cliquer sur **« ✅ Activer »** ➔ Vérifier le pré-remplissage de la modale Compte Groupe + Options, puis l'enchaînement sur **« Provisionner une Unité »** et l'affichage final du récapitulatif **copiable** des accès (URL, Email, Mot de passe) et du statut SMTP.
+  4. Se connecter avec le compte `admin_laboratoire` nouvellement activé ➔ Vérifier l'apparition de la modale déplaçable/redimensionnable **« 🚀 Assistant de Démarrage Laboratoire »** (5 étapes : Établissement/Projet MIPH, 2FA TOTP, Équipe RBAC/PDT, 1er Produit/DM, 1er Document GED) et du bouton `🚀 Démarrage (X/5)` dans l'en-tête.
+* **Critères d'acceptation ALCOA+ :** Aucune auto-création de compte ni d'organisation sans validation explicite du `super_admin_editeur` ; traçabilité `TENANT_PROVISIONED` dans l'Audit Trail ; modale d'onboarding conforme (déplaçable/redimensionnable, sans boîte native `alert`/`confirm`/`prompt`).
+
 ---
 
 ## 5. GESTION DES ANOMALIES, DÉVIATIONS & FICHES D'INCIDENT

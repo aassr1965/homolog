@@ -127,6 +127,7 @@
                         <p class="sp-lead" data-i18n="home.subtitle">Pilotez l'enregistrement CTD des médicaments, l'homologation des dispositifs médicaux, les agréments MIPH Tabadol et votre GED BPF sur une plateforme souveraine, bilingue FR/AR et déployable sur site ou en Cloud.</p>
                         <div class="sp-cta-group">
                             <a href="/app" class="sp-btn sp-btn-primary sp-btn-lg" data-i18n="home.ctaLogin">Accéder à SANAD Pharma</a>
+                            <a href="#/demo?type=onboarding" class="sp-btn sp-btn-outline sp-btn-lg" data-i18n="home.ctaRegister">Demander un enregistrement</a>
                             <a href="#/plateforme" class="sp-btn sp-btn-outline sp-btn-lg" data-route="plateforme" data-i18n="home.ctaPlatform">Découvrir la plateforme</a>
                         </div>
                         <div class="sp-kpi-strip">
@@ -465,19 +466,19 @@
                             <h3 data-i18n="off.o1t">Sanad Core RIM</h3>
                             <p class="sp-offer-tag" data-i18n="off.o1tag">Enregistrement &amp; GED BPF</p>
                             <p data-i18n="off.o1d">CTD Studio, Variations LD-DEPP07, Homologation DM, Sanad Vault GED, Parapheur PDT, Gateway E-TASJIL/RDV et 28 États de sortie.</p>
-                            <a href="#/demo" class="sp-btn sp-btn-outline sp-btn-block" data-route="demo" data-i18n="off.cta">Demander une étude</a>
+                            <a href="#/demo?type=onboarding&plan=core_rim" class="sp-btn sp-btn-outline sp-btn-block" data-i18n="off.cta">Choisir ce plan &amp; s'enregistrer</a>
                         </article>
                         <article class="sp-card sp-offer sp-offer-featured">
                             <h3 data-i18n="off.o2t">Suite Complète + Qualité</h3>
                             <p class="sp-offer-tag" data-i18n="off.o2tag">Réglementaire &amp; Assurance Qualité</p>
                             <p data-i18n="off.o2d">Tout le socle réglementaire + SMQ ISO 13485:2016 (Matériovigilance, MDF, CAPA VOE), gestion des écarts, maîtrise des changements, audits fournisseurs, formations et recherche FTS bilingue FR/AR.</p>
-                            <a href="#/demo" class="sp-btn sp-btn-primary sp-btn-block" data-route="demo" data-i18n="off.cta">Demander une étude</a>
+                            <a href="#/demo?type=onboarding&plan=suite_eqms" class="sp-btn sp-btn-primary sp-btn-block" data-i18n="off.cta">Choisir ce plan &amp; s'enregistrer</a>
                         </article>
                         <article class="sp-card sp-offer">
                             <h3 data-i18n="off.o3t">Sanad Groupe Multi-Unités</h3>
                             <p class="sp-offer-tag" data-i18n="off.o3tag">Holdings &amp; Multi-Sites</p>
                             <p data-i18n="off.o3d">Supervision transverse DT Groupe sur plusieurs unités de production cloisonnées, gouvernance centralisée et archive de réversibilité .sanad.</p>
-                            <a href="#/demo" class="sp-btn sp-btn-outline sp-btn-block" data-route="demo" data-i18n="off.cta">Demander une étude</a>
+                            <a href="#/demo?type=onboarding&plan=groupe_multi" class="sp-btn sp-btn-outline sp-btn-block" data-i18n="off.cta">Choisir ce plan &amp; s'enregistrer</a>
                         </article>
                     </div>
                 </div>
@@ -499,7 +500,13 @@
                         </div>
                     </div>
                     <form class="sp-form-card" id="sp-form-demo" novalidate>
-                        <input type="hidden" name="lead_type" value="demo">
+                        <div class="sp-field">
+                            <label for="demo-lead-type" data-i18n="form.leadType">Objet de la demande *</label>
+                            <select id="demo-lead-type" name="lead_type">
+                                <option value="onboarding" data-i18n="form.leadOnboarding">Demander un enregistrement (activé par le Super-Admin SaaS)</option>
+                                <option value="demo" data-i18n="form.leadDemo">Planifier une démonstration</option>
+                            </select>
+                        </div>
                         <div class="sp-field">
                             <label for="demo-name" data-i18n="form.name">Nom et prénom *</label>
                             <input id="demo-name" name="full_name" type="text" required autocomplete="name">
@@ -526,10 +533,40 @@
                             <div class="sp-field">
                                 <label for="demo-mode" data-i18n="form.mode">Mode souhaité</label>
                                 <select id="demo-mode" name="deployment_interest">
-                                    <option value="saas">Cloud SaaS Souverain</option>
+                                    <option value="saas">Cloud SaaS Mutualisé</option>
+                                    <option value="dedicated_silo">Cloud SaaS Silo Dédié</option>
                                     <option value="on-premise">On-Premise (Air-Gapped)</option>
-                                    <option value="hybrid">Hybride / Multi-Unités</option>
                                 </select>
+                            </div>
+                        </div>
+                        <div id="demo-plan-block" style="display:flex; flex-direction:column; gap:10px; padding:12px; border:1px solid var(--sp-border, #e2e8f0); border-radius:10px; margin-bottom:12px;">
+                            <div class="sp-field-row">
+                                <div class="sp-field">
+                                    <label for="demo-plan" data-i18n="form.plan">Forfait souhaité</label>
+                                    <select id="demo-plan" name="requested_plan">
+                                        <option value="core_rim">Sanad Core RIM (Socle ANPP &amp; GED)</option>
+                                        <option value="suite_eqms" selected>Suite Complète + Qualité ISO 13485</option>
+                                        <option value="groupe_multi">Sanad Groupe Multi-Unités</option>
+                                    </select>
+                                </div>
+                                <div class="sp-field">
+                                    <label for="demo-cycle" data-i18n="form.cycle">Cycle de facturation</label>
+                                    <select id="demo-cycle" name="requested_billing_cycle">
+                                        <option value="annual" selected>Annuel (12 mois)</option>
+                                        <option value="multi_year">Pluriannuel (24 mois)</option>
+                                        <option value="monthly">Mensuel</option>
+                                        <option value="trial">Essai 14 jours</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="sp-field">
+                                <label data-i18n="form.options">Options à la carte (personnalisables)</label>
+                                <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:13px; margin-top:4px;">
+                                    <label style="display:flex; align-items:center; gap:6px; font-weight:400;"><input type="checkbox" id="opt-eqms" checked> SMQ ISO 13485 (eQMS)</label>
+                                    <label style="display:flex; align-items:center; gap:6px; font-weight:400;"><input type="checkbox" id="opt-fts" checked> Recherche FTS FR/AR</label>
+                                    <label style="display:flex; align-items:center; gap:6px; font-weight:400;"><input type="checkbox" id="opt-ai"> Assistant IA Réglementaire</label>
+                                    <label style="display:flex; align-items:center; gap:6px; font-weight:400;"><input type="checkbox" id="opt-dt"> Gouvernance DT Groupe</label>
+                                </div>
                             </div>
                         </div>
                         <div class="sp-field">
@@ -537,6 +574,7 @@
                             <textarea id="demo-msg" name="message" rows="3"></textarea>
                         </div>
                         <button type="submit" class="sp-btn sp-btn-primary sp-btn-block sp-btn-lg" data-i18n="demo.submit">Envoyer la demande</button>
+                        <p style="font-size:12px; opacity:0.8; margin-top:8px; text-align:center;" data-i18n="demo.notice">Sur devis — votre compte et vos options seront vérifiés puis activés par le Super-Admin SaaS.</p>
                     </form>
                 </div>
             </div>

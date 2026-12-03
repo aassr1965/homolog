@@ -100,6 +100,9 @@
                 <a href="/" id="btn-back-vitrine" class="btn-pill" style="display:flex; justify-content:center; align-items:center; gap:6px; width:100%; margin-top:8px; padding:8px 12px; text-decoration:none; font-size:12px; color:var(--text-muted); border:1px solid var(--border-color); border-radius:8px; box-sizing:border-box;">
                     ← Revenir à la vitrine SANAD PHARMA
                 </a>
+                <a href="/#/demo?type=onboarding" id="btn-request-registration" class="btn-pill" style="display:flex; justify-content:center; align-items:center; gap:6px; width:100%; margin-top:6px; padding:8px 12px; text-decoration:none; font-size:12px; font-weight:600; color:var(--accent-blue); border:1px solid rgba(2,132,199,0.35); background:rgba(2,132,199,0.06); border-radius:8px; box-sizing:border-box;">
+                    📝 Nouveau laboratoire ? Demander un enregistrement
+                </a>
 
                 <!-- Sélecteur rapide de comptes pour tests & démonstration -->
                 <div class="demo-accounts-box">
@@ -317,6 +320,10 @@
                     </select>
                 </div>
 
+                <!-- Assistant de Démarrage Client (5 étapes non-bloquant) -->
+                <button class="btn-pill" id="btn-tenant-onboarding" onclick="openTenantOnboardingModal()" style="display:none; border-color:#0284c7; color:#0284c7;" title="Assistant de démarrage du laboratoire">
+                    🚀 Démarrage (0/5)
+                </button>
                 <!-- Sélecteur Multi-Unités DT Groupe (Jalon 2.9) -->
                 <button class="btn-pill" id="btn-dt-groupe-switcher" onclick="openDTGroupeModal()" style="display:none; border-color:var(--accent-emerald); color:var(--accent-emerald);" title="Basculer d'unité (DT Groupe)">
                     ⚖️ Unités Groupe
@@ -5662,6 +5669,7 @@
     <script src="/js/submissions.js?v=2026.11.17.5"></script>
     <script src="/js/appointments.js?v=2026.11.17.5"></script>
     <script src="/js/regulatory_watch.js?v=2026.11.17.5"></script>
-    <script src="/js/super_admin.js?v=2026.12.02.1"></script>
+    <script src="/js/super_admin.js?v=2026.12.03.1"></script>
+    <script src="/js/onboarding.js?v=2026.12.03.1"></script>
 </body>
 </html>
