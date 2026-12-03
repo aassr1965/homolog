@@ -85,33 +85,40 @@ func main() {
 	} else {
 		defer db.Close()
 
-		// Initialisation des données de démarrage (Labo principal + comptes DT/Admin)
-		if err := api.SeedInitialData(ctx, db.Pool, cfg.OnPremOrgSlug, cfg.OnPremOrgName); err != nil {
-			log.Printf("[AVERTISSEMENT] Erreur lors de l'initialisation des comptes : %v", err)
+		skipDemoSeed := strings.TrimSpace(os.Getenv("SILO_CONTROL_TOKEN")) != "" || strings.EqualFold(strings.TrimSpace(os.Getenv("SEED_DEMO_DATA")), "false")
+		if skipDemoSeed {
+			if err := api.EnsureCleanSiloOrganization(ctx, db.Pool, cfg.OnPremOrgSlug, cfg.OnPremOrgName); err != nil {
+				log.Printf("[AVERTISSEMENT] Erreur initialisation organisation Silo vierge : %v", err)
+			}
+		} else {
+			// Initialisation des données de démarrage (Labo principal + comptes DT/Admin)
+			if err := api.SeedInitialData(ctx, db.Pool, cfg.OnPremOrgSlug, cfg.OnPremOrgName); err != nil {
+				log.Printf("[AVERTISSEMENT] Erreur lors de l'initialisation des comptes : %v", err)
+			}
+
+			// Initialisation des documents modèles du Coffre-Fort GED (Jalon 1.4)
+			api.SeedInitialGEDDocuments(ctx, db.Pool, storageProvider, cfg.OnPremOrgSlug)
+
+			// Initialisation des dossiers réglementaires ANPP de démonstration (Jalon 1.5)
+			api.SeedInitialDossiers(ctx, db.Pool, cfg.OnPremOrgSlug)
+			api.SeedWorkflowPendingApprovals(ctx, db.Pool, cfg.OnPremOrgSlug)
+			api.SeedWorkflowDTDelegations(ctx, db.Pool, cfg.OnPremOrgSlug)
+
+			// Initialisation du Studio de Compléments ANPP & Traçabilité Délais (Jalon 1.7)
+			api.SeedInitialDeficiencies(ctx, db.Pool, cfg.OnPremOrgSlug)
+
+			// Initialisation des Bordereaux de Redevances BV1/BV2 (Jalon 1.7 Phase 2)
+			api.SeedInitialPaymentSlips(ctx, db.Pool, cfg.OnPremOrgSlug)
+
+			// Initialisation des Variations Post-AMM & Grouping (Jalon 2.4 - LD-DEPP07/V01)
+			api.SeedInitialVariations(ctx, db.Pool, cfg.OnPremOrgSlug)
+
+			// Initialisation de l'Homologation & Régularisation des Dispositifs Médicaux (Jalon 2.6 - Décret 20-324)
+			api.SeedInitialDMData(ctx, db.Pool, storageProvider, cfg.OnPremOrgSlug)
+
+			// Initialisation de la Veille Réglementaire & Séances ANPP (Jalon 1.7 Phase 4)
+			api.SeedInitialRegulatoryWatchAndAppointments(ctx, db.Pool, cfg.OnPremOrgSlug)
 		}
-
-		// Initialisation des documents modèles du Coffre-Fort GED (Jalon 1.4)
-		api.SeedInitialGEDDocuments(ctx, db.Pool, storageProvider, cfg.OnPremOrgSlug)
-
-		// Initialisation des dossiers réglementaires ANPP de démonstration (Jalon 1.5)
-		api.SeedInitialDossiers(ctx, db.Pool, cfg.OnPremOrgSlug)
-		api.SeedWorkflowPendingApprovals(ctx, db.Pool, cfg.OnPremOrgSlug)
-		api.SeedWorkflowDTDelegations(ctx, db.Pool, cfg.OnPremOrgSlug)
-
-		// Initialisation du Studio de Compléments ANPP & Traçabilité Délais (Jalon 1.7)
-		api.SeedInitialDeficiencies(ctx, db.Pool, cfg.OnPremOrgSlug)
-
-		// Initialisation des Bordereaux de Redevances BV1/BV2 (Jalon 1.7 Phase 2)
-		api.SeedInitialPaymentSlips(ctx, db.Pool, cfg.OnPremOrgSlug)
-
-		// Initialisation des Variations Post-AMM & Grouping (Jalon 2.4 - LD-DEPP07/V01)
-		api.SeedInitialVariations(ctx, db.Pool, cfg.OnPremOrgSlug)
-
-		// Initialisation de l'Homologation & Régularisation des Dispositifs Médicaux (Jalon 2.6 - Décret 20-324)
-		api.SeedInitialDMData(ctx, db.Pool, storageProvider, cfg.OnPremOrgSlug)
-
-		// Initialisation de la Veille Réglementaire & Séances ANPP (Jalon 1.7 Phase 4)
-		api.SeedInitialRegulatoryWatchAndAppointments(ctx, db.Pool, cfg.OnPremOrgSlug)
 
 		sessionManager = auth.NewSessionManager(db.Pool, cfg.SessionExpiryMinutes, cfg.IdleTimeoutMinutes)
 		auditService = audit.NewService(db.Pool)
@@ -170,7 +177,9 @@ func main() {
 
 		dmQMSRepo := repository.NewDMQMSRepository(db.Pool)
 		dmQMSHandler = api.NewDMQMSHandler(dmQMSRepo, auditService)
-		api.SeedDMQMSData(ctx, db.Pool)
+		if !skipDemoSeed {
+			api.SeedDMQMSData(ctx, db.Pool)
+		}
 
 		superAdminHandler = api.NewSuperAdminHandler(db.Pool, storageProvider, auditService)
 
