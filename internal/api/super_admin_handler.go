@@ -1,0 +1,1257 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"html"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"homolog/internal/audit"
+	"homolog/internal/auth"
+	"homolog/internal/domain"
+	"homolog/internal/notification"
+	"homolog/internal/repository"
+	"homolog/internal/storage"
+)
+
+// SuperAdminHandler expose les endpoints de la Console Super-Admin Éditeur, Facturation DZD & DT Groupe.
+type SuperAdminHandler struct {
+	pool    *pgxpool.Pool
+	repo    *repository.SaaSRepository
+	storage storage.StorageProvider
+	audit   *audit.Service
+}
+
+// NewSuperAdminHandler instancie le handler SaaS Super-Admin.
+func NewSuperAdminHandler(pool *pgxpool.Pool, store storage.StorageProvider, auditSvc *audit.Service) *SuperAdminHandler {
+	return &SuperAdminHandler{
+		pool:    pool,
+		repo:    repository.NewSaaSRepository(pool),
+		storage: store,
+		audit:   auditSvc,
+	}
+}
+
+// RequireSuperAdmin vérifie que l'appelant possède strictement le rôle super_admin_editeur.
+func RequireSuperAdmin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user := GetSessionUser(r.Context())
+		if user == nil || user.Role != string(domain.RoleSuperAdminEditeur) {
+			writeJSONError(w, http.StatusForbidden, "Accès réservé exclusivement au Super-Administrateur Éditeur")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// RequireFeatureFlag bloque l'accès (HTTP 403) si un module optionnel n'est pas activé pour le tenant courant.
+func RequireFeatureFlag(pool *pgxpool.Pool, feature string) func(http.Handler) http.Handler {
+	repo := repository.NewSaaSRepository(pool)
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			user := GetSessionUser(r.Context())
+			if user == nil {
+				writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
+				return
+			}
+			_, features, _, err := repo.GetTenantStatusAndFeatures(r.Context(), user.OrganizationID)
+			if err == nil {
+				enabled := true
+				switch feature {
+				case "eqms":
+					enabled = features.EQMSEnabled
+				case "ai_assistant":
+					enabled = features.AIAssistantEnabled
+				case "fts":
+					enabled = features.FTSEnabled
+				}
+				if !enabled {
+					writeJSONError(w, http.StatusForbidden, "Module optionnel non souscrit dans votre abonnement SANAD PHARMA")
+					return
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// RequireWritableSubscription bloque les écritures lorsque l'abonnement est en read_only_expired ou suspended.
+// La lecture de l'Audit Trail et l'export de réversibilité .sanad ne passent jamais par ce middleware.
+func RequireWritableSubscription(pool *pgxpool.Pool) func(http.Handler) http.Handler {
+	repo := repository.NewSaaSRepository(pool)
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
+				next.ServeHTTP(w, r)
+				return
+			}
+			user := GetSessionUser(r.Context())
+			if user == nil || user.Role == string(domain.RoleSuperAdminEditeur) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			status, _, _, err := repo.GetTenantStatusAndFeatures(r.Context(), user.OrganizationID)
+			if err == nil && (status == domain.SubStatusReadOnlyExpired || status == domain.SubStatusSuspended) {
+				writeJSONError(w, http.StatusPaymentRequired, "Abonnement expiré ou suspendu : mode lecture seule GxP actif (Audit Trail et export .sanad restent accessibles)")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// GetDashboard retourne les KPIs synthétiques et alertes tenants pour la Console Super-Admin.
+func (h *SuperAdminHandler) GetDashboard(w http.ResponseWriter, r *http.Request) {
+	kpis, err := h.repo.GetDashboardKPIs(r.Context())
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, kpis)
+}
+
+// ListAccounts liste tous les Comptes Groupes SaaS et leurs abonnements.
+func (h *SuperAdminHandler) ListAccounts(w http.ResponseWriter, r *http.Request) {
+	accounts, err := h.repo.ListAccounts(r.Context())
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, accounts)
+}
+
+// CreateAccount crée un Compte Groupe avec abonnement initial et facture optionnelle.
+func (h *SuperAdminHandler) CreateAccount(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	var req struct {
+		GroupName     string `json:"group_name"`
+		ContractRef   string `json:"contract_ref"`
+		BillingEmail  string `json:"billing_email"`
+		BillingPhone  string `json:"billing_phone"`
+		PlanCode      string `json:"plan_code"`
+		BillingCycle  string `json:"billing_cycle"`
+		AmountDZD     int64  `json:"amount_dzd"`
+		CustomMonths  int    `json:"custom_months"`
+		GraceDays     int    `json:"grace_period_days"`
+		Notes         string `json:"notes"`
+		CreateInvoice bool   `json:"create_invoice"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.GroupName) == "" {
+		writeJSONError(w, http.StatusBadRequest, "Nom du groupe requis")
+		return
+	}
+	acc, err := h.repo.CreateAccount(r.Context(), repository.CreateAccountInput{
+		GroupName:     strings.TrimSpace(req.GroupName),
+		ContractRef:   strings.TrimSpace(req.ContractRef),
+		BillingEmail:  strings.TrimSpace(req.BillingEmail),
+		BillingPhone:  strings.TrimSpace(req.BillingPhone),
+		PlanCode:      domain.PlanCode(req.PlanCode),
+		BillingCycle:  domain.BillingCycle(req.BillingCycle),
+		AmountDZD:     req.AmountDZD,
+		CustomMonths:  req.CustomMonths,
+		GraceDays:     req.GraceDays,
+		Notes:         strings.TrimSpace(req.Notes),
+		ValidatedBy:   user.UserID,
+		CreateInvoice: req.CreateInvoice,
+	})
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, acc)
+}
+
+// UpdateSubscription met à jour le forfait, les quotas, les feature flags, la durée ou le statut d'un compte.
+func (h *SuperAdminHandler) UpdateSubscription(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	accountID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant compte invalide")
+		return
+	}
+	var req struct {
+		PlanCode           string     `json:"plan_code"`
+		BillingCycle       string     `json:"billing_cycle"`
+		AmountDZD          int64      `json:"amount_dzd"`
+		ExpiresAt          *time.Time `json:"expires_at"`
+		ExtendMonths       int        `json:"extend_months"`
+		GracePeriodDays    int        `json:"grace_period_days"`
+		Status             string     `json:"status"`
+		MaxUnits           int        `json:"max_units"`
+		MaxUsers           int        `json:"max_users"`
+		StorageQuotaBytes  int64      `json:"storage_quota_bytes"`
+		EQMSEnabled        bool       `json:"eqms_enabled"`
+		AIAssistantEnabled bool       `json:"ai_assistant_enabled"`
+		FTSEnabled         bool       `json:"fts_enabled"`
+		MultiUnitDTEnabled bool       `json:"multi_unit_dt_enabled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Corps JSON invalide")
+		return
+	}
+	sub, err := h.repo.UpdateSubscription(r.Context(), accountID, repository.UpdateSubscriptionInput{
+		PlanCode:           domain.PlanCode(req.PlanCode),
+		BillingCycle:       domain.BillingCycle(req.BillingCycle),
+		AmountDZD:          req.AmountDZD,
+		ExpiresAt:          req.ExpiresAt,
+		ExtendMonths:       req.ExtendMonths,
+		GracePeriodDays:    req.GracePeriodDays,
+		Status:             domain.SubscriptionStatus(req.Status),
+		MaxUnits:           req.MaxUnits,
+		MaxUsers:           req.MaxUsers,
+		StorageQuotaBytes:  req.StorageQuotaBytes,
+		EQMSEnabled:        req.EQMSEnabled,
+		AIAssistantEnabled: req.AIAssistantEnabled,
+		FTSEnabled:         req.FTSEnabled,
+		MultiUnitDTEnabled: req.MultiUnitDTEnabled,
+		ValidatedBy:        user.UserID,
+	})
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, sub)
+}
+
+// ListUnits retourne toutes les unités ou celles d'un Compte Groupe.
+func (h *SuperAdminHandler) ListUnits(w http.ResponseWriter, r *http.Request) {
+	var accountID *uuid.UUID
+	if raw := strings.TrimSpace(r.URL.Query().Get("account_id")); raw != "" {
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, "account_id invalide")
+			return
+		}
+		accountID = &id
+	}
+	units, err := h.repo.ListUnits(r.Context(), accountID)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, units)
+}
+
+// ProvisionUnit crée une unité de production en un clic avec sous-domaine/domaine et premier Admin Labo.
+func (h *SuperAdminHandler) ProvisionUnit(w http.ResponseWriter, r *http.Request) {
+	accountID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant compte invalide")
+		return
+	}
+	var req struct {
+		Slug              string `json:"slug"`
+		LegalName         string `json:"legal_name"`
+		MIPHLicenseNumber string `json:"miph_license_number"`
+		Subdomain         string `json:"subdomain"`
+		CustomDomain      string `json:"custom_domain"`
+		IsolationMode     string `json:"isolation_mode"`
+		SiloBaseURL       string `json:"silo_base_url"`
+		AdminEmail        string `json:"admin_email"`
+		AdminFirstName    string `json:"admin_first_name"`
+		AdminLastName     string `json:"admin_last_name"`
+		AdminPassword     string `json:"admin_password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Corps JSON invalide")
+		return
+	}
+	if strings.TrimSpace(req.Slug) == "" || strings.TrimSpace(req.LegalName) == "" || strings.TrimSpace(req.AdminEmail) == "" || len(req.AdminPassword) < 8 {
+		writeJSONError(w, http.StatusBadRequest, "Slug, raison sociale, email admin et mot de passe (>= 8 car.) requis")
+		return
+	}
+	unit, err := h.repo.ProvisionUnit(r.Context(), repository.ProvisionUnitInput{
+		SaaSAccountID:     accountID,
+		Slug:              req.Slug,
+		LegalName:         req.LegalName,
+		MIPHLicenseNumber: req.MIPHLicenseNumber,
+		Subdomain:         req.Subdomain,
+		CustomDomain:      req.CustomDomain,
+		IsolationMode:     req.IsolationMode,
+		SiloBaseURL:       req.SiloBaseURL,
+		AdminEmail:        req.AdminEmail,
+		AdminFirstName:    req.AdminFirstName,
+		AdminLastName:     req.AdminLastName,
+		AdminPassword:     req.AdminPassword,
+	})
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, unit)
+}
+
+// UpdateUnit met à jour les overrides d'options, le domaine personnalisé et le statut actif d'une unité.
+func (h *SuperAdminHandler) UpdateUnit(w http.ResponseWriter, r *http.Request) {
+	unitID, err := uuid.Parse(chi.URLParam(r, "unitId"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant unité invalide")
+		return
+	}
+	var req struct {
+		IsActive            bool   `json:"is_active"`
+		CustomDomain        string `json:"custom_domain"`
+		IsolationMode       string `json:"isolation_mode"`
+		SiloBaseURL         string `json:"silo_base_url"`
+		EQMSOverride        *bool  `json:"eqms_override"`
+		AIAssistantOverride *bool  `json:"ai_assistant_override"`
+		FTSOverride         *bool  `json:"fts_override"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Corps JSON invalide")
+		return
+	}
+	if err := h.repo.UpdateUnitOverrides(r.Context(), unitID, req.IsActive, req.CustomDomain, req.IsolationMode, req.SiloBaseURL, req.EQMSOverride, req.AIAssistantOverride, req.FTSOverride); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "updated"})
+}
+
+// ListInvoices retourne toutes les factures DZD pour la Console Super-Admin.
+func (h *SuperAdminHandler) ListInvoices(w http.ResponseWriter, r *http.Request) {
+	invoices, err := h.repo.ListInvoices(r.Context(), nil)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, invoices)
+}
+
+// CreateInvoice émet une nouvelle facture DZD pour un Compte Groupe.
+func (h *SuperAdminHandler) CreateInvoice(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		SaaSAccountID string `json:"saas_account_id"`
+		PeriodLabel   string `json:"period_label"`
+		PeriodMonths  int    `json:"period_months"`
+		AmountDZD     int64  `json:"amount_dzd"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Corps JSON invalide")
+		return
+	}
+	accID, err := uuid.Parse(req.SaaSAccountID)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "saas_account_id invalide")
+		return
+	}
+	inv, err := h.repo.CreateInvoice(r.Context(), accID, req.PeriodLabel, req.PeriodMonths, req.AmountDZD)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, inv)
+}
+
+// ReviewInvoiceProof accepte ou rejette la preuve de paiement d'une facture DZD.
+func (h *SuperAdminHandler) ReviewInvoiceProof(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	invoiceID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant facture invalide")
+		return
+	}
+	var req struct {
+		Accept          bool   `json:"accept"`
+		RejectionReason string `json:"rejection_reason"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Corps JSON invalide")
+		return
+	}
+	inv, billingEmail, err := h.repo.ReviewPaymentProof(r.Context(), invoiceID, user.UserID, req.Accept, strings.TrimSpace(req.RejectionReason))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	emailSent := false
+	if req.Accept && billingEmail != "" {
+		subj := fmt.Sprintf("SANAD PHARMA — Facture acquittée %s", inv.InvoiceNumber)
+		body := fmt.Sprintf("Bonjour %s,\n\nVotre paiement de %d DZD pour la période (%s) a été validé.\nVotre facture acquittée %s est désormais disponible dans votre espace SANAD PHARMA.\n\nCordialement,\nÉquipe SANAD PHARMA",
+			inv.GroupName, inv.AmountDZD, inv.PeriodLabel, inv.InvoiceNumber)
+		emailSent, _ = notification.SendOptionalEmail(billingEmail, subj, body)
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"invoice":    inv,
+		"email_sent": emailSent,
+	})
+}
+
+// SendRelance envoie une relance in-app (+ email si SMTP configuré) au client.
+func (h *SuperAdminHandler) SendRelance(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	var req struct {
+		SaaSAccountID string `json:"saas_account_id"`
+		BillingEmail  string `json:"billing_email"`
+		Category      string `json:"category"`
+		Title         string `json:"title"`
+		Message       string `json:"message"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Message) == "" {
+		writeJSONError(w, http.StatusBadRequest, "Message de relance requis")
+		return
+	}
+	accID, err := uuid.Parse(req.SaaSAccountID)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "saas_account_id invalide")
+		return
+	}
+	title := strings.TrimSpace(req.Title)
+	if title == "" {
+		title = "Relance Abonnement SANAD PHARMA"
+	}
+	cat := strings.TrimSpace(req.Category)
+	if cat == "" {
+		cat = "relance_expiration"
+	}
+	emailSent, _ := notification.SendOptionalEmail(req.BillingEmail, title, req.Message)
+
+	notif, err := h.repo.CreateNotificationOrRelance(r.Context(), domain.SaaSNotification{
+		SaaSAccountID: &accID,
+		Direction:     "editor_to_client",
+		Category:      cat,
+		Title:         title,
+		Message:       strings.TrimSpace(req.Message),
+		SentViaEmail:  emailSent,
+	}, user.UserID)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, notif)
+}
+
+// ListClientRequests retourne les demandes d'options, renouvellements et notifications preuves de paiement.
+func (h *SuperAdminHandler) ListClientRequests(w http.ResponseWriter, r *http.Request) {
+	items, err := h.repo.ListNotifications(r.Context(), "client_to_editor", nil, nil)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, items)
+}
+
+// ListLeads retourne les prospects issus de la vitrine.
+func (h *SuperAdminHandler) ListLeads(w http.ResponseWriter, r *http.Request) {
+	leads, err := h.repo.ListPublicLeads(r.Context())
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, leads)
+}
+
+// UpdateLeadStatus met à jour le statut d'un lead vitrine.
+func (h *SuperAdminHandler) UpdateLeadStatus(w http.ResponseWriter, r *http.Request) {
+	leadID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant lead invalide")
+		return
+	}
+	var req struct {
+		Status string `json:"status"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Corps JSON invalide")
+		return
+	}
+	if err := h.repo.UpdatePublicLeadStatus(r.Context(), leadID, req.Status); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": req.Status})
+}
+
+// ListDTUsersByAccount liste les DT d'un compte groupe pour gérer leurs accès multi-unités.
+func (h *SuperAdminHandler) ListDTUsersByAccount(w http.ResponseWriter, r *http.Request) {
+	accountID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant compte invalide")
+		return
+	}
+	list, err := h.repo.ListDTUsersByAccount(r.Context(), accountID)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+// GrantDTGroupeAccess habilite un directeur_technique sur une unité du groupe.
+func (h *SuperAdminHandler) GrantDTGroupeAccess(w http.ResponseWriter, r *http.Request) {
+	admin := GetSessionUser(r.Context())
+	var req struct {
+		UserID         string `json:"user_id"`
+		OrganizationID string `json:"organization_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Corps JSON invalide")
+		return
+	}
+	uID, err1 := uuid.Parse(req.UserID)
+	oID, err2 := uuid.Parse(req.OrganizationID)
+	if err1 != nil || err2 != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiants invalides")
+		return
+	}
+	if err := h.repo.GrantDTGroupeAccess(r.Context(), uID, oID, admin.UserID); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "granted"})
+}
+
+// ---------- Endpoints Côté Client (admin_laboratoire / directeur_technique) ----------
+
+// GetMySubscription retourne l'état d'abonnement, les quotas, les factures et les relances du tenant courant.
+func (h *SuperAdminHandler) GetMySubscription(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	status, features, sub, err := h.repo.GetTenantStatusAndFeatures(r.Context(), user.OrganizationID)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	accID, _ := h.repo.GetAccountIDByOrgID(r.Context(), user.OrganizationID)
+	var invoices []domain.SubscriptionInvoice
+	var relances []domain.SaaSNotification
+	if accID != nil {
+		invoices, _ = h.repo.ListInvoices(r.Context(), accID)
+		relances, _ = h.repo.ListNotifications(r.Context(), "editor_to_client", accID, &user.OrganizationID)
+	}
+	var storageUsed, storageQuota int64
+	var usersCount int
+	_ = h.pool.QueryRow(r.Context(), `
+		SELECT COALESCE(storage_used_bytes,0), COALESCE(storage_quota_bytes,53687091200),
+		       (SELECT COUNT(*) FROM users WHERE organization_id = $1 AND is_active = TRUE)
+		FROM organizations WHERE id = $1
+	`, user.OrganizationID).Scan(&storageUsed, &storageQuota, &usersCount)
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"effective_status":    status,
+		"features":            features,
+		"subscription":        sub,
+		"storage_used_bytes":  storageUsed,
+		"storage_quota_bytes": storageQuota,
+		"users_count":         usersCount,
+		"invoices":            invoices,
+		"relances":            relances,
+	})
+}
+
+// UploadPaymentProof permet à l'admin_laboratoire ou DT de téléverser une preuve de paiement (virement/chèque).
+func (h *SuperAdminHandler) UploadPaymentProof(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if user.Role != string(domain.RoleAdminLaboratoire) && user.Role != string(domain.RoleDirecteurTechnique) {
+		writeJSONError(w, http.StatusForbidden, "Seul l'Administrateur Laboratoire ou le Directeur Technique peut téléverser une preuve de paiement")
+		return
+	}
+	invoiceID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant facture invalide")
+		return
+	}
+	if err := r.ParseMultipartForm(16 << 20); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Formulaire multipart invalide (max 16 Mo)")
+		return
+	}
+	file, header, err := r.FormFile("proof_file")
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Fichier justificatif (proof_file) requis")
+		return
+	}
+	defer file.Close()
+
+	payRef := strings.TrimSpace(r.FormValue("payment_reference"))
+	if payRef == "" {
+		payRef = header.Filename
+	}
+
+	_, _, storagePath, err := h.storage.SaveForTenant(r.Context(), user.OrganizationID.String(), file)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("Erreur stockage preuve CAS: %v", err))
+		return
+	}
+
+	accID, err := h.repo.GetAccountIDByOrgID(r.Context(), user.OrganizationID)
+	if err != nil || accID == nil {
+		writeJSONError(w, http.StatusBadRequest, "Compte SaaS introuvable pour cette organisation")
+		return
+	}
+
+	mimeType := header.Header.Get("Content-Type")
+	if mimeType == "" {
+		ext := strings.ToLower(filepath.Ext(header.Filename))
+		switch ext {
+		case ".pdf":
+			mimeType = "application/pdf"
+		case ".png":
+			mimeType = "image/png"
+		default:
+			mimeType = "image/jpeg"
+		}
+	}
+
+	if err := h.repo.AttachPaymentProof(r.Context(), invoiceID, *accID, user.OrganizationID, user.UserID, payRef, storagePath, header.Filename, mimeType); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{
+		"status":  "proof_uploaded",
+		"message": "Preuve de paiement transmise à l'éditeur SANAD PHARMA",
+	})
+}
+
+// ViewInvoiceProof sert la preuve de paiement pour visualisation (Super-Admin ou client propriétaire).
+func (h *SuperAdminHandler) ViewInvoiceProof(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	invoiceID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant facture invalide")
+		return
+	}
+	accID, storagePath, filename, mimeType, err := h.repo.GetInvoiceProofInfo(r.Context(), invoiceID)
+	if err != nil || storagePath == "" {
+		writeJSONError(w, http.StatusNotFound, "Preuve de paiement introuvable")
+		return
+	}
+	if user.Role != string(domain.RoleSuperAdminEditeur) {
+		myAccID, _ := h.repo.GetAccountIDByOrgID(r.Context(), user.OrganizationID)
+		if myAccID == nil || *myAccID != accID {
+			writeJSONError(w, http.StatusForbidden, "Accès refusé")
+			return
+		}
+	}
+
+	rc, err := h.storage.Open(r.Context(), storagePath)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "Fichier justificatif introuvable dans le CAS")
+		return
+	}
+	defer rc.Close()
+
+	if mimeType == "" {
+		mimeType = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", mimeType)
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, filename))
+	_, _ = io.Copy(w, rc)
+}
+
+// RenderInvoiceHTML génère la facture officielle imprimable SANAD PHARMA (DZD).
+func (h *SuperAdminHandler) RenderInvoiceHTML(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	invoiceID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant facture invalide")
+		return
+	}
+	inv, contractRef, billingEmail, err := h.repo.GetInvoiceForRender(r.Context(), invoiceID)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "Facture introuvable")
+		return
+	}
+	if user.Role != string(domain.RoleSuperAdminEditeur) {
+		myAccID, _ := h.repo.GetAccountIDByOrgID(r.Context(), user.OrganizationID)
+		if myAccID == nil || *myAccID != inv.SaaSAccountID {
+			writeJSONError(w, http.StatusForbidden, "Accès refusé")
+			return
+		}
+	}
+
+	statusLabel := "EN ATTENTE DE PAIEMENT"
+	switch inv.Status {
+	case "paid":
+		statusLabel = "ACQUITTÉE / PAYÉE"
+	case "proof_uploaded":
+		statusLabel = "JUSTIFICATIF EN COURS DE VALIDATION"
+	case "rejected":
+		statusLabel = "JUSTIFICATIF REFUSÉ"
+	}
+	paidDate := "—"
+	if inv.PaidAt != nil {
+		paidDate = inv.PaidAt.Format("02/01/2006")
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = fmt.Fprintf(w, `<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Facture %s — SANAD PHARMA</title>
+<style>
+  body { font-family: 'Segoe UI', Arial, sans-serif; color: #1e293b; margin: 40px; }
+  .header { display: flex; justify-content: space-between; border-bottom: 3px solid #0f766e; padding-bottom: 16px; margin-bottom: 24px; }
+  .brand { font-size: 22px; font-weight: 800; color: #0f766e; }
+  .badge { display: inline-block; padding: 6px 12px; border-radius: 6px; font-weight: 700; font-size: 13px; background: #e2e8f0; }
+  .badge.paid { background: #dcfce7; color: #166534; }
+  table { width: 100%%; border-collapse: collapse; margin-top: 24px; }
+  th, td { border: 1px solid #cbd5e1; padding: 12px; text-align: left; }
+  th { background: #f1f5f9; }
+  .total { font-size: 18px; font-weight: 800; text-align: right; margin-top: 20px; }
+  @media print { .no-print { display: none; } }
+</style>
+</head>
+<body>
+  <div class="no-print" style="margin-bottom:20px;">
+    <button onclick="window.print()" style="padding:8px 16px;background:#0f766e;color:#fff;border:none;border-radius:6px;cursor:pointer;">🖨️ Imprimer / Enregistrer PDF</button>
+  </div>
+  <div class="header">
+    <div>
+      <div class="brand">SANAD PHARMA</div>
+      <div>Plateforme Réglementaire &amp; Qualité Pharmaceutique</div>
+      <div style="font-size:12px;color:#64748b;">Éditeur SaaS Souverain — Algérie</div>
+    </div>
+    <div style="text-align:right;">
+      <div style="font-size:20px;font-weight:700;">FACTURE N° %s</div>
+      <div>Date d'émission : %s</div>
+      <div>Date de paiement : %s</div>
+      <div class="badge %s" style="margin-top:8px;">%s</div>
+    </div>
+  </div>
+  <div>
+    <strong>Client / Groupe :</strong> %s<br>
+    <strong>Référence Contrat :</strong> %s<br>
+    <strong>Email Facturation :</strong> %s<br>
+    <strong>Référence Paiement :</strong> %s
+  </div>
+  <table>
+    <thead>
+      <tr><th>Désignation</th><th>Période couverte</th><th>Durée</th><th>Montant (DZD)</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Abonnement Plateforme SANAD PHARMA</td>
+        <td>%s</td>
+        <td>%d mois</td>
+        <td><strong>%d DZD</strong></td>
+      </tr>
+    </tbody>
+  </table>
+  <div class="total">Total Net à Payer / Payé : %d DZD</div>
+</body>
+</html>`,
+		html.EscapeString(inv.InvoiceNumber),
+		html.EscapeString(inv.InvoiceNumber),
+		inv.CreatedAt.Format("02/01/2006"),
+		paidDate,
+		func() string {
+			if inv.Status == "paid" {
+				return "paid"
+			}
+			return ""
+		}(),
+		statusLabel,
+		html.EscapeString(inv.GroupName),
+		html.EscapeString(contractRef),
+		html.EscapeString(billingEmail),
+		html.EscapeString(inv.PaymentReference),
+		html.EscapeString(inv.PeriodLabel),
+		inv.PeriodMonths,
+		inv.AmountDZD,
+		inv.AmountDZD,
+	)
+}
+
+// SubmitClientRequest permet au client de demander l'activation d'une option ou un renouvellement.
+func (h *SuperAdminHandler) SubmitClientRequest(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	var req struct {
+		Category         string `json:"category"` // option_request | renewal_request
+		RequestedFeature string `json:"requested_feature"`
+		Title            string `json:"title"`
+		Message          string `json:"message"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Corps JSON invalide")
+		return
+	}
+	accID, _ := h.repo.GetAccountIDByOrgID(r.Context(), user.OrganizationID)
+	cat := strings.TrimSpace(req.Category)
+	if cat == "" {
+		cat = "option_request"
+	}
+	title := strings.TrimSpace(req.Title)
+	if title == "" {
+		title = fmt.Sprintf("Demande client (%s)", cat)
+	}
+	msg := strings.TrimSpace(req.Message)
+	if msg == "" {
+		msg = fmt.Sprintf("Demande soumise par %s %s (%s).", user.FirstName, user.LastName, user.Email)
+	}
+	notif, err := h.repo.CreateNotificationOrRelance(r.Context(), domain.SaaSNotification{
+		SaaSAccountID:    accID,
+		OrganizationID:   &user.OrganizationID,
+		Direction:        "client_to_editor",
+		Category:         cat,
+		Title:            title,
+		Message:          msg,
+		RequestedFeature: req.RequestedFeature,
+	}, user.UserID)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, notif)
+}
+
+// ---------- Endpoints DT Groupe (Multi-Unités) ----------
+
+// ListDTGroupeUnits liste toutes les unités accessibles au DT Groupe connecté.
+func (h *SuperAdminHandler) ListDTGroupeUnits(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if user.Role != string(domain.RoleDirecteurTechnique) {
+		writeJSON(w, http.StatusOK, []domain.DTGroupeUnitSummary{})
+		return
+	}
+	units, err := h.repo.ListDTGroupeUnits(r.Context(), user.UserID, user.OrganizationID)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, units)
+}
+
+// SwitchUnit bascule la session active d'un directeur_technique vers une autre unité du groupe.
+func (h *SuperAdminHandler) SwitchUnit(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if user.Role != string(domain.RoleDirecteurTechnique) {
+		writeJSONError(w, http.StatusForbidden, "La bascule multi-unités est réservée exclusivement au Pharmacien Directeur Technique")
+		return
+	}
+	var req struct {
+		TargetOrganizationID string `json:"target_organization_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Corps JSON invalide")
+		return
+	}
+	targetID, err := uuid.Parse(req.TargetOrganizationID)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "target_organization_id invalide")
+		return
+	}
+	allowed, err := h.repo.HasDTGroupeAccess(r.Context(), user.UserID, targetID)
+	if err != nil || !allowed {
+		writeJSONError(w, http.StatusForbidden, "Accès multi-unités non autorisé pour cette organisation")
+		return
+	}
+	prevOrg := user.OrganizationID
+	if err := h.repo.SwitchSessionUnit(r.Context(), user.SessionID, targetID); err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	if h.audit != nil {
+		_, _ = h.audit.Log(context.Background(), &audit.Entry{
+			OrganizationID: targetID,
+			UserID:         &user.UserID,
+			UserEmail:      user.Email,
+			UserRole:       user.Role,
+			Action:         "DT_GROUPE_SWITCH_UNIT",
+			EntityType:     "organization",
+			EntityID:       targetID.String(),
+			Details: map[string]any{
+				"from_organization_id": prevOrg.String(),
+				"to_organization_id":   targetID.String(),
+			},
+			IPAddress: r.RemoteAddr,
+		})
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":                 "switched",
+		"active_organization_id": targetID,
+	})
+}
+
+// ResolveTenantByHost résout l'organisation associée au sous-domaine ou domaine personnalisé de la requête.
+func (h *SuperAdminHandler) ResolveTenantByHost(w http.ResponseWriter, r *http.Request) {
+	host := r.Host
+	if fwd := r.Header.Get("X-Forwarded-Host"); fwd != "" {
+		host = fwd
+	}
+	orgID, legalName, err := h.repo.ResolveOrganizationByHost(r.Context(), host)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if orgID == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"matched": false})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"matched":           true,
+		"organization_id":   orgID,
+		"organization_name": legalName,
+	})
+}
+
+// ---------- Lot 2 & 3 : Kit Silo, Ping /health, Synchronisation & Connecteur Silo ----------
+
+func generateRandomHex(numBytes int) (string, error) {
+	b := make([]byte, numBytes)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+func validateSiloBaseURL(raw string) (string, error) {
+	u, err := url.Parse(strings.TrimRight(strings.TrimSpace(raw), "/"))
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return "", fmt.Errorf("silo_base_url invalide (http:// ou https:// requis)")
+	}
+	return u.String(), nil
+}
+
+// GenerateSiloKit génère les secrets aléatoires, enregistre le hash SHA-256 du token et retourne le .env prêt pour docker-compose.silo.yml.
+func (h *SuperAdminHandler) GenerateSiloKit(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	unitID, err := uuid.Parse(chi.URLParam(r, "unitId"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant unité invalide")
+		return
+	}
+	unit, err := h.repo.GetUnitByID(r.Context(), unitID)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "Unité introuvable")
+		return
+	}
+	kit, err := h.buildAndPersistSiloKit(r.Context(), unit, user, r.RemoteAddr)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, kit)
+}
+
+func (h *SuperAdminHandler) buildAndPersistSiloKit(ctx context.Context, unit *domain.SaaSUnit, user *auth.SessionUser, remoteAddr string) (*domain.SiloKitResponse, error) {
+	pgPass, err1 := generateRandomHex(16)
+	jwtSecret, err2 := generateRandomHex(32)
+	siloToken, err3 := generateRandomHex(24)
+	if err1 != nil || err2 != nil || err3 != nil {
+		return nil, fmt.Errorf("erreur génération aléatoire des secrets")
+	}
+
+	sum := sha256.Sum256([]byte(siloToken))
+	tokenHash := hex.EncodeToString(sum[:])
+	if err := h.repo.SaveSiloTokenHash(ctx, unit.ID, tokenHash); err != nil {
+		return nil, err
+	}
+
+	domainName := unit.CustomDomain
+	if domainName == "" {
+		domainName = unit.Subdomain
+	}
+	if unit.SiloBaseURL != "" {
+		if parsed, pErr := url.Parse(unit.SiloBaseURL); pErr == nil && parsed.Host != "" {
+			domainName = parsed.Host
+		}
+	}
+
+	envContent := fmt.Sprintf(`TENANT_SLUG=%s
+TENANT_LEGAL_NAME=%s
+TENANT_DOMAIN=%s
+POSTGRES_PASSWORD=%s
+JWT_SECRET=%s
+SILO_CONTROL_TOKEN=%s
+ENABLE_PORTAL=false
+`, unit.Slug, unit.LegalName, domainName, pgPass, jwtSecret, siloToken)
+
+	dockerCmd := fmt.Sprintf("docker compose --env-file .env.%s -p sanad_%s -f deploy/docker-compose.silo.yml up -d", unit.Slug, unit.Slug)
+
+	if h.audit != nil && user != nil {
+		_, _ = h.audit.Log(context.Background(), &audit.Entry{
+			OrganizationID: unit.ID,
+			UserID:         &user.UserID,
+			UserEmail:      user.Email,
+			UserRole:       user.Role,
+			Action:         "SILO_KIT_GENERATED",
+			EntityType:     "organization",
+			EntityID:       unit.ID.String(),
+			Details:        map[string]any{"slug": unit.Slug, "domain": domainName},
+			IPAddress:      remoteAddr,
+		})
+	}
+
+	kit := domainSiloKit(unit.ID, unit.Slug, domainName, envContent, dockerCmd, siloToken)
+	return &kit, nil
+}
+
+// DeploySiloViaProvisioner déclenche le déploiement Docker du Silo en 1 clic via le mini-agent VPS (SILO_PROVISIONER_URL).
+func (h *SuperAdminHandler) DeploySiloViaProvisioner(w http.ResponseWriter, r *http.Request) {
+	provURL := strings.TrimRight(strings.TrimSpace(os.Getenv("SILO_PROVISIONER_URL")), "/")
+	provToken := strings.TrimSpace(os.Getenv("SILO_PROVISIONER_TOKEN"))
+	if provURL == "" || provToken == "" {
+		writeJSONError(w, http.StatusPreconditionFailed, "Mini-agent Provisioner non configuré (SILO_PROVISIONER_URL / SILO_PROVISIONER_TOKEN). Utilisez le Kit Silo manuel.")
+		return
+	}
+
+	user := GetSessionUser(r.Context())
+	unitID, err := uuid.Parse(chi.URLParam(r, "unitId"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant unité invalide")
+		return
+	}
+	unit, err := h.repo.GetUnitByID(r.Context(), unitID)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "Unité introuvable")
+		return
+	}
+
+	kit, err := h.buildAndPersistSiloKit(r.Context(), unit, user, r.RemoteAddr)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	payload, _ := json.Marshal(map[string]string{
+		"slug":        unit.Slug,
+		"env_content": kit.EnvContent,
+	})
+	req, _ := http.NewRequestWithContext(r.Context(), http.MethodPost, provURL+"/provision-silo", bytes.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+provToken)
+
+	client := &http.Client{Timeout: 120 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		writeJSONError(w, http.StatusBadGateway, fmt.Sprintf("Échec appel Provisioner VPS: %v", err))
+		return
+	}
+	defer resp.Body.Close()
+	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	if resp.StatusCode >= 400 {
+		writeJSONError(w, resp.StatusCode, fmt.Sprintf("Provisioner VPS a refusé (%d): %s", resp.StatusCode, strings.TrimSpace(string(respBody))))
+		return
+	}
+
+	if h.audit != nil && user != nil {
+		_, _ = h.audit.Log(context.Background(), &audit.Entry{
+			OrganizationID: unit.ID,
+			UserID:         &user.UserID,
+			UserEmail:      user.Email,
+			UserRole:       user.Role,
+			Action:         "SILO_DEPLOYED_AUTO",
+			EntityType:     "organization",
+			EntityID:       unit.ID.String(),
+			Details:        map[string]any{"slug": unit.Slug, "domain": kit.Domain},
+			IPAddress:      r.RemoteAddr,
+		})
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":             "deployed",
+		"project":            "sanad_" + unit.Slug,
+		"domain":             kit.Domain,
+		"silo_control_token": kit.SiloToken,
+	})
+}
+
+func domainSiloKit(id uuid.UUID, slug, domainName, envContent, dockerCmd, token string) domain.SiloKitResponse {
+	return domain.SiloKitResponse{
+		UnitID:        id,
+		Slug:          slug,
+		Domain:        domainName,
+		EnvContent:    envContent,
+		DockerCommand: dockerCmd,
+		SiloToken:     token,
+	}
+}
+
+// PingSiloHealth vérifie l'état /health d'un Silo distant et persiste le statut UP/DOWN + version.
+func (h *SuperAdminHandler) PingSiloHealth(w http.ResponseWriter, r *http.Request) {
+	unitID, err := uuid.Parse(chi.URLParam(r, "unitId"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant unité invalide")
+		return
+	}
+	unit, err := h.repo.GetUnitByID(r.Context(), unitID)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "Unité introuvable")
+		return
+	}
+	baseURL, err := validateSiloBaseURL(unit.SiloBaseURL)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	client := &http.Client{
+		Timeout: 5 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	resp, err := client.Get(baseURL + "/health")
+	if err != nil || resp.StatusCode >= 400 {
+		_ = h.repo.UpdateSiloHealth(r.Context(), unitID, "DOWN", "")
+		writeJSON(w, http.StatusOK, map[string]any{"status": "DOWN", "error": fmt.Sprintf("%v", err)})
+		return
+	}
+	defer resp.Body.Close()
+
+	var healthPayload struct {
+		Status  string `json:"status"`
+		Version string `json:"version"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&healthPayload)
+	_ = h.repo.UpdateSiloHealth(r.Context(), unitID, "UP", healthPayload.Version)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":  "UP",
+		"version": healthPayload.Version,
+	})
+}
+
+// SyncSilo pousse la politique courante vers un Silo distant et récupère ses métriques.
+func (h *SuperAdminHandler) SyncSilo(w http.ResponseWriter, r *http.Request) {
+	unitID, err := uuid.Parse(chi.URLParam(r, "unitId"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant unité invalide")
+		return
+	}
+	unit, err := h.repo.GetUnitByID(r.Context(), unitID)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "Unité introuvable")
+		return
+	}
+	baseURL, err := validateSiloBaseURL(unit.SiloBaseURL)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	var req struct {
+		SiloControlToken string `json:"silo_control_token"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&req)
+	token := strings.TrimSpace(req.SiloControlToken)
+	if token == "" {
+		writeJSONError(w, http.StatusBadRequest, "silo_control_token requis pour authentifier l'appel vers le Silo")
+		return
+	}
+
+	status, features, sub, err := h.repo.GetTenantStatusAndFeatures(r.Context(), unitID)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	policy := domain.SiloSyncPolicyPayload{
+		Status:             string(status),
+		EQMSEnabled:        features.EQMSEnabled,
+		AIAssistantEnabled: features.AIAssistantEnabled,
+		FTSEnabled:         features.FTSEnabled,
+		StorageQuotaBytes:  unit.StorageQuotaBytes,
+	}
+	if sub != nil {
+		policy.MaxUsers = sub.MaxUsers
+	}
+
+	client := &http.Client{Timeout: 8 * time.Second}
+	bodyBytes, _ := json.Marshal(policy)
+	syncReq, _ := http.NewRequestWithContext(r.Context(), http.MethodPost, baseURL+"/api/v1/internal/silo/sync-policy", bytes.NewReader(bodyBytes))
+	syncReq.Header.Set("Content-Type", "application/json")
+	syncReq.Header.Set("Authorization", "Bearer "+token)
+
+	syncResp, err := client.Do(syncReq)
+	if err != nil {
+		_ = h.repo.UpdateSiloHealth(r.Context(), unitID, "DOWN", "")
+		writeJSONError(w, http.StatusBadGateway, fmt.Sprintf("Échec communication Silo (sync-policy): %v", err))
+		return
+	}
+	defer syncResp.Body.Close()
+	if syncResp.StatusCode >= 400 {
+		errBody, _ := io.ReadAll(io.LimitReader(syncResp.Body, 512))
+		writeJSONError(w, syncResp.StatusCode, fmt.Sprintf("Le Silo a refusé la synchronisation (%d): %s", syncResp.StatusCode, strings.TrimSpace(string(errBody))))
+		return
+	}
+
+	metReq, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, baseURL+"/api/v1/internal/silo/metrics", nil)
+	metReq.Header.Set("Authorization", "Bearer "+token)
+	metResp, err := client.Do(metReq)
+	if err != nil {
+		writeJSONError(w, http.StatusBadGateway, fmt.Sprintf("Politique poussée mais échec lecture métriques: %v", err))
+		return
+	}
+	defer metResp.Body.Close()
+
+	var metrics domain.SiloMetricsPayload
+	if err := json.NewDecoder(metResp.Body).Decode(&metrics); err == nil {
+		_ = h.repo.UpdateSiloMetrics(r.Context(), unitID, metrics.ActiveUsersCount, metrics.StorageUsedBytes, metrics.Version)
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":  "synced",
+		"policy":  policy,
+		"metrics": metrics,
+	})
+}
+
+// RequireSiloControlToken protège les endpoints internes /api/v1/internal/silo/* via SILO_CONTROL_TOKEN en temps constant.
+func RequireSiloControlToken(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		expected := strings.TrimSpace(os.Getenv("SILO_CONTROL_TOKEN"))
+		if expected == "" {
+			writeJSONError(w, http.StatusNotFound, "Connecteur Silo non activé sur cette instance")
+			return
+		}
+		authHeader := strings.TrimSpace(r.Header.Get("Authorization"))
+		const prefix = "Bearer "
+		if !strings.HasPrefix(authHeader, prefix) {
+			writeJSONError(w, http.StatusUnauthorized, "Bearer token requis")
+			return
+		}
+		provided := strings.TrimPrefix(authHeader, prefix)
+		if len(provided) != len(expected) || subtle.ConstantTimeCompare([]byte(provided), []byte(expected)) != 1 {
+			writeJSONError(w, http.StatusUnauthorized, "Jeton Silo invalide")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// SiloGetMetrics retourne la télémétrie locale du Silo (utilisateurs actifs, stockage CAS, version).
+func (h *SuperAdminHandler) SiloGetMetrics(w http.ResponseWriter, r *http.Request) {
+	version := strings.TrimSpace(os.Getenv("APP_VERSION"))
+	if version == "" {
+		version = "0.8.0"
+	}
+	metrics, err := h.repo.GetLocalSiloMetrics(r.Context(), version)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, metrics)
+}
+
+// SiloSyncPolicy applique la politique d'abonnement reçue du Control Plane sur la base locale du Silo.
+func (h *SuperAdminHandler) SiloSyncPolicy(w http.ResponseWriter, r *http.Request) {
+	var payload domain.SiloSyncPolicyPayload
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Payload sync-policy invalide")
+		return
+	}
+	if err := h.repo.ApplyLocalSiloPolicy(r.Context(), payload); err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "applied"})
+}

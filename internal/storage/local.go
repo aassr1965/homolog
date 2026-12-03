@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // LocalCASStorage implements Content-Addressable Storage on local filesystem with SHA-256 deduplication
@@ -25,8 +26,30 @@ func NewLocalCASStorage(baseDir string) (*LocalCASStorage, error) {
 
 // Save streams content to a temporary file, calculates SHA-256, and moves to content-addressed path
 func (s *LocalCASStorage) Save(ctx context.Context, r io.Reader) (string, int64, string, error) {
-	// Création d'un fichier temporaire
-	tempFile, err := os.CreateTemp(s.baseDir, "upload_*.tmp")
+	return s.saveAtRoot(ctx, s.baseDir, r)
+}
+
+// SaveForTenant isole physiquement les blobs CAS par tenant : baseDir/tenants/<tenantID>/ab/cd/<sha256>.
+func (s *LocalCASStorage) SaveForTenant(ctx context.Context, tenantID string, r io.Reader) (string, int64, string, error) {
+	cleanID := strings.Map(func(c rune) rune {
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' {
+			return c
+		}
+		return -1
+	}, strings.TrimSpace(tenantID))
+	if cleanID == "" {
+		return "", 0, "", fmt.Errorf("identifiant tenant invalide pour le cloisonnement CAS")
+	}
+	tenantRoot := filepath.Join(s.baseDir, "tenants", cleanID)
+	if err := os.MkdirAll(tenantRoot, 0750); err != nil {
+		return "", 0, "", fmt.Errorf("création du répertoire tenant CAS échouée: %w", err)
+	}
+	return s.saveAtRoot(ctx, tenantRoot, r)
+}
+
+func (s *LocalCASStorage) saveAtRoot(_ context.Context, rootDir string, r io.Reader) (string, int64, string, error) {
+	// Création d'un fichier temporaire dans le répertoire cible pour garantir un rename atomique
+	tempFile, err := os.CreateTemp(rootDir, "upload_*.tmp")
 	if err != nil {
 		return "", 0, "", fmt.Errorf("création du fichier temporaire échouée: %w", err)
 	}
@@ -46,17 +69,16 @@ func (s *LocalCASStorage) Save(ctx context.Context, r io.Reader) (string, int64,
 
 	hash := hex.EncodeToString(hasher.Sum(nil))
 
-	// Arborescence découpée par préfixe : baseDir/ab/cd/abcdef...
-	dir := filepath.Join(s.baseDir, hash[:2], hash[2:4])
+	// Arborescence découpée par préfixe : rootDir/ab/cd/abcdef...
+	dir := filepath.Join(rootDir, hash[:2], hash[2:4])
 	if err := os.MkdirAll(dir, 0750); err != nil {
 		return "", 0, "", fmt.Errorf("création des répertoires de stockage échouée: %w", err)
 	}
 
 	finalPath := filepath.Join(dir, hash)
 
-	// Déduplication : si le fichier existe déjà avec ce hash exact, on ne fait que supprimer le tmp
+	// Déduplication intra-tenant uniquement : si le fichier existe déjà avec ce hash exact, on ne fait que supprimer le tmp
 	if _, err := os.Stat(finalPath); err == nil {
-		// Le fichier identique existe déjà, économie de disque (Déduplication BPF)
 		return hash, size, finalPath, nil
 	}
 

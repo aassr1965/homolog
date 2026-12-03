@@ -66,3 +66,37 @@ func TestLocalCASStorage_SaveAndDeduplicate(t *testing.T) {
 		t.Errorf("Deduplication failed: got different hash or path for identical content")
 	}
 }
+
+func TestLocalCASStorage_TenantIsolation(t *testing.T) {
+	tempDir := t.TempDir()
+	cas, err := NewLocalCASStorage(tempDir)
+	if err != nil {
+		t.Fatalf("NewLocalCASStorage failed: %v", err)
+	}
+
+	ctx := context.Background()
+	content := []byte("Identical pharmaceutical document across two competing labs")
+
+	hA, _, pA, err := cas.SaveForTenant(ctx, "org-alpha-111", bytes.NewReader(content))
+	if err != nil {
+		t.Fatalf("SaveForTenant org-alpha failed: %v", err)
+	}
+	hB, _, pB, err := cas.SaveForTenant(ctx, "org-beta-222", bytes.NewReader(content))
+	if err != nil {
+		t.Fatalf("SaveForTenant org-beta failed: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = os.Chmod(pA, 0660)
+		_ = os.Chmod(pB, 0660)
+	})
+
+	if hA != hB {
+		t.Errorf("Expected identical SHA-256 hashes, got %s vs %s", hA, hB)
+	}
+	if pA == pB {
+		t.Fatalf("ISOLATION FAILURE: identical storage path %s across two tenants", pA)
+	}
+	if !bytes.Contains([]byte(pA), []byte("org-alpha-111")) || !bytes.Contains([]byte(pB), []byte("org-beta-222")) {
+		t.Errorf("Expected tenant-scoped paths, got %s and %s", pA, pB)
+	}
+}

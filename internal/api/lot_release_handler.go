@@ -473,7 +473,7 @@ func archiveGeneratedDocInGED(
 	}
 
 	ctx := r.Context()
-	fileSHA256, sizeBytes, storagePath, err := store.Save(ctx, bytes.NewReader(fileBytes))
+	fileSHA256, sizeBytes, storagePath, err := store.SaveForTenant(ctx, user.OrganizationID.String(), bytes.NewReader(fileBytes))
 	if err != nil {
 		return "", ""
 	}

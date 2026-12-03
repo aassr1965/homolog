@@ -287,7 +287,7 @@
                     <span id="theme-icon">🌙</span> <span id="theme-text">Sombre</span>
                 </button>
 
-                <button class="btn-pill" onclick="openAddressBar()" title="Ouvrir la barre d'adresse ou navigation rapide (Ctrl+K)">
+                <button class="btn-pill" id="btn-goto-address" onclick="openAddressBar()" title="Ouvrir la barre d'adresse ou navigation rapide (Ctrl+K)">
                     📁 <span id="txt-goto-btn">Aller à...</span> <kbd style="font-size:10px; opacity:0.6;">Ctrl+K</kbd>
                 </button>
                 <button class="btn-pill" id="btn-pitch-commercial" onclick="window.open('/presentation', '_blank')" style="background:linear-gradient(135deg, #0284c7, #10b981); color:white; border:none; font-weight:700;" title="Ouvrir le support de présentation commercial (Pitch Deck 10 Slides)">
@@ -301,7 +301,7 @@
                 <!-- Sélecteur Rapide de Rôles pour le Développement -->
                 <div id="dev-role-switcher-container" style="display:flex; align-items:center; gap:6px; background:rgba(2,132,199,0.08); padding:3px 8px; border-radius:6px; border:1px dashed #0284c7;">
                     <span style="font-size:11px; font-weight:700; color:#0284c7;">👤 Profil Démo :</span>
-                    <select id="dev-role-select" onchange="devSwitchRole(this.value)" style="font-size:11px; background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border-color); border-radius:4px; padding:2px 6px; cursor:pointer;" title="Basculez instantanément de rôle pour tester les habilitations et masquages">
+                    <select id="dev-role-select" onchange="devSwitchRole(this.value)" style="font-size:11px; max-width:175px; background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border-color); border-radius:4px; padding:2px 6px; cursor:pointer;" title="Basculez instantanément de rôle pour tester les habilitations et masquages">
                         <option value="pdt@pharma.dz">💊 Dr. Yacine (Pharmacien DT - 1.A.7)</option>
                         <option value="assistant.dt@pharma.dz">👩‍⚕️ Dr. Lynda (Pharmacien Assistant / Intérim DT)</option>
                         <option value="admin.lab@pharma.dz">🏢 Karim M. (Admin Labo)</option>
@@ -317,6 +317,10 @@
                     </select>
                 </div>
 
+                <!-- Sélecteur Multi-Unités DT Groupe (Jalon 2.9) -->
+                <button class="btn-pill" id="btn-dt-groupe-switcher" onclick="openDTGroupeModal()" style="display:none; border-color:var(--accent-emerald); color:var(--accent-emerald);" title="Basculer d'unité (DT Groupe)">
+                    ⚖️ Unités Groupe
+                </button>
                 <!-- Menu Utilisateur Connecté & Déconnexion -->
                 <div style="position: relative;">
                     <button class="btn-pill" id="user-menu-btn" onclick="toggleUserDropdown(event)" style="border-color:#0284c7; color:#0284c7;" title="Menu utilisateur et session">
@@ -352,6 +356,9 @@
                         </button>
                         <button class="addr-item" style="width:100%; border:none; text-align:left; background:none; padding:8px;" onclick="openInspectionsCAPAModal(); toggleUserDropdown();">
                             🔍 Inspections &amp; CAPA (LD-DVIV04)
+                        </button>
+                        <button class="addr-item" id="btn-tenant-billing" style="display:none; width:100%; border:none; text-align:left; background:none; padding:8px;" onclick="openTenantSubscriptionModal(); toggleUserDropdown();">
+                            💳 Mon Abonnement &amp; Factures DZD
                         </button>
                         <button class="addr-item" style="width:100%; border:none; text-align:left; background:none; padding:8px; color:#ef4444;" onclick="executeLogout()">
                             🚪 Se déconnecter (Révocation de session)
@@ -407,6 +414,10 @@
                 <span class="act-icon">🖥️</span>
                 <span class="act-label" id="lbl-act-sys">Cockpit IT</span>
             </button>
+            <button class="act-btn" id="act-super-admin" onclick="switchDomainModule('super-admin')" title="Console Super-Admin Éditeur Cloud SaaS" style="display:none;">
+                <span class="act-icon">🌐</span>
+                <span class="act-label" id="lbl-act-super-admin">SaaS Éditeur</span>
+            </button>
             <button class="act-btn" id="act-parapheur" data-perm="DOC_APPROVE_PDT" onclick="openParapheurModal()" title="Cockpit de Supervision & Parapheur Électronique Pharmacien DT (21 CFR Part 11)" style="display:none;">
                 <span class="act-icon">⚖️</span>
                 <span class="act-label" id="lbl-act-parapheur">Parapheur DT</span>
@@ -434,6 +445,7 @@
                 <button class="mob-dom-btn" id="mob-act-ged" data-perm="DOC_READ" onclick="switchDomainModule('ged')" title="GED BPF">📁 GED</button>
                 <button class="mob-dom-btn" id="mob-act-admin" data-perm-any="USER_MANAGE, DOC_APPROVE_PDT" onclick="switchDomainModule('admin')" title="Administration Labo">⚙️ Admin</button>
                 <button class="mob-dom-btn" id="mob-act-sys" data-perm="SYS_MAINT" onclick="switchDomainModule('sys')" title="Cockpit IT" style="display:none;">🖥️ IT</button>
+                <button class="mob-dom-btn" id="mob-act-super-admin" onclick="switchDomainModule('super-admin')" title="Console Super-Admin SaaS" style="display:none;">🌐 SaaS</button>
                 <button class="mob-dom-btn" id="mob-act-parapheur" data-perm="DOC_APPROVE_PDT" onclick="openParapheurModal()" title="Parapheur DT" style="display:none;">⚖️ DT</button>
             </div>
 
@@ -5632,8 +5644,8 @@
     </div>
 
     <!-- Scripts applicatifs modulaires (Zéro dépendance externe) -->
-    <script src="/js/app.js?v=2026.11.30.3"></script>
-    <script src="/js/auth.js?v=2026.11.23.11"></script>
+    <script src="/js/app.js?v=2026.12.02.1"></script>
+    <script src="/js/auth.js?v=2026.12.02.1"></script>
     <script src="/js/admin.js?v=2026.11.23.8"></script>
     <script src="/js/system_admin.js?v=2026.11.17.5"></script>
     <script src="/js/referential.js?v=2026.11.23.8"></script>
@@ -5650,5 +5662,6 @@
     <script src="/js/submissions.js?v=2026.11.17.5"></script>
     <script src="/js/appointments.js?v=2026.11.17.5"></script>
     <script src="/js/regulatory_watch.js?v=2026.11.17.5"></script>
+    <script src="/js/super_admin.js?v=2026.12.02.1"></script>
 </body>
 </html>

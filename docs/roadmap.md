@@ -43,7 +43,7 @@ gantt
     Régularisation DM Décret 20-324 (2.6)            :done, p2_6, after p2_5, 3d
     SMQ Dispositifs Médicaux ISO 13485:2016 (2.6bis) :done, p2_6bis, after p2_6, 3d
     Recherche Plein Texte FTS Bilingue FR/AR (2.8)   :done, p2_8, after p2_6bis, 3d
-    Console Super-Admin Éditeur Cloud SaaS (2.9)     :p2_9, after p2_8, 3d
+    Console Super-Admin Éditeur Cloud SaaS (2.9)     :done, p2_9, after p2_8, 3d
     Mises à Jour Réglementaires Hors-Ligne .pkg (2.10):p2_10, after p2_9, 3d
     Contrôle Analytique & Libération Lot DCE (2.11)  :p2_11, after p2_10, 4d
     Chiffrement Applicatif GED AES-256-GCM (2.12)   :p2_12, after p2_11, 3d
@@ -502,14 +502,14 @@ gantt
 - [x] Surlignage dynamique des termes trouvés (`ts_headline` / `<mark class="fts-highlight">`) directement dans la vue tableau GED de *Pharma Explorer*.
 
 ### Jalon 2.9 : Console Super-Admin Éditeur & Abonnements Multi-Unités (Mode Cloud SaaS)
-- [ ] Interface d'administration multi-laboratoires et suivi du parc d'instances (`super_admin_editeur`).
-- [ ] **Modèle Compte Groupe & Abonnements (`saas_accounts` / `subscriptions`) :**
-  - Création d'un Compte Groupe unique portant le contrat, le plan tarifaire (socle Groupe + tarif dégressif par unité supplémentaire), la facturation et les quotas consolidés (unités, utilisateurs, stockage CAS).
+- [x] Interface d'administration multi-laboratoires et suivi du parc d'instances (`super_admin_editeur`).
+- [x] **Modèle Compte Groupe & Abonnements (`saas_accounts` / `subscriptions`) :**
+  - Création d'un Compte Groupe unique portant le contrat, le plan tarifaire (`core_rim`, `suite_eqms`, `groupe_multi`), les cycles (`trial` 14j, `monthly`, `annual`, `multi_year`), l'automate à 4 états (`active` → `grace_period` → `read_only_expired` → `suspended`), la facturation DZD avec téléversement de preuve de paiement et les quotas souples consolidés.
   - Rattachement de N **unités de production (`organizations`)** par groupe, chacune conservant son Agrément MIPH, son DT d'unité, son équipe, sa GED et son Audit Trail cloisonnés par `organization_id`.
-- [ ] **Accès Transverse « DT Groupe » sur toutes les bases des unités :**
-  - Habilitation multi-unités permettant au **DT Groupe** de basculer entre toutes les unités de son Groupe et de consulter/piloter de manière consolidée l'ensemble des bases (dossiers CTD/DM, GED, lots DCE, rappels 24h, CAPA, Audit Trail), avec scellement nominatif 21 CFR Part 11 sur l'unité cible.
-- [ ] Provisioning d'une unité/laboratoire en un clic avec sous-domaine isolé (`<labo>.sanad.dz`) et respect des quotas d'abonnement (sans jamais bloquer la lecture de l'Audit Trail).
-- [ ] Gestion des quotas de stockage par groupe/unité et suivi de consommation.
+- [x] **Accès Transverse « DT Groupe » sur toutes les bases des unités :**
+  - Habilitation multi-unités (`dt_groupe_unit_access`) permettant au **DT Groupe** (`directeur_technique`) de basculer entre toutes les unités de son Groupe et de consulter/piloter de manière consolidée l'ensemble des bases, avec scellement nominatif 21 CFR Part 11 sur l'unité cible.
+- [x] Provisioning d'une unité/laboratoire en un clic avec sous-domaine isolé (`<labo>.sanad.dz`) ou domaine personnalisé (`custom_domain`), relances éditeur et respect des quotas sans jamais bloquer la lecture de l'Audit Trail ni l'export `.sanad`.
+- [x] Gestion des quotas de stockage par groupe/unité, suivi de consommation et verrouillage des options (`eqms_enabled`, `ai_assistant_enabled`, `fts_enabled`) avec modale de demande d'activation.
 
 ### Jalon 2.10 : Mises à Jour Réglementaires Hors-Ligne (.pkg Signés)
 - [ ] Format de paquets de mise à jour réglementaire signés cryptographiquement (`.pkg`).

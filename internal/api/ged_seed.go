@@ -194,7 +194,7 @@ func SeedInitialGEDDocuments(ctx context.Context, pool *pgxpool.Pool, storagePro
 		if err != nil {
 			// Sauvegarde du fichier physique dans le CAS
 			r := bytes.NewReader([]byte(d.DummyContent))
-			fileSHA, sizeBytes, storagePath, err := storageProvider.Save(ctx, r)
+			fileSHA, sizeBytes, storagePath, err := storageProvider.SaveForTenant(ctx, orgID.String(), r)
 			if err != nil {
 				log.Printf("[ERREUR SEED GED] Sauvegarde CAS échouée pour %s: %v", d.DocumentCode, err)
 				continue
