@@ -518,3 +518,72 @@ func TestOnboardingLeadPlanOptionsAndStatus(t *testing.T) {
 		t.Fatalf("Attendu 5 étapes d'onboarding, obtenu %d", st.TotalCount)
 	}
 }
+
+func TestAdminLabBootstrapFirstDT_SoD(t *testing.T) {
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		dbURL = "postgres://homolog:homolog_secret_2026@127.0.0.1:5434/homolog?sslmode=disable"
+	}
+	ctx := context.Background()
+	db, err := database.Connect(ctx, dbURL)
+	if err != nil {
+		t.Skipf("PostgreSQL non accessible (%v)", err)
+	}
+	defer db.Close()
+
+	// Créer une unité isolée sans aucun DT
+	orgID := uuid.New()
+	adminID := uuid.New()
+	slug := "sod-dt-" + orgID.String()[:8]
+	_, err = db.Pool.Exec(ctx, `INSERT INTO organizations (id, slug, legal_name, is_active) VALUES ($1, $2, 'Labo Test SoD DT', TRUE)`, orgID, slug)
+	if err != nil {
+		t.Fatalf("insert org: %v", err)
+	}
+	defer func() { _, _ = db.Pool.Exec(ctx, `DELETE FROM organizations WHERE id = $1`, orgID) }()
+
+	_, err = db.Pool.Exec(ctx, `
+		INSERT INTO users (id, organization_id, email, password_hash, first_name, last_name, role, is_active)
+		VALUES ($1, $2, $3, 'hash', 'Admin', 'Labo', 'admin_laboratoire', TRUE)
+	`, adminID, orgID, "admin-"+slug+"@labo.dz")
+	if err != nil {
+		t.Fatalf("insert admin: %v", err)
+	}
+
+	ah := NewAdminHandler(db.Pool, nil, audit.NewService(db.Pool))
+	r := chi.NewRouter()
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			su := &auth.SessionUser{UserID: adminID, OrganizationID: orgID, Role: string(domain.RoleAdminLaboratoire)}
+			next.ServeHTTP(w, req.WithContext(context.WithValue(req.Context(), UserContextKey, su)))
+		})
+	})
+	r.Post("/api/v1/admin/users", ah.CreateUser)
+
+	// 1. Premier DT autorisé (bootstrap)
+	dt1Body, _ := json.Marshal(map[string]any{
+		"email":      "dt1-" + slug + "@labo.dz",
+		"first_name": "Dr. Yacine",
+		"last_name":  "DT",
+		"role":       "directeur_technique",
+		"password":   "Sanad#Secure2026!Key",
+	})
+	rec1 := httptest.NewRecorder()
+	r.ServeHTTP(rec1, httptest.NewRequest(http.MethodPost, "/api/v1/admin/users", bytes.NewReader(dt1Body)))
+	if rec1.Code != http.StatusCreated {
+		t.Fatalf("1er DT bootstrap attendu 201, obtenu %d: %s", rec1.Code, rec1.Body.String())
+	}
+
+	// 2. Deuxième DT bloqué par SoD (403)
+	dt2Body, _ := json.Marshal(map[string]any{
+		"email":      "dt2-" + slug + "@labo.dz",
+		"first_name": "Dr. Samira",
+		"last_name":  "DT2",
+		"role":       "directeur_technique",
+		"password":   "Sanad#Secure2026!Key",
+	})
+	rec2 := httptest.NewRecorder()
+	r.ServeHTTP(rec2, httptest.NewRequest(http.MethodPost, "/api/v1/admin/users", bytes.NewReader(dt2Body)))
+	if rec2.Code != http.StatusForbidden {
+		t.Fatalf("2e DT attendu 403 SoD, obtenu %d: %s", rec2.Code, rec2.Body.String())
+	}
+}
