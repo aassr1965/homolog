@@ -75,19 +75,27 @@ function renderSuperAdminTree() {
     const root = document.getElementById('tree-root');
     if (!root) return;
 
+    const k = superAdminCache.dashboard || {};
+    const leadsAlertCount = (k.new_leads_count || 0) + (k.unread_requests_count || 0);
+    const proofsAlertCount = k.pending_proofs_count || 0;
+
     const items = [
-        { id: 'dashboard', icon: '📊', label: 'Tableau de Bord & Alertes' },
-        { id: 'accounts', icon: '🏢', label: 'Comptes Groupes & Abonnements' },
-        { id: 'units', icon: '🏭', label: 'Unités, Domaines & Quotas' },
-        { id: 'invoices', icon: '💳', label: 'Facturation DZD & Preuves' },
-        { id: 'leads', icon: '📣', label: 'Leads Vitrine & Demandes' }
+        { id: 'dashboard', icon: '📊', label: 'Tableau de Bord & Alertes', badge: 0 },
+        { id: 'accounts', icon: '🏢', label: 'Comptes Groupes & Abonnements', badge: 0 },
+        { id: 'units', icon: '🏭', label: 'Unités, Domaines & Quotas', badge: 0 },
+        { id: 'invoices', icon: '💳', label: 'Facturation DZD & Preuves', badge: proofsAlertCount },
+        { id: 'leads', icon: '📣', label: 'Leads Vitrine & Demandes', badge: leadsAlertCount }
     ];
 
     root.innerHTML = items.map(it => {
         const selected = it.id === currentSuperAdminSection ? 'selected' : '';
-        return `<div class="tree-node ${selected}" onclick="loadSuperAdminSection('${it.id}')">
+        const badgeHtml = it.badge > 0
+            ? `<span style="margin-left:auto;background:#dc2626;color:#ffffff;padding:1px 7px;border-radius:10px;font-size:10px;font-weight:800;box-shadow:0 0 0 2px rgba(220,38,38,0.18);">${it.badge}</span>`
+            : '';
+        return `<div class="tree-node ${selected}" onclick="loadSuperAdminSection('${it.id}')" style="display:flex;align-items:center;gap:6px;">
             <span class="chevron">${it.icon}</span>
             <span>${escapeSA(it.label)}</span>
+            ${badgeHtml}
         </div>`;
     }).join('');
 }
@@ -103,6 +111,7 @@ async function renderSuperAdminDashboard() {
         if (!res.ok) throw new Error('Accès refusé ou erreur serveur');
         const k = await res.json();
         superAdminCache.dashboard = k;
+        renderSuperAdminTree();
 
         thead.innerHTML = `<tr>
             <th>Sévérité</th>
@@ -112,22 +121,36 @@ async function renderSuperAdminDashboard() {
             <th>Action Éditeur</th>
         </tr>`;
 
+        const leadRows = [];
+        if ((k.new_leads_count || 0) > 0 || (k.unread_requests_count || 0) > 0) {
+            leadRows.push(`<tr style="background:rgba(220,38,38,0.06);">
+                <td><span style="background:#dc2626;color:#fff;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:800;">🔴 NOUVEAU</span></td>
+                <td><strong>Vitrine & Demandes Clients</strong><div style="font-size:10px;color:var(--text-dim);">Activation Super-Admin requise</div></td>
+                <td><code>onboarding_lead</code></td>
+                <td><strong>${k.new_leads_count || 0}</strong> demande(s) d'enregistrement/lead nouvelle(s) • <strong>${k.unread_requests_count || 0}</strong> demande(s) client non lue(s)</td>
+                <td><button class="btn-pill btn-primary" onclick="loadSuperAdminSection('leads')">📝 Traiter & Activer</button></td>
+            </tr>`);
+        }
+
         const alerts = k.alerts || [];
-        if (alerts.length === 0) {
+        const alertRows = alerts.map(a => {
+            const badge = a.severity === 'critical'
+                ? '<span style="background:#fee2e2;color:#991b1b;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;">CRITIQUE</span>'
+                : '<span style="background:#fef3c7;color:#92400e;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;">ATTENTION</span>';
+            return `<tr>
+                <td>${badge}</td>
+                <td><strong>${escapeSA(a.group_name)}</strong><div style="font-size:10px;color:var(--text-dim);">${escapeSA(a.billing_email || '')}</div></td>
+                <td><code>${escapeSA(a.alert_type)}</code></td>
+                <td>${escapeSA(a.message)}</td>
+                <td><button class="btn-pill" onclick="openRelanceModal('${escapeSA(a.saas_account_id)}','${escapeSA(a.group_name)}','${escapeSA(a.billing_email || '')}','${escapeSA(a.alert_type)}','${escapeSA(a.message)}')">📣 Relancer</button></td>
+            </tr>`;
+        });
+
+        const allRows = [...leadRows, ...alertRows];
+        if (allRows.length === 0) {
             tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted);">✅ Aucune alerte active sur le parc SaaS. Tous les tenants sont conformes.</td></tr>`;
         } else {
-            tbody.innerHTML = alerts.map(a => {
-                const badge = a.severity === 'critical'
-                    ? '<span style="background:#fee2e2;color:#991b1b;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;">CRITIQUE</span>'
-                    : '<span style="background:#fef3c7;color:#92400e;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;">ATTENTION</span>';
-                return `<tr>
-                    <td>${badge}</td>
-                    <td><strong>${escapeSA(a.group_name)}</strong><div style="font-size:10px;color:var(--text-dim);">${escapeSA(a.billing_email || '')}</div></td>
-                    <td><code>${escapeSA(a.alert_type)}</code></td>
-                    <td>${escapeSA(a.message)}</td>
-                    <td><button class="btn-pill" onclick="openRelanceModal('${escapeSA(a.saas_account_id)}','${escapeSA(a.group_name)}','${escapeSA(a.billing_email || '')}','${escapeSA(a.alert_type)}','${escapeSA(a.message)}')">📣 Relancer</button></td>
-                </tr>`;
-            }).join('');
+            tbody.innerHTML = allRows.join('');
         }
 
         if (preview) {
@@ -585,7 +608,14 @@ async function updateLeadStatusSA(id, status) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status })
     });
-    if (res.ok) showToast('Statut lead mis à jour', 'success');
+    if (res.ok) {
+        showToast('Statut lead mis à jour', 'success');
+        const dashRes = await fetch('/api/v1/super-admin/dashboard');
+        if (dashRes.ok) {
+            superAdminCache.dashboard = await dashRes.json();
+            renderSuperAdminTree();
+        }
+    }
 }
 
 // ============================================================================
