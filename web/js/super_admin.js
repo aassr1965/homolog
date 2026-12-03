@@ -224,6 +224,7 @@ async function renderSuperAdminAccounts() {
 function inspectSuperAdminAccount(idx) {
     const a = superAdminCache.accounts[idx];
     if (!a) return;
+    if (typeof togglePreviewPane === 'function') togglePreviewPane(true);
     const sub = a.subscription || {};
     const preview = document.getElementById('preview-body');
     if (!preview) return;
@@ -301,6 +302,7 @@ function inspectSuperAdminUnit(idx) {
     const u = superAdminCache.units[idx];
     const preview = document.getElementById('preview-body');
     if (!u || !preview) return;
+    if (typeof togglePreviewPane === 'function') togglePreviewPane(true);
     const isSilo = u.isolation_mode === 'dedicated_silo';
 
     preview.innerHTML = `
