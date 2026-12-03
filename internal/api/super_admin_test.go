@@ -475,8 +475,8 @@ func TestOnboardingLeadPlanOptionsAndStatus(t *testing.T) {
 	}
 	recRender := httptest.NewRecorder()
 	qRouter.ServeHTTP(recRender, httptest.NewRequest(http.MethodGet, "/api/v1/super-admin/leads/"+foundID+"/quote/render", nil))
-	if recRender.Code != http.StatusOK || !bytes.Contains(recRender.Body.Bytes(), []byte("DEVIS / PROFORMA DZD")) {
-		t.Fatalf("RenderLeadQuoteHTML attendu 200 HTML, obtenu %d", recRender.Code)
+	if recRender.Code != http.StatusOK || !bytes.HasPrefix(recRender.Body.Bytes(), []byte("%PDF-")) {
+		t.Fatalf("RenderLeadQuoteHTML attendu 200 PDF, obtenu %d (ct=%s)", recRender.Code, recRender.Header().Get("Content-Type"))
 	}
 	accBody, _ := json.Marshal(map[string]string{"status": "quote_accepted"})
 	recAcc := httptest.NewRecorder()
