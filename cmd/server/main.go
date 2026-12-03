@@ -719,6 +719,7 @@ func main() {
 				})
 
 				protected.Get("/api/v1/tenant/subscription", superAdminHandler.GetMySubscription)
+				protected.Get("/api/v1/tenant/onboarding-status", superAdminHandler.GetTenantOnboardingStatus)
 				protected.Post("/api/v1/tenant/invoices/{id}/proof", superAdminHandler.UploadPaymentProof)
 				protected.Get("/api/v1/tenant/invoices/{id}/proof", superAdminHandler.ViewInvoiceProof)
 				protected.Get("/api/v1/tenant/invoices/{id}/render", superAdminHandler.RenderInvoiceHTML)

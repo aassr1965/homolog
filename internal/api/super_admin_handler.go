@@ -140,35 +140,43 @@ func (h *SuperAdminHandler) ListAccounts(w http.ResponseWriter, r *http.Request)
 func (h *SuperAdminHandler) CreateAccount(w http.ResponseWriter, r *http.Request) {
 	user := GetSessionUser(r.Context())
 	var req struct {
-		GroupName     string `json:"group_name"`
-		ContractRef   string `json:"contract_ref"`
-		BillingEmail  string `json:"billing_email"`
-		BillingPhone  string `json:"billing_phone"`
-		PlanCode      string `json:"plan_code"`
-		BillingCycle  string `json:"billing_cycle"`
-		AmountDZD     int64  `json:"amount_dzd"`
-		CustomMonths  int    `json:"custom_months"`
-		GraceDays     int    `json:"grace_period_days"`
-		Notes         string `json:"notes"`
-		CreateInvoice bool   `json:"create_invoice"`
+		GroupName          string `json:"group_name"`
+		ContractRef        string `json:"contract_ref"`
+		BillingEmail       string `json:"billing_email"`
+		BillingPhone       string `json:"billing_phone"`
+		PlanCode           string `json:"plan_code"`
+		BillingCycle       string `json:"billing_cycle"`
+		AmountDZD          int64  `json:"amount_dzd"`
+		CustomMonths       int    `json:"custom_months"`
+		GraceDays          int    `json:"grace_period_days"`
+		Notes              string `json:"notes"`
+		CreateInvoice      bool   `json:"create_invoice"`
+		EQMSEnabled        *bool  `json:"eqms_enabled"`
+		AIAssistantEnabled *bool  `json:"ai_assistant_enabled"`
+		FTSEnabled         *bool  `json:"fts_enabled"`
+		MultiUnitDTEnabled *bool  `json:"multi_unit_dt_enabled"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.GroupName) == "" {
 		writeJSONError(w, http.StatusBadRequest, "Nom du groupe requis")
 		return
 	}
 	acc, err := h.repo.CreateAccount(r.Context(), repository.CreateAccountInput{
-		GroupName:     strings.TrimSpace(req.GroupName),
-		ContractRef:   strings.TrimSpace(req.ContractRef),
-		BillingEmail:  strings.TrimSpace(req.BillingEmail),
-		BillingPhone:  strings.TrimSpace(req.BillingPhone),
-		PlanCode:      domain.PlanCode(req.PlanCode),
-		BillingCycle:  domain.BillingCycle(req.BillingCycle),
-		AmountDZD:     req.AmountDZD,
-		CustomMonths:  req.CustomMonths,
-		GraceDays:     req.GraceDays,
-		Notes:         strings.TrimSpace(req.Notes),
-		ValidatedBy:   user.UserID,
-		CreateInvoice: req.CreateInvoice,
+		GroupName:          strings.TrimSpace(req.GroupName),
+		ContractRef:        strings.TrimSpace(req.ContractRef),
+		BillingEmail:       strings.TrimSpace(req.BillingEmail),
+		BillingPhone:       strings.TrimSpace(req.BillingPhone),
+		PlanCode:           domain.PlanCode(req.PlanCode),
+		BillingCycle:       domain.BillingCycle(req.BillingCycle),
+		AmountDZD:          req.AmountDZD,
+		CustomMonths:       req.CustomMonths,
+		GraceDays:          req.GraceDays,
+		Notes:              strings.TrimSpace(req.Notes),
+		ValidatedBy:        user.UserID,
+		CreateInvoice:      req.CreateInvoice,
+		EQMSEnabled:        req.EQMSEnabled,
+		AIAssistantEnabled: req.AIAssistantEnabled,
+		FTSEnabled:         req.FTSEnabled,
+		MultiUnitDTEnabled: req.MultiUnitDTEnabled,
 	})
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
@@ -294,7 +302,31 @@ func (h *SuperAdminHandler) ProvisionUnit(w http.ResponseWriter, r *http.Request
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusCreated, unit)
+
+	// Envoi email de bienvenue optionnel si SMTP configuré (non-bloquant)
+	accessURL := "https://" + unit.Subdomain
+	if strings.TrimSpace(unit.CustomDomain) != "" {
+		accessURL = "https://" + strings.TrimSpace(unit.CustomDomain)
+	} else if strings.TrimSpace(unit.SiloBaseURL) != "" {
+		accessURL = strings.TrimSpace(unit.SiloBaseURL)
+	}
+	welcomeBody := fmt.Sprintf(
+		"Bonjour %s,\n\nVotre espace SANAD PHARMA pour l'unité « %s » a été activé par l'administrateur SaaS.\n\nURL d'accès : %s/app\nIdentifiant : %s\nMot de passe initial : %s\n\nPar mesure de sécurité GxP / 21 CFR Part 11, pensez à activer votre double authentification (2FA TOTP) dès votre première connexion.\n\nCordialement,\nÉquipe SANAD PHARMA",
+		strings.TrimSpace(req.AdminFirstName), unit.LegalName, accessURL, strings.TrimSpace(req.AdminEmail), req.AdminPassword,
+	)
+	welcomeSent, _ := notification.SendOptionalEmail(strings.TrimSpace(req.AdminEmail), "[SANAD PHARMA] Activation de votre espace laboratoire", welcomeBody)
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(struct {
+		*domain.SaaSUnit
+		AccessURL        string `json:"access_url"`
+		WelcomeEmailSent bool   `json:"welcome_email_sent"`
+	}{
+		SaaSUnit:         unit,
+		AccessURL:        accessURL + "/app",
+		WelcomeEmailSent: welcomeSent,
+	})
 }
 
 // UpdateUnit met à jour les overrides d'options, le domaine personnalisé et le statut actif d'une unité.
@@ -554,6 +586,27 @@ func (h *SuperAdminHandler) GetMySubscription(w http.ResponseWriter, r *http.Req
 		"invoices":            invoices,
 		"relances":            relances,
 	})
+}
+
+// GetTenantOnboardingStatus retourne la progression des 5 étapes de démarrage pour un nouveau laboratoire.
+func (h *SuperAdminHandler) GetTenantOnboardingStatus(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if user == nil || user.OrganizationID == uuid.Nil {
+		writeJSONError(w, http.StatusUnauthorized, "Session tenant requise")
+		return
+	}
+	switch user.Role {
+	case string(domain.RoleAdminLaboratoire), string(domain.RoleDirecteurTechnique), "pharmacien_assistant":
+	default:
+		writeJSONError(w, http.StatusForbidden, "Réservé à l'Administrateur Laboratoire ou au Directeur Technique")
+		return
+	}
+	status, err := h.repo.GetTenantOnboardingStatus(r.Context(), user.OrganizationID, user.UserID)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, status)
 }
 
 // UploadPaymentProof permet à l'admin_laboratoire ou DT de téléverser une preuve de paiement (virement/chèque).

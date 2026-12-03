@@ -859,6 +859,9 @@ const mockAuditTrail = [
             if (typeof refreshCorporateBadgeCount === 'function' && typeof hasPermission === 'function' && hasPermission('REF_VIEW')) {
                 refreshCorporateBadgeCount();
             }
+            if (typeof refreshTenantOnboardingBadge === 'function') {
+                refreshTenantOnboardingBadge();
+            }
         }
 
         function toggleUserDropdown(e) {

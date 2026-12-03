@@ -392,3 +392,105 @@ func TestSiloControlPlaneAndConnector(t *testing.T) {
 		t.Fatalf("DeploySiloViaProvisioner attendu 200 deployed, obtenu %d: %s", recDep.Code, recDep.Body.String())
 	}
 }
+
+func TestOnboardingLeadPlanOptionsAndStatus(t *testing.T) {
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		dbURL = "postgres://homolog:homolog_secret_2026@127.0.0.1:5434/homolog?sslmode=disable"
+	}
+	ctx := context.Background()
+	db, err := database.Connect(ctx, dbURL)
+	if err != nil {
+		t.Skipf("PostgreSQL non accessible (%v)", err)
+	}
+	defer db.Close()
+	if err := db.RunMigrations(ctx); err != nil {
+		t.Fatalf("RunMigrations: %v", err)
+	}
+
+	leadHandler := NewPublicLeadHandler(db.Pool)
+	saHandler := NewSuperAdminHandler(db.Pool, nil, audit.NewService(db.Pool))
+
+	// 1. Soumission lead d'enregistrement avec plan + cycle + options à la carte
+	email := "onb-" + uuid.New().String()[:8] + "@labo.dz"
+	leadPayload, _ := json.Marshal(map[string]any{
+		"lead_type":               "onboarding",
+		"full_name":               "Dr. Nadia Khelifi",
+		"email":                   email,
+		"organization_name":       "Labo Avenir Pharma",
+		"deployment_interest":     "dedicated_silo",
+		"requested_plan":          "core_rim",
+		"requested_billing_cycle": "annual",
+		"requested_options": map[string]any{
+			"eqms_enabled":          true,
+			"fts_enabled":           true,
+			"ai_assistant_enabled":  false,
+			"multi_unit_dt_enabled": false,
+		},
+	})
+	recLead := httptest.NewRecorder()
+	leadHandler.SubmitLead(recLead, httptest.NewRequest(http.MethodPost, "/api/v1/public/lead", bytes.NewReader(leadPayload)))
+	if recLead.Code != http.StatusCreated {
+		t.Fatalf("SubmitLead onboarding attendu 201, obtenu %d: %s", recLead.Code, recLead.Body.String())
+	}
+	defer func() { _, _ = db.Pool.Exec(ctx, `DELETE FROM public_leads WHERE email = $1`, email) }()
+
+	recLeads := httptest.NewRecorder()
+	saHandler.ListLeads(recLeads, httptest.NewRequest(http.MethodGet, "/api/v1/super-admin/leads", nil))
+	if recLeads.Code != http.StatusOK {
+		t.Fatalf("ListLeads attendu 200, obtenu %d: %s", recLeads.Code, recLeads.Body.String())
+	}
+	var leads []map[string]any
+	if err := json.Unmarshal(recLeads.Body.Bytes(), &leads); err != nil {
+		t.Fatalf("JSON invalide ListLeads: %v", err)
+	}
+	var found bool
+	for _, l := range leads {
+		if l["email"] == email {
+			found = true
+			if l["requested_plan"] != "core_rim" || l["requested_billing_cycle"] != "annual" {
+				t.Fatalf("Plan/cycle inattendus sur le lead: %+v", l)
+			}
+			opts, _ := l["requested_options"].(map[string]any)
+			if opts["eqms_enabled"] != true || opts["fts_enabled"] != true {
+				t.Fatalf("Options inattendues sur le lead: %+v", opts)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("Lead onboarding non retrouvé dans ListLeads")
+	}
+
+	// 2. Endpoint GET /api/v1/tenant/onboarding-status pour un Admin Laboratoire
+	var orgID, userID uuid.UUID
+	err = db.Pool.QueryRow(ctx, `SELECT id, organization_id FROM users WHERE role = 'admin_laboratoire' AND is_active = TRUE LIMIT 1`).Scan(&userID, &orgID)
+	if err != nil {
+		t.Skip("Aucun utilisateur admin_laboratoire disponible dans la base de test")
+	}
+	r := chi.NewRouter()
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			su := &auth.SessionUser{UserID: userID, OrganizationID: orgID, Role: string(domain.RoleAdminLaboratoire)}
+			next.ServeHTTP(w, req.WithContext(context.WithValue(req.Context(), UserContextKey, su)))
+		})
+	})
+	r.Get("/api/v1/tenant/onboarding-status", saHandler.GetTenantOnboardingStatus)
+
+	recSt := httptest.NewRecorder()
+	r.ServeHTTP(recSt, httptest.NewRequest(http.MethodGet, "/api/v1/tenant/onboarding-status", nil))
+	if recSt.Code != http.StatusOK {
+		t.Fatalf("GetTenantOnboardingStatus attendu 200, obtenu %d: %s", recSt.Code, recSt.Body.String())
+	}
+	var st struct {
+		CompletedCount int              `json:"completed_count"`
+		TotalCount     int              `json:"total_count"`
+		AllDone        bool             `json:"all_done"`
+		Steps          []map[string]any `json:"steps"`
+	}
+	if err := json.Unmarshal(recSt.Body.Bytes(), &st); err != nil {
+		t.Fatalf("JSON invalide onboarding-status: %v", err)
+	}
+	if st.TotalCount != 5 || len(st.Steps) != 5 {
+		t.Fatalf("Attendu 5 étapes d'onboarding, obtenu %d", st.TotalCount)
+	}
+}
