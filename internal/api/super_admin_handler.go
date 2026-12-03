@@ -1334,12 +1334,14 @@ func (h *SuperAdminHandler) SyncSilo(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	syncUsers, _ := h.repo.ListUnitUsersForSiloSync(r.Context(), unitID)
 	policy := domain.SiloSyncPolicyPayload{
 		Status:             string(status),
 		EQMSEnabled:        features.EQMSEnabled,
 		AIAssistantEnabled: features.AIAssistantEnabled,
 		FTSEnabled:         features.FTSEnabled,
 		StorageQuotaBytes:  unit.StorageQuotaBytes,
+		Users:              syncUsers,
 	}
 	if sub != nil {
 		policy.MaxUsers = sub.MaxUsers

@@ -646,7 +646,57 @@ func (r *SaaSRepository) ApplyLocalSiloPolicy(ctx context.Context, p domain.Silo
 		return err
 	}
 
+	if len(p.Users) > 0 {
+		var targetOrgID uuid.UUID
+		if err := tx.QueryRow(ctx, `SELECT id FROM organizations ORDER BY created_at ASC LIMIT 1`).Scan(&targetOrgID); err == nil {
+			for _, u := range p.Users {
+				email := strings.ToLower(strings.TrimSpace(u.Email))
+				if email == "" || strings.TrimSpace(u.PasswordHash) == "" || u.Role == "super_admin_editeur" {
+					continue
+				}
+				_, err = tx.Exec(ctx, `
+					INSERT INTO users (organization_id, email, password_hash, first_name, last_name, role, is_active)
+					VALUES ($1, $2, $3, $4, $5, $6, $7)
+					ON CONFLICT ON CONSTRAINT uq_org_email DO UPDATE
+					SET password_hash = EXCLUDED.password_hash,
+					    first_name = EXCLUDED.first_name,
+					    last_name = EXCLUDED.last_name,
+					    role = EXCLUDED.role,
+					    is_active = EXCLUDED.is_active,
+					    updated_at = NOW()
+				`, targetOrgID, email, u.PasswordHash, u.FirstName, u.LastName, u.Role, u.IsActive)
+				if err != nil {
+					return err
+				}
+			}
+		}
+	}
+
 	return tx.Commit(ctx)
+}
+
+// ListUnitUsersForSiloSync retourne les utilisateurs d'une unité (hors super_admin_editeur) pour synchronisation vers un Silo dédié.
+func (r *SaaSRepository) ListUnitUsersForSiloSync(ctx context.Context, orgID uuid.UUID) ([]domain.SiloSyncUser, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT email, password_hash, first_name, last_name, role, is_active
+		FROM users
+		WHERE organization_id = $1 AND role <> 'super_admin_editeur'
+		ORDER BY created_at ASC
+	`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var users []domain.SiloSyncUser
+	for rows.Next() {
+		var u domain.SiloSyncUser
+		if err := rows.Scan(&u.Email, &u.PasswordHash, &u.FirstName, &u.LastName, &u.Role, &u.IsActive); err != nil {
+			return nil, err
+		}
+		users = append(users, u)
+	}
+	return users, rows.Err()
 }
 
 // GetTenantStatusAndFeatures retourne l'état effectif de l'abonnement et les feature flags résolus pour une organisation.
