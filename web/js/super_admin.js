@@ -500,10 +500,12 @@ async function renderSuperAdminInvoices() {
             <td>${escapeSA(inv.period_label)} (${inv.period_months}m)</td>
             <td><strong>${formatDZD(inv.amount_dzd)}</strong></td>
             <td>${statusBadgeSA(inv.status)}</td>
-            <td style="display:flex;gap:4px;flex-wrap:wrap;">
-                ${inv.proof_filename ? `<button class="btn-pill" onclick="previewPaymentProofModal('${escapeSA(inv.id)}','${escapeSA(inv.invoice_number)}')">👁️ Justificatif</button>` : ''}
-                ${inv.status === 'proof_uploaded' ? `<button class="btn-pill btn-primary" onclick="reviewInvoiceProofPrompt('${escapeSA(inv.id)}', true)">✅ Valider</button><button class="btn-pill" onclick="reviewInvoiceProofPrompt('${escapeSA(inv.id)}', false)">❌ Rejeter</button>` : ''}
-                <button class="btn-pill" onclick="window.open('/api/v1/tenant/invoices/${escapeSA(inv.id)}/render','_blank')">🖨️ Facture</button>
+            <td>
+                <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
+                    ${inv.proof_filename ? `<button class="btn-pill" onclick="previewPaymentProofModal('${escapeSA(inv.id)}','${escapeSA(inv.invoice_number)}')">👁️ Justificatif</button>` : ''}
+                    ${inv.status === 'proof_uploaded' ? `<button class="btn-pill btn-primary" onclick="reviewInvoiceProofPrompt('${escapeSA(inv.id)}', true)">✅ Valider</button><button class="btn-pill" onclick="reviewInvoiceProofPrompt('${escapeSA(inv.id)}', false)">❌ Rejeter</button>` : ''}
+                    <button class="btn-pill" onclick="window.open('/api/v1/tenant/invoices/${escapeSA(inv.id)}/render','_blank')">🖨️ Facture</button>
+                </div>
             </td>
         </tr>
     `).join('') || `<tr><td colspan="6" style="text-align:center;padding:24px;">Aucune facture DZD émise.</td></tr>`;
@@ -603,13 +605,15 @@ async function renderSuperAdminLeadsAndRequests() {
                 <td><strong>${escapeSA(l.company_name || l.full_name)}</strong><div style="font-size:10px;color:var(--text-dim);">${escapeSA(l.deployment_mode || '')}</div></td>
                 <td>${planInfo}<div>${escapeSA(l.message || '—')}</div>${quoteInfo}</td>
                 <td>${escapeSA(l.full_name)}<div style="font-size:10px;">${escapeSA(l.email)} ${escapeSA(l.phone || '')}</div></td>
-                <td style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
-                    <select onchange="updateLeadStatusSA('${escapeSA(l.id)}', this.value)" style="font-size:11px;padding:3px;">
-                        ${statusOptions.map(s => `<option value="${s.v}" ${l.status === s.v ? 'selected' : ''}>${s.l}</option>`).join('')}
-                    </select>
-                    ${quoteBtn}
-                    ${printQuoteBtn}
-                    ${convertBtn}
+                <td>
+                    <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
+                        <select onchange="updateLeadStatusSA('${escapeSA(l.id)}', this.value)" style="font-size:11px;padding:3px;">
+                            ${statusOptions.map(s => `<option value="${s.v}" ${l.status === s.v ? 'selected' : ''}>${s.l}</option>`).join('')}
+                        </select>
+                        ${quoteBtn}
+                        ${printQuoteBtn}
+                        ${convertBtn}
+                    </div>
                 </td>
             </tr>`;
         })
@@ -1187,9 +1191,11 @@ async function openTenantSubscriptionModal() {
                 <td>${escapeSA(inv.period_label)}</td>
                 <td>${formatDZD(inv.amount_dzd)}</td>
                 <td>${statusBadgeSA(inv.status)}</td>
-                <td style="display:flex;gap:4px;padding:4px 0;">
-                    ${(inv.status === 'pending_payment' || inv.status === 'rejected') ? `<button class="btn-pill btn-primary" onclick="openUploadProofModal('${escapeSA(inv.id)}','${escapeSA(inv.invoice_number)}')">📤 Téléverser Preuve</button>` : ''}
-                    <button class="btn-pill" onclick="window.open('/api/v1/tenant/invoices/${escapeSA(inv.id)}/render','_blank')">🖨️ Facture</button>
+                <td style="padding:4px 0;">
+                    <div style="display:flex;gap:4px;align-items:center;">
+                        ${(inv.status === 'pending_payment' || inv.status === 'rejected') ? `<button class="btn-pill btn-primary" onclick="openUploadProofModal('${escapeSA(inv.id)}','${escapeSA(inv.invoice_number)}')">📤 Téléverser Preuve</button>` : ''}
+                        <button class="btn-pill" onclick="window.open('/api/v1/tenant/invoices/${escapeSA(inv.id)}/render','_blank')">🖨️ Facture</button>
+                    </div>
                 </td>
             </tr>`).join('')}
             </tbody>
