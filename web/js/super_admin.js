@@ -578,18 +578,37 @@ async function renderSuperAdminLeadsAndRequests() {
             const planInfo = l.requested_plan
                 ? `<div style="font-size:10px;margin-bottom:2px;"><code>${escapeSA(l.requested_plan)}</code> ${l.requested_billing_cycle ? `(${escapeSA(l.requested_billing_cycle)})` : ''} ${optTags ? `<span style="color:var(--accent-blue);">• ${escapeSA(optTags)}</span>` : ''}</div>`
                 : '';
+            const quoteInfo = l.quote_number
+                ? `<div style="font-size:10px;margin-top:2px;color:var(--accent-emerald);font-weight:700;">📄 ${escapeSA(l.quote_number)} • ${formatDZD(l.quote_amount_dzd || 0)}</div>`
+                : '';
+            const statusOptions = [
+                { v: 'new', l: 'Nouveau' },
+                { v: 'contacted', l: 'Contacté' },
+                { v: 'quote_sent', l: 'Devis envoyé' },
+                { v: 'quote_accepted', l: 'Devis accepté' },
+                { v: 'converted', l: 'Activé / Converti' },
+                { v: 'archived', l: 'Archivé' }
+            ];
+            const quoteBtn = l.status !== 'converted'
+                ? `<button class="btn-pill" style="font-size:10px;padding:2px 8px;" onclick="openIssueLeadQuoteModal(${idx})">📄 Devis DZD</button>`
+                : '';
+            const printQuoteBtn = l.quote_number
+                ? `<button class="btn-pill" style="font-size:10px;padding:2px 8px;" onclick="window.open('/api/v1/super-admin/leads/${escapeSA(l.id)}/quote/render','_blank')">🖨️ Devis</button>`
+                : '';
             const convertBtn = l.status !== 'converted'
                 ? `<button class="btn-pill btn-primary" style="font-size:10px;padding:2px 8px;" onclick="convertLeadToAccountSA(${idx})">✅ Activer</button>`
-                : `<span style="font-size:10px;color:var(--accent-emerald);font-weight:700;">✓ Converti</span>`;
+                : `<span style="font-size:10px;color:var(--accent-emerald);font-weight:700;">✓ Activé</span>`;
             return `<tr>
                 <td>${sourceBadge}</td>
                 <td><strong>${escapeSA(l.company_name || l.full_name)}</strong><div style="font-size:10px;color:var(--text-dim);">${escapeSA(l.deployment_mode || '')}</div></td>
-                <td>${planInfo}<div>${escapeSA(l.message || '—')}</div></td>
+                <td>${planInfo}<div>${escapeSA(l.message || '—')}</div>${quoteInfo}</td>
                 <td>${escapeSA(l.full_name)}<div style="font-size:10px;">${escapeSA(l.email)} ${escapeSA(l.phone || '')}</div></td>
-                <td style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                <td style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
                     <select onchange="updateLeadStatusSA('${escapeSA(l.id)}', this.value)" style="font-size:11px;padding:3px;">
-                        ${['new', 'contacted', 'converted', 'archived'].map(s => `<option value="${s}" ${l.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+                        ${statusOptions.map(s => `<option value="${s.v}" ${l.status === s.v ? 'selected' : ''}>${s.l}</option>`).join('')}
                     </select>
+                    ${quoteBtn}
+                    ${printQuoteBtn}
                     ${convertBtn}
                 </td>
             </tr>`;
@@ -646,6 +665,55 @@ function ensureDynamicSAModal(id, title, bodyHtml, footerHtml) {
 
 let pendingLeadConversionSA = null;
 
+function openIssueLeadQuoteModal(idx) {
+    const l = (superAdminCache.leads || [])[idx];
+    if (!l) return;
+    const defaultDZD = l.quote_amount_dzd > 0 ? l.quote_amount_dzd : (l.requested_plan === 'groupe_multi' ? 2400000 : (l.requested_plan === 'core_rim' ? 800000 : 1200000));
+    ensureDynamicSAModal(
+        'modal-sa-lead-quote',
+        `📄 Émettre un Devis DZD — ${escapeSA(l.company_name || l.full_name)}`,
+        `<div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+            <div style="padding:8px;border-radius:6px;background:var(--bg-surface);border:1px solid var(--border-color);font-size:11px;">
+                Forfait demandé : <code>${escapeSA(l.requested_plan || 'suite_eqms')}</code> (${escapeSA(l.requested_billing_cycle || 'annual')}) • Mode : <code>${escapeSA(l.deployment_mode || 'saas')}</code>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <label>Montant HT (DZD) * <input id="sa-q-dzd" type="number" min="1" value="${defaultDZD}" style="width:100%;padding:6px;"></label>
+                <label>Validité (jours) <input id="sa-q-days" type="number" min="1" value="${l.quote_valid_days || 30}" style="width:100%;padding:6px;"></label>
+            </div>
+            <label>Conditions commerciales / Notes <textarea id="sa-q-notes" rows="3" style="width:100%;padding:6px;" placeholder="Paiement par virement bancaire ou chèque certifié à réception d'accord.">${escapeSA(l.quote_notes || '')}</textarea></label>
+        </div>`,
+        `<button class="btn-pill" onclick="closeModal('modal-sa-lead-quote')">Annuler</button>
+         <button class="btn-pill btn-primary" onclick="submitIssueLeadQuoteSA('${escapeSA(l.id)}')">📄 Générer & Envoyer le Devis</button>`
+    );
+}
+
+async function submitIssueLeadQuoteSA(leadId) {
+    const amount_dzd = parseInt(document.getElementById('sa-q-dzd')?.value || '0', 10);
+    const valid_days = parseInt(document.getElementById('sa-q-days')?.value || '30', 10);
+    const notes = document.getElementById('sa-q-notes')?.value || '';
+    if (amount_dzd <= 0) { showToast('Montant DZD invalide', 'warning'); return; }
+    const res = await fetch(`/api/v1/super-admin/leads/${leadId}/quote`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount_dzd, valid_days, notes })
+    });
+    if (res.ok) {
+        const data = await res.json();
+        closeModal('modal-sa-lead-quote');
+        showToast(`Devis ${data.quote_number} émis (${data.email_sent ? 'email envoyé' : 'prêt à imprimer'})`, 'success');
+        window.open(`/api/v1/super-admin/leads/${leadId}/quote/render`, '_blank');
+        const dashRes = await fetch('/api/v1/super-admin/dashboard');
+        if (dashRes.ok) {
+            superAdminCache.dashboard = await dashRes.json();
+            renderSuperAdminTree();
+        }
+        await renderSuperAdminLeadsAndRequests();
+    } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Erreur émission devis', 'error');
+    }
+}
+
 function convertLeadToAccountSA(idx) {
     const l = (superAdminCache.leads || [])[idx];
     if (!l) return;
@@ -658,6 +726,7 @@ function convertLeadToAccountSA(idx) {
         plan_code: ['core_rim', 'suite_eqms', 'groupe_multi'].includes(l.requested_plan) ? l.requested_plan : 'suite_eqms',
         billing_cycle: ['trial', 'monthly', 'annual', 'multi_year'].includes(l.requested_billing_cycle) ? l.requested_billing_cycle : 'annual',
         deployment_mode: l.deployment_mode || 'saas',
+        quote_amount_dzd: l.quote_amount_dzd || 0,
         options: l.requested_options || {}
     };
     openCreateAccountModal(pendingLeadConversionSA);
@@ -723,7 +792,7 @@ function openCreateAccountModal(prefill) {
                 <label><input id="sa-new-ai" type="checkbox" ${aiChecked ? 'checked' : ''}> Assistant IA</label>
                 <label><input id="sa-new-dt" type="checkbox" ${dtChecked ? 'checked' : ''}> Accès DT Groupe</label>
             </div>
-            <label>Montant (DZD) <input id="sa-new-dzd" type="number" value="1200000" style="width:100%;padding:6px;"></label>
+            <label>Montant (DZD) <input id="sa-new-dzd" type="number" value="${p.quote_amount_dzd > 0 ? p.quote_amount_dzd : 1200000}" style="width:100%;padding:6px;"></label>
             <label style="display:flex;align-items:center;gap:6px;"><input id="sa-new-inv" type="checkbox" checked> Émettre la facture DZD initiale</label>
         </div>`,
         `<button class="btn-pill" onclick="closeModal('modal-sa-create-account')">Annuler</button>

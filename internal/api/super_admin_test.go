@@ -444,10 +444,10 @@ func TestOnboardingLeadPlanOptionsAndStatus(t *testing.T) {
 	if err := json.Unmarshal(recLeads.Body.Bytes(), &leads); err != nil {
 		t.Fatalf("JSON invalide ListLeads: %v", err)
 	}
-	var found bool
+	var foundID string
 	for _, l := range leads {
 		if l["email"] == email {
-			found = true
+			foundID, _ = l["id"].(string)
 			if l["requested_plan"] != "core_rim" || l["requested_billing_cycle"] != "annual" {
 				t.Fatalf("Plan/cycle inattendus sur le lead: %+v", l)
 			}
@@ -457,8 +457,32 @@ func TestOnboardingLeadPlanOptionsAndStatus(t *testing.T) {
 			}
 		}
 	}
-	if !found {
+	if foundID == "" {
 		t.Fatalf("Lead onboarding non retrouvé dans ListLeads")
+	}
+
+	// 1b. Émission d'un devis DZD + rendu HTML imprimable + passage à quote_accepted
+	qRouter := chi.NewRouter()
+	qRouter.Post("/api/v1/super-admin/leads/{id}/quote", saHandler.IssueLeadQuote)
+	qRouter.Get("/api/v1/super-admin/leads/{id}/quote/render", saHandler.RenderLeadQuoteHTML)
+	qRouter.Put("/api/v1/super-admin/leads/{id}/status", saHandler.UpdateLeadStatus)
+
+	qBody, _ := json.Marshal(map[string]any{"amount_dzd": 950000, "valid_days": 30, "notes": "Offre de lancement"})
+	recQ := httptest.NewRecorder()
+	qRouter.ServeHTTP(recQ, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/leads/"+foundID+"/quote", bytes.NewReader(qBody)))
+	if recQ.Code != http.StatusOK || !bytes.Contains(recQ.Body.Bytes(), []byte(`"quote_sent"`)) {
+		t.Fatalf("IssueLeadQuote attendu 200 quote_sent, obtenu %d: %s", recQ.Code, recQ.Body.String())
+	}
+	recRender := httptest.NewRecorder()
+	qRouter.ServeHTTP(recRender, httptest.NewRequest(http.MethodGet, "/api/v1/super-admin/leads/"+foundID+"/quote/render", nil))
+	if recRender.Code != http.StatusOK || !bytes.Contains(recRender.Body.Bytes(), []byte("DEVIS / PROFORMA DZD")) {
+		t.Fatalf("RenderLeadQuoteHTML attendu 200 HTML, obtenu %d", recRender.Code)
+	}
+	accBody, _ := json.Marshal(map[string]string{"status": "quote_accepted"})
+	recAcc := httptest.NewRecorder()
+	qRouter.ServeHTTP(recAcc, httptest.NewRequest(http.MethodPut, "/api/v1/super-admin/leads/"+foundID+"/status", bytes.NewReader(accBody)))
+	if recAcc.Code != http.StatusOK {
+		t.Fatalf("UpdateLeadStatus quote_accepted attendu 200, obtenu %d", recAcc.Code)
 	}
 
 	// 2. Endpoint GET /api/v1/tenant/onboarding-status pour un Admin Laboratoire

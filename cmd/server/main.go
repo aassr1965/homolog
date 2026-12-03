@@ -715,6 +715,8 @@ func main() {
 					sr.Get("/requests", superAdminHandler.ListClientRequests)
 					sr.Get("/leads", superAdminHandler.ListLeads)
 					sr.Put("/leads/{id}/status", superAdminHandler.UpdateLeadStatus)
+					sr.Post("/leads/{id}/quote", superAdminHandler.IssueLeadQuote)
+					sr.Get("/leads/{id}/quote/render", superAdminHandler.RenderLeadQuoteHTML)
 					sr.Post("/dt-groupe/grant", superAdminHandler.GrantDTGroupeAccess)
 				})
 
