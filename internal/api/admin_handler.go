@@ -218,9 +218,9 @@ func (h *AdminHandler) UpdateUserRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Garde-fou 2 : Ségrégation des Tâches (SoD)
-	if user.Role == "admin_laboratoire" && (req.Role == "directeur_technique" || req.Role == "super_admin_editeur" || req.Role == "admin_systeme_local") {
-		writeJSONError(w, http.StatusForbidden, "Garde-fou SoD (BPF) : L'Administrateur Laboratoire ne peut pas nommer de Pharmacien DT (1.A.7) ni de compte d'Administration Système.")
+	// Garde-fou 2 : Ségrégation des Tâches (SoD) — exception bootstrap si aucun DT actif dans l'unité
+	if ok, msg := h.canAdminLabAssignRole(r.Context(), user.Role, req.Role, user.OrganizationID); !ok {
+		writeJSONError(w, http.StatusForbidden, msg)
 		return
 	}
 
@@ -497,6 +497,27 @@ type CreateUserRequest struct {
 	ContractExpiresAt *time.Time `json:"contract_expires_at,omitempty"`
 }
 
+// canAdminLabAssignRole vérifie le garde-fou SoD tout en autorisant le bootstrap du premier DT actif dans une unité vierge.
+func (h *AdminHandler) canAdminLabAssignRole(ctx context.Context, actorRole, targetRole string, orgID uuid.UUID) (bool, string) {
+	if actorRole != string(domain.RoleAdminLaboratoire) {
+		return true, ""
+	}
+	if targetRole == "super_admin_editeur" || targetRole == "admin_systeme_local" {
+		return false, "Garde-fou SoD (BPF) : L'Administrateur Laboratoire ne peut pas nommer de compte d'Administration Système ou Éditeur."
+	}
+	if targetRole == string(domain.RoleDirecteurTechnique) {
+		var dtCount int
+		err := h.pool.QueryRow(ctx, `
+			SELECT COUNT(*) FROM users
+			WHERE organization_id = $1 AND role = 'directeur_technique' AND is_active = TRUE
+		`, orgID).Scan(&dtCount)
+		if err != nil || dtCount > 0 {
+			return false, "Garde-fou SoD (BPF) : Un Pharmacien Directeur Technique (1.A.7) actif existe déjà dans cette unité ; l'Administrateur Laboratoire ne peut plus en nommer un autre."
+		}
+	}
+	return true, ""
+}
+
 // CreateUser crée un nouveau collaborateur au sein de l'organisation
 func (h *AdminHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 	admin := GetSessionUser(r.Context())
@@ -537,9 +558,9 @@ func (h *AdminHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Garde-fou SoD : L'Administrateur Laboratoire ne peut pas créer de compte Directeur Technique ni Admin Système
-	if admin.Role == "admin_laboratoire" && (req.Role == "directeur_technique" || req.Role == "super_admin_editeur" || req.Role == "admin_systeme_local") {
-		writeJSONError(w, http.StatusForbidden, "Garde-fou SoD (BPF) : L'Administrateur Laboratoire n'a pas l'autorité statutaire requise pour créer un compte de Direction Technique (1.A.7) ou d'Administration Système.")
+	// Garde-fou SoD : L'Administrateur Laboratoire peut nommer le 1er DT si aucun DT actif n'existe encore dans l'unité
+	if ok, msg := h.canAdminLabAssignRole(r.Context(), admin.Role, req.Role, admin.OrganizationID); !ok {
+		writeJSONError(w, http.StatusForbidden, msg)
 		return
 	}
 
