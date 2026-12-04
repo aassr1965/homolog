@@ -686,6 +686,21 @@ gantt
   - Suite de tests Go d'intégration (`eqms_test.go`) couvrant le gating multi-tenant, la SoD, la passerelle Change Control → Variations et la piste d'audit ALCOA+.
   - Ajout du module eQMS dans `docs/validation/PROTOCOLE_QUALIFICATION_OQ_PQ_SANAD.md`.
 
+### Jalon 3.8 : Option Commerciale & Modulaire « Sanad WMS/ERP Pharmaceutique GxP » (Gestion des Stocks, Chaîne du Froid, Psychotropes & Fabrication eBMR)
+- [ ] **Jalon 3.8.1 — Socle SQL, Feature Flag Optionnel (`ENABLE_STOCK_MODULE` / `stock_enabled`) & RBAC :**
+  - Migration SQL dédiée créant les tables `stock_warehouses`, `stock_locations`, `stock_items`, `stock_lots`, `stock_containers` (`SSCC` / Fût / Colis), `stock_serial_units` (GS1 AI `21`), `lot_genealogy`, `stock_movements`, `stock_temperature_logs`, `stock_temp_excursions` et le référentiel des **69 wilayas**.
+  - Rôles dédiés (`magasinier_gmp`, `analyste_cq`) et permissions unitaires (`STOCK_VIEW`, `STOCK_OPERATE`, `STOCK_CQ`, `STOCK_DISPENSE`, `STOCK_RELEASE_PDT`) avec gating `/api/v1/stock/*` (HTTP `403` si désactivé) et seed minimal des zones types uniquement (`15–25°C`, `2–8°C`, `Quarantaine`, `Rejets`, `Échantillothèque CQ`, `Coffre Psychotropes`).
+- [ ] **Jalon 3.8.2 — Moteur WMS, FEFO, Psychotropes (Décret 19-379), Sondes T°C & GS1 DataMatrix :**
+  - Réception en `QUARANTAINE` (contenants SSCC obligatoires pour MP/AC/Psychotropes, optionnels pour PF/DM non sérialisés), Put-away dirigé, allocation **FEFO** + règle *Shelf-life* résiduel client, retours en `QUARANTAINE_RETOUR`, job automatique `Retest Date` / `EXPIRÉ`.
+  - Workflow **Maker-Checker 21 CFR Part 11** en 2 étapes sur les psychotropes/stupéfiants (`EN_ATTENTE_VISA_PSYCHOTROPE`), tolérance zéro sur les écarts et registre officiel entries/sorties.
+  - Parseur natif **GS1 DataMatrix** `(01)/(10)/(17)/(21)` + agrégation SSCC ; import CSV/JSON/manuel des relevés T°C avec blocage automatique `BLOQUÉ_EXCURSION`.
+- [ ] **Jalon 3.8.3 — Contrôle Qualité ($\sqrt{n}+1$, CoA) & Atelier Fabrication (BOM, Pesée & Vide de Ligne eBMR) :**
+  - Plans d'échantillonnage dynamiques ($\sqrt{n}+1$), déduction vers `ECHANTILLOTHEQUE_CQ` et génération du CoA produit fini.
+  - Nomenclatures (BOM) versionnées, **correction de charge** titre/humidité, centrale de pesée logicielle (scan contenant + tolérances min/max + réconciliation des rendements) et checklist signée de **Vide de Ligne (*Line Clearance*)**.
+- [ ] **Jalon 3.8.4 — Intégrations SANAD (`lot_releases` / `lot_recalls`), ZPL/PDF Bilingue, UI 3 Volets & Qualification OQ/PQ :**
+  - Connexion à `lot_releases` (DCE), API/programmes prévisionnels MIPH et `lot_recalls` (gel 24h `BLOQUÉ_RAPPEL` + **Simulation de Rappel *Mock Recall*** sur généalogie complète).
+  - Impressions PDF navigateur + export `.zpl` d'étiquettes de statut, documents bilingues FR/AR (sans TAP), interface 3 volets `web/js/stock.js` conforme `AGENTS.md` (zéro boîte native, modales déplaçables/redimensionnables), tests Go et fiches OQ/PQ dans `docs/validation/PROTOCOLE_QUALIFICATION_OQ_PQ_SANAD.md`.
+
 ### Jalon 2.14 : Couverture Complète des 19 Guidelines ANPP & Gabarits Officiels (Phases 1 à 5) ✅
 - [x] **25 Gabarits Officiels ANPP (`.docx` & `.xlsx`) Embarqués & Pré-remplis :**
   - Couverture 100 % des téléchargements DEPP (9 `.docx` incluant `Pré-soumission`, `Structure Prix`, `Récépissé PP`), DDM (8 fichiers incluant `BV Homologation 300 000 DA` et `Décl. Journalière DM`), DCE (10 fichiers) et DVTIV (`Base PDT/QPPV` avec barré `<w:strike/>`, PSMF depuis GED, anti-orphelins `<w:keepNext/>` et pré-rattachement automatique `EXP.PV.01`).
