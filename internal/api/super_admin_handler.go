@@ -26,6 +26,7 @@ import (
 	"homolog/internal/auth"
 	"homolog/internal/domain"
 	"homolog/internal/notification"
+	"homolog/internal/reporting"
 	"homolog/internal/repository"
 	"homolog/internal/storage"
 )
@@ -140,35 +141,43 @@ func (h *SuperAdminHandler) ListAccounts(w http.ResponseWriter, r *http.Request)
 func (h *SuperAdminHandler) CreateAccount(w http.ResponseWriter, r *http.Request) {
 	user := GetSessionUser(r.Context())
 	var req struct {
-		GroupName     string `json:"group_name"`
-		ContractRef   string `json:"contract_ref"`
-		BillingEmail  string `json:"billing_email"`
-		BillingPhone  string `json:"billing_phone"`
-		PlanCode      string `json:"plan_code"`
-		BillingCycle  string `json:"billing_cycle"`
-		AmountDZD     int64  `json:"amount_dzd"`
-		CustomMonths  int    `json:"custom_months"`
-		GraceDays     int    `json:"grace_period_days"`
-		Notes         string `json:"notes"`
-		CreateInvoice bool   `json:"create_invoice"`
+		GroupName          string `json:"group_name"`
+		ContractRef        string `json:"contract_ref"`
+		BillingEmail       string `json:"billing_email"`
+		BillingPhone       string `json:"billing_phone"`
+		PlanCode           string `json:"plan_code"`
+		BillingCycle       string `json:"billing_cycle"`
+		AmountDZD          int64  `json:"amount_dzd"`
+		CustomMonths       int    `json:"custom_months"`
+		GraceDays          int    `json:"grace_period_days"`
+		Notes              string `json:"notes"`
+		CreateInvoice      bool   `json:"create_invoice"`
+		EQMSEnabled        *bool  `json:"eqms_enabled"`
+		AIAssistantEnabled *bool  `json:"ai_assistant_enabled"`
+		FTSEnabled         *bool  `json:"fts_enabled"`
+		MultiUnitDTEnabled *bool  `json:"multi_unit_dt_enabled"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.GroupName) == "" {
 		writeJSONError(w, http.StatusBadRequest, "Nom du groupe requis")
 		return
 	}
 	acc, err := h.repo.CreateAccount(r.Context(), repository.CreateAccountInput{
-		GroupName:     strings.TrimSpace(req.GroupName),
-		ContractRef:   strings.TrimSpace(req.ContractRef),
-		BillingEmail:  strings.TrimSpace(req.BillingEmail),
-		BillingPhone:  strings.TrimSpace(req.BillingPhone),
-		PlanCode:      domain.PlanCode(req.PlanCode),
-		BillingCycle:  domain.BillingCycle(req.BillingCycle),
-		AmountDZD:     req.AmountDZD,
-		CustomMonths:  req.CustomMonths,
-		GraceDays:     req.GraceDays,
-		Notes:         strings.TrimSpace(req.Notes),
-		ValidatedBy:   user.UserID,
-		CreateInvoice: req.CreateInvoice,
+		GroupName:          strings.TrimSpace(req.GroupName),
+		ContractRef:        strings.TrimSpace(req.ContractRef),
+		BillingEmail:       strings.TrimSpace(req.BillingEmail),
+		BillingPhone:       strings.TrimSpace(req.BillingPhone),
+		PlanCode:           domain.PlanCode(req.PlanCode),
+		BillingCycle:       domain.BillingCycle(req.BillingCycle),
+		AmountDZD:          req.AmountDZD,
+		CustomMonths:       req.CustomMonths,
+		GraceDays:          req.GraceDays,
+		Notes:              strings.TrimSpace(req.Notes),
+		ValidatedBy:        user.UserID,
+		CreateInvoice:      req.CreateInvoice,
+		EQMSEnabled:        req.EQMSEnabled,
+		AIAssistantEnabled: req.AIAssistantEnabled,
+		FTSEnabled:         req.FTSEnabled,
+		MultiUnitDTEnabled: req.MultiUnitDTEnabled,
 	})
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
@@ -294,7 +303,34 @@ func (h *SuperAdminHandler) ProvisionUnit(w http.ResponseWriter, r *http.Request
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusCreated, unit)
+	if h.pool != nil {
+		SeedOfficialRegulatoryWatchForOrg(r.Context(), h.pool, unit.ID)
+	}
+
+	// Envoi email de bienvenue optionnel si SMTP configuré (non-bloquant)
+	accessURL := "https://" + unit.Subdomain
+	if strings.TrimSpace(unit.CustomDomain) != "" {
+		accessURL = "https://" + strings.TrimSpace(unit.CustomDomain)
+	} else if strings.TrimSpace(unit.SiloBaseURL) != "" {
+		accessURL = strings.TrimSpace(unit.SiloBaseURL)
+	}
+	welcomeBody := fmt.Sprintf(
+		"Bonjour %s,\n\nVotre espace SANAD PHARMA pour l'unité « %s » a été activé par l'administrateur SaaS.\n\nURL d'accès : %s/app\nIdentifiant : %s\nMot de passe initial : %s\n\nPar mesure de sécurité GxP / 21 CFR Part 11, pensez à activer votre double authentification (2FA TOTP) dès votre première connexion.\n\nCordialement,\nÉquipe SANAD PHARMA",
+		strings.TrimSpace(req.AdminFirstName), unit.LegalName, accessURL, strings.TrimSpace(req.AdminEmail), req.AdminPassword,
+	)
+	welcomeSent, _ := notification.SendOptionalEmail(strings.TrimSpace(req.AdminEmail), "[SANAD PHARMA] Activation de votre espace laboratoire", welcomeBody)
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(struct {
+		*domain.SaaSUnit
+		AccessURL        string `json:"access_url"`
+		WelcomeEmailSent bool   `json:"welcome_email_sent"`
+	}{
+		SaaSUnit:         unit,
+		AccessURL:        accessURL + "/app",
+		WelcomeEmailSent: welcomeSent,
+	})
 }
 
 // UpdateUnit met à jour les overrides d'options, le domaine personnalisé et le statut actif d'une unité.
@@ -480,6 +516,132 @@ func (h *SuperAdminHandler) UpdateLeadStatus(w http.ResponseWriter, r *http.Requ
 	writeJSON(w, http.StatusOK, map[string]string{"status": req.Status})
 }
 
+// IssueLeadQuote émet un devis / proforma DZD pour une demande d'enregistrement et passe son statut à quote_sent.
+func (h *SuperAdminHandler) IssueLeadQuote(w http.ResponseWriter, r *http.Request) {
+	leadID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant lead invalide")
+		return
+	}
+	var req struct {
+		AmountDZD int64  `json:"amount_dzd"`
+		ValidDays int    `json:"valid_days"`
+		Notes     string `json:"notes"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.AmountDZD <= 0 {
+		writeJSONError(w, http.StatusBadRequest, "Montant du devis (DZD > 0) requis")
+		return
+	}
+	lead, err := h.repo.GetPublicLeadByID(r.Context(), leadID)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "Demande introuvable")
+		return
+	}
+	quoteNum, err := h.repo.IssueLeadQuote(r.Context(), leadID, req.AmountDZD, req.ValidDays, req.Notes)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if req.ValidDays <= 0 {
+		req.ValidDays = 30
+	}
+
+	toEmail, _ := lead["email"].(string)
+	company, _ := lead["company_name"].(string)
+	plan, _ := lead["requested_plan"].(string)
+	cycle, _ := lead["requested_billing_cycle"].(string)
+	subject := fmt.Sprintf("[SANAD PHARMA] Devis / Proforma %s — %s", quoteNum, company)
+	body := fmt.Sprintf(
+		"Bonjour %v,\n\nSuite à votre demande d'enregistrement SANAD PHARMA, veuillez trouver votre proposition tarifaire :\n\nRéférence Devis : %s\nLaboratoire : %s\nForfait : %s (%s)\nMontant HT : %d DZD\nValidité : %d jours\n\nConditions / Notes :\n%s\n\nDès réception de votre accord (réponse à cet email), notre équipe procédera à l'activation de votre espace.\n\nCordialement,\nÉquipe SANAD PHARMA",
+		lead["full_name"], quoteNum, company, plan, cycle, req.AmountDZD, req.ValidDays, req.Notes,
+	)
+	emailSent, _ := notification.SendOptionalEmail(toEmail, subject, body)
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"quote_number": quoteNum,
+		"amount_dzd":   req.AmountDZD,
+		"valid_days":   req.ValidDays,
+		"status":       "quote_sent",
+		"email_sent":   emailSent,
+	})
+}
+
+// RenderLeadQuoteHTML génère la Facture Proforma (Devis DZD) au format PDF conforme à la réglementation algérienne.
+func (h *SuperAdminHandler) RenderLeadQuoteHTML(w http.ResponseWriter, r *http.Request) {
+	leadID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant lead invalide")
+		return
+	}
+	lead, err := h.repo.GetPublicLeadByID(r.Context(), leadID)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "Demande introuvable")
+		return
+	}
+	quoteNum, _ := lead["quote_number"].(string)
+	if quoteNum == "" {
+		quoteNum = "BROUILLON"
+	}
+	amountDZD, _ := lead["quote_amount_dzd"].(int64)
+	validDays, _ := lead["quote_valid_days"].(int)
+	company, _ := lead["company_name"].(string)
+	fullName, _ := lead["full_name"].(string)
+	email, _ := lead["email"].(string)
+	phone, _ := lead["phone"].(string)
+	plan, _ := lead["requested_plan"].(string)
+	cycle, _ := lead["requested_billing_cycle"].(string)
+	mode, _ := lead["deployment_mode"].(string)
+	notes, _ := lead["quote_notes"].(string)
+
+	optsMap, _ := lead["requested_options"].(map[string]any)
+	var optList []string
+	if optsMap["eqms_enabled"] == true {
+		optList = append(optList, "SMQ ISO 13485:2016 (eQMS)")
+	}
+	if optsMap["fts_enabled"] == true {
+		optList = append(optList, "Recherche Plein Texte Bilingue FR/AR")
+	}
+	if optsMap["ai_assistant_enabled"] == true {
+		optList = append(optList, "Assistant IA Réglementaire")
+	}
+	if optsMap["multi_unit_dt_enabled"] == true {
+		optList = append(optList, "Gouvernance Multi-Unités DT Groupe")
+	}
+	optsStr := "Socle standard"
+	if len(optList) > 0 {
+		optsStr = strings.Join(optList, " • ")
+	}
+
+	issuedAt := time.Now()
+	if t, ok := lead["quote_sent_at"].(*time.Time); ok && t != nil {
+		issuedAt = *t
+	}
+
+	pdfBytes, err := reporting.GenerateAlgerianProformaPDF(reporting.ProformaInput{
+		QuoteNumber:    quoteNum,
+		IssuedAt:       issuedAt,
+		ValidDays:      validDays,
+		ClientCompany:  company,
+		ClientContact:  fullName,
+		ClientEmail:    email,
+		ClientPhone:    phone,
+		PlanCode:       plan,
+		BillingCycle:   cycle,
+		DeploymentMode: mode,
+		OptionsSummary: optsStr,
+		AmountHTDZD:    amountDZD,
+		Notes:          notes,
+	})
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Erreur génération PDF proforma: "+err.Error())
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=\"Proforma_%s.pdf\"", quoteNum))
+	_, _ = w.Write(pdfBytes)
+}
+
 // ListDTUsersByAccount liste les DT d'un compte groupe pour gérer leurs accès multi-unités.
 func (h *SuperAdminHandler) ListDTUsersByAccount(w http.ResponseWriter, r *http.Request) {
 	accountID, err := uuid.Parse(chi.URLParam(r, "id"))
@@ -554,6 +716,27 @@ func (h *SuperAdminHandler) GetMySubscription(w http.ResponseWriter, r *http.Req
 		"invoices":            invoices,
 		"relances":            relances,
 	})
+}
+
+// GetTenantOnboardingStatus retourne la progression des 5 étapes de démarrage pour un nouveau laboratoire.
+func (h *SuperAdminHandler) GetTenantOnboardingStatus(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if user == nil || user.OrganizationID == uuid.Nil {
+		writeJSONError(w, http.StatusUnauthorized, "Session tenant requise")
+		return
+	}
+	switch user.Role {
+	case string(domain.RoleAdminLaboratoire), string(domain.RoleDirecteurTechnique), "pharmacien_assistant":
+	default:
+		writeJSONError(w, http.StatusForbidden, "Réservé à l'Administrateur Laboratoire ou au Directeur Technique")
+		return
+	}
+	status, err := h.repo.GetTenantOnboardingStatus(r.Context(), user.OrganizationID, user.UserID)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, status)
 }
 
 // UploadPaymentProof permet à l'admin_laboratoire ou DT de téléverser une preuve de paiement (virement/chèque).
@@ -1154,12 +1337,14 @@ func (h *SuperAdminHandler) SyncSilo(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	syncUsers, _ := h.repo.ListUnitUsersForSiloSync(r.Context(), unitID)
 	policy := domain.SiloSyncPolicyPayload{
 		Status:             string(status),
 		EQMSEnabled:        features.EQMSEnabled,
 		AIAssistantEnabled: features.AIAssistantEnabled,
 		FTSEnabled:         features.FTSEnabled,
 		StorageQuotaBytes:  unit.StorageQuotaBytes,
+		Users:              syncUsers,
 	}
 	if sub != nil {
 		policy.MaxUsers = sub.MaxUsers

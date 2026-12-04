@@ -23,15 +23,18 @@ func NewPublicLeadHandler(pool *pgxpool.Pool) *PublicLeadHandler {
 
 // PublicLeadRequest représente la charge utile d'une demande issue du portail SPA.
 type PublicLeadRequest struct {
-	LeadType           string `json:"lead_type"`
-	FullName           string `json:"full_name"`
-	Email              string `json:"email"`
-	OrganizationName   string `json:"organization_name"`
-	RoleTitle          string `json:"role_title"`
-	Phone              string `json:"phone"`
-	DeploymentInterest string `json:"deployment_interest"`
-	Language           string `json:"language"`
-	Message            string `json:"message"`
+	LeadType              string          `json:"lead_type"`
+	FullName              string          `json:"full_name"`
+	Email                 string          `json:"email"`
+	OrganizationName      string          `json:"organization_name"`
+	RoleTitle             string          `json:"role_title"`
+	Phone                 string          `json:"phone"`
+	DeploymentInterest    string          `json:"deployment_interest"`
+	RequestedPlan         string          `json:"requested_plan"`
+	RequestedBillingCycle string          `json:"requested_billing_cycle"`
+	RequestedOptions      json.RawMessage `json:"requested_options"`
+	Language              string          `json:"language"`
+	Message               string          `json:"message"`
 }
 
 // SubmitLead valide et enregistre une demande de démonstration, contact ou pré-onboarding.
@@ -59,8 +62,25 @@ func (h *PublicLeadHandler) SubmitLead(w http.ResponseWriter, r *http.Request) {
 	req.RoleTitle = strings.TrimSpace(req.RoleTitle)
 	req.Phone = strings.TrimSpace(req.Phone)
 	req.DeploymentInterest = strings.ToLower(strings.TrimSpace(req.DeploymentInterest))
+	req.RequestedPlan = strings.ToLower(strings.TrimSpace(req.RequestedPlan))
+	req.RequestedBillingCycle = strings.ToLower(strings.TrimSpace(req.RequestedBillingCycle))
 	req.Language = strings.ToLower(strings.TrimSpace(req.Language))
 	req.Message = strings.TrimSpace(req.Message)
+
+	switch req.RequestedPlan {
+	case "", "core_rim", "suite_eqms", "groupe_multi":
+	default:
+		req.RequestedPlan = ""
+	}
+	switch req.RequestedBillingCycle {
+	case "", "trial", "monthly", "annual", "multi_year":
+	default:
+		req.RequestedBillingCycle = ""
+	}
+	optsJSON := "{}"
+	if len(req.RequestedOptions) > 0 && json.Valid(req.RequestedOptions) {
+		optsJSON = string(req.RequestedOptions)
+	}
 
 	if req.FullName == "" || len(req.FullName) < 2 {
 		writeJSONError(w, http.StatusBadRequest, "Le nom complet est obligatoire")
@@ -85,10 +105,12 @@ func (h *PublicLeadHandler) SubmitLead(w http.ResponseWriter, r *http.Request) {
 		_, err := h.pool.Exec(r.Context(), `
 			INSERT INTO public_leads (
 				id, lead_type, full_name, email, organization_name, role_title,
-				phone, deployment_interest, language, message, ip_address, user_agent
-			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+				phone, deployment_interest, requested_plan, requested_billing_cycle, requested_options,
+				language, message, ip_address, user_agent
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13, $14, $15)
 		`, leadID, req.LeadType, req.FullName, req.Email, req.OrganizationName, req.RoleTitle,
-			req.Phone, req.DeploymentInterest, req.Language, req.Message, ip, ua)
+			req.Phone, req.DeploymentInterest, req.RequestedPlan, req.RequestedBillingCycle, optsJSON,
+			req.Language, req.Message, ip, ua)
 		if err != nil {
 			log.Printf("[PORTAL LEAD ERROR] %v", err)
 			writeJSONError(w, http.StatusInternalServerError, "Erreur lors de l'enregistrement de votre demande")

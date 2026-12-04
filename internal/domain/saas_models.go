@@ -218,14 +218,25 @@ type SiloMetricsPayload struct {
 	Version          string `json:"version"`
 }
 
+// SiloSyncUser représente un compte utilisateur synchronisé du Control Plane vers un Silo dédié (hash Argon2id uniquement).
+type SiloSyncUser struct {
+	Email        string `json:"email"`
+	PasswordHash string `json:"password_hash"`
+	FirstName    string `json:"first_name"`
+	LastName     string `json:"last_name"`
+	Role         string `json:"role"`
+	IsActive     bool   `json:"is_active"`
+}
+
 // SiloSyncPolicyPayload représente la politique d'abonnement poussée par le Control Plane vers un Silo.
 type SiloSyncPolicyPayload struct {
-	Status             string `json:"status"`
-	EQMSEnabled        bool   `json:"eqms_enabled"`
-	AIAssistantEnabled bool   `json:"ai_assistant_enabled"`
-	FTSEnabled         bool   `json:"fts_enabled"`
-	MaxUsers           int    `json:"max_users"`
-	StorageQuotaBytes  int64  `json:"storage_quota_bytes"`
+	Status             string         `json:"status"`
+	EQMSEnabled        bool           `json:"eqms_enabled"`
+	AIAssistantEnabled bool           `json:"ai_assistant_enabled"`
+	FTSEnabled         bool           `json:"fts_enabled"`
+	MaxUsers           int            `json:"max_users"`
+	StorageQuotaBytes  int64          `json:"storage_quota_bytes"`
+	Users              []SiloSyncUser `json:"users,omitempty"`
 }
 
 // SubscriptionInvoice représente une facture DZD et sa preuve de paiement.

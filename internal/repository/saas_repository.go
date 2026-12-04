@@ -171,18 +171,22 @@ func (r *SaaSRepository) GetLatestSubscription(ctx context.Context, accountID uu
 
 // CreateAccountInput définit les champs de création d'un Compte Groupe + abonnement initial.
 type CreateAccountInput struct {
-	GroupName     string
-	ContractRef   string
-	BillingEmail  string
-	BillingPhone  string
-	PlanCode      domain.PlanCode
-	BillingCycle  domain.BillingCycle
-	AmountDZD     int64
-	CustomMonths  int
-	GraceDays     int
-	Notes         string
-	ValidatedBy   uuid.UUID
-	CreateInvoice bool
+	GroupName          string
+	ContractRef        string
+	BillingEmail       string
+	BillingPhone       string
+	PlanCode           domain.PlanCode
+	BillingCycle       domain.BillingCycle
+	AmountDZD          int64
+	CustomMonths       int
+	GraceDays          int
+	Notes              string
+	ValidatedBy        uuid.UUID
+	CreateInvoice      bool
+	EQMSEnabled        *bool
+	AIAssistantEnabled *bool
+	FTSEnabled         *bool
+	MultiUnitDTEnabled *bool
 }
 
 // CreateAccount crée un Compte Groupe, son abonnement initial et éventuellement sa première facture DZD.
@@ -194,6 +198,22 @@ func (r *SaaSRepository) CreateAccount(ctx context.Context, in CreateAccountInpu
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	defaults := domain.GetPlanDefaults(in.PlanCode)
+	eqmsEnabled := defaults.EQMSEnabled
+	if in.EQMSEnabled != nil {
+		eqmsEnabled = *in.EQMSEnabled
+	}
+	aiEnabled := defaults.AIAssistantEnabled
+	if in.AIAssistantEnabled != nil {
+		aiEnabled = *in.AIAssistantEnabled
+	}
+	ftsEnabled := defaults.FTSEnabled
+	if in.FTSEnabled != nil {
+		ftsEnabled = *in.FTSEnabled
+	}
+	multiDTEnabled := defaults.MultiUnitDTEnabled
+	if in.MultiUnitDTEnabled != nil {
+		multiDTEnabled = *in.MultiUnitDTEnabled
+	}
 	now := time.Now().UTC()
 	expiresAt := domain.ComputeCycleExpiry(now, in.BillingCycle, in.CustomMonths)
 	graceDays := in.GraceDays
@@ -233,7 +253,7 @@ func (r *SaaSRepository) CreateAccount(ctx context.Context, in CreateAccountInpu
 			eqms_enabled, ai_assistant_enabled, fts_enabled, multi_unit_dt_enabled, auto_renew, validated_by, validated_at, created_at
 	`, acc.ID, string(in.PlanCode), string(in.BillingCycle), amountDZD, now, expiresAt, graceDays,
 		defaults.MaxUnits, defaults.MaxUsers, defaults.StorageQuotaBytes,
-		defaults.EQMSEnabled, defaults.AIAssistantEnabled, defaults.FTSEnabled, defaults.MultiUnitDTEnabled,
+		eqmsEnabled, aiEnabled, ftsEnabled, multiDTEnabled,
 		in.ValidatedBy,
 	).Scan(
 		&sub.ID, &sub.SaaSAccountID, &sub.PlanCode, &sub.BillingCycle, &sub.AmountDZD,
@@ -626,7 +646,57 @@ func (r *SaaSRepository) ApplyLocalSiloPolicy(ctx context.Context, p domain.Silo
 		return err
 	}
 
+	if len(p.Users) > 0 {
+		var targetOrgID uuid.UUID
+		if err := tx.QueryRow(ctx, `SELECT id FROM organizations ORDER BY created_at ASC LIMIT 1`).Scan(&targetOrgID); err == nil {
+			for _, u := range p.Users {
+				email := strings.ToLower(strings.TrimSpace(u.Email))
+				if email == "" || strings.TrimSpace(u.PasswordHash) == "" || u.Role == "super_admin_editeur" {
+					continue
+				}
+				_, err = tx.Exec(ctx, `
+					INSERT INTO users (organization_id, email, password_hash, first_name, last_name, role, is_active)
+					VALUES ($1, $2, $3, $4, $5, $6, $7)
+					ON CONFLICT ON CONSTRAINT uq_org_email DO UPDATE
+					SET password_hash = EXCLUDED.password_hash,
+					    first_name = EXCLUDED.first_name,
+					    last_name = EXCLUDED.last_name,
+					    role = EXCLUDED.role,
+					    is_active = EXCLUDED.is_active,
+					    updated_at = NOW()
+				`, targetOrgID, email, u.PasswordHash, u.FirstName, u.LastName, u.Role, u.IsActive)
+				if err != nil {
+					return err
+				}
+			}
+		}
+	}
+
 	return tx.Commit(ctx)
+}
+
+// ListUnitUsersForSiloSync retourne les utilisateurs d'une unité (hors super_admin_editeur) pour synchronisation vers un Silo dédié.
+func (r *SaaSRepository) ListUnitUsersForSiloSync(ctx context.Context, orgID uuid.UUID) ([]domain.SiloSyncUser, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT email, password_hash, first_name, last_name, role, is_active
+		FROM users
+		WHERE organization_id = $1 AND role <> 'super_admin_editeur'
+		ORDER BY created_at ASC
+	`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var users []domain.SiloSyncUser
+	for rows.Next() {
+		var u domain.SiloSyncUser
+		if err := rows.Scan(&u.Email, &u.PasswordHash, &u.FirstName, &u.LastName, &u.Role, &u.IsActive); err != nil {
+			return nil, err
+		}
+		users = append(users, u)
+	}
+	return users, rows.Err()
 }
 
 // GetTenantStatusAndFeatures retourne l'état effectif de l'abonnement et les feature flags résolus pour une organisation.
@@ -1160,7 +1230,11 @@ func (r *SaaSRepository) ListDTUsersByAccount(ctx context.Context, accountID uui
 func (r *SaaSRepository) ListPublicLeads(ctx context.Context) ([]map[string]any, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT id, lead_type, full_name, email, COALESCE(organization_name,''), COALESCE(role_title,''),
-		       COALESCE(phone,''), COALESCE(deployment_interest,''), COALESCE(message,''), COALESCE(status,'new'), created_at
+		       COALESCE(phone,''), COALESCE(deployment_interest,''), COALESCE(requested_plan,''),
+		       COALESCE(requested_billing_cycle,''), COALESCE(requested_options,'{}'::jsonb),
+		       COALESCE(message,''), COALESCE(status,'new'),
+		       COALESCE(quote_number,''), COALESCE(quote_amount_dzd,0), COALESCE(quote_valid_days,30),
+		       COALESCE(quote_notes,''), quote_sent_at, quote_accepted_at, created_at
 		FROM public_leads
 		ORDER BY created_at DESC
 		LIMIT 100
@@ -1173,30 +1247,135 @@ func (r *SaaSRepository) ListPublicLeads(ctx context.Context) ([]map[string]any,
 	var leads []map[string]any
 	for rows.Next() {
 		var id uuid.UUID
-		var ltype, name, email, company, roleTitle, phone, mode, msg, status string
+		var ltype, name, email, company, roleTitle, phone, mode, reqPlan, reqCycle, msg, status string
+		var quoteNum, quoteNotes string
+		var quoteAmount int64
+		var quoteValidDays int
+		var quoteSentAt, quoteAcceptedAt *time.Time
+		var reqOpts map[string]any
 		var createdAt time.Time
-		if err := rows.Scan(&id, &ltype, &name, &email, &company, &roleTitle, &phone, &mode, &msg, &status, &createdAt); err != nil {
+		if err := rows.Scan(
+			&id, &ltype, &name, &email, &company, &roleTitle, &phone, &mode,
+			&reqPlan, &reqCycle, &reqOpts, &msg, &status,
+			&quoteNum, &quoteAmount, &quoteValidDays, &quoteNotes, &quoteSentAt, &quoteAcceptedAt,
+			&createdAt,
+		); err != nil {
 			return nil, err
 		}
 		leads = append(leads, map[string]any{
-			"id":              id,
-			"lead_type":       ltype,
-			"full_name":       name,
-			"email":           email,
-			"company_name":    company,
-			"role_title":      roleTitle,
-			"phone":           phone,
-			"deployment_mode": mode,
-			"message":         msg,
-			"status":          status,
-			"created_at":      createdAt,
+			"id":                      id,
+			"lead_type":               ltype,
+			"full_name":               name,
+			"email":                   email,
+			"company_name":            company,
+			"role_title":              roleTitle,
+			"phone":                   phone,
+			"deployment_mode":         mode,
+			"requested_plan":          reqPlan,
+			"requested_billing_cycle": reqCycle,
+			"requested_options":       reqOpts,
+			"message":                 msg,
+			"status":                  status,
+			"quote_number":            quoteNum,
+			"quote_amount_dzd":        quoteAmount,
+			"quote_valid_days":        quoteValidDays,
+			"quote_notes":             quoteNotes,
+			"quote_sent_at":           quoteSentAt,
+			"quote_accepted_at":       quoteAcceptedAt,
+			"created_at":              createdAt,
 		})
 	}
 	return leads, rows.Err()
 }
 
-// UpdatePublicLeadStatus met à jour le statut d'un lead vitrine (new -> contacted -> converted -> archived).
+// GetPublicLeadByID récupère un lead vitrine complet pour émission/rendu de devis.
+func (r *SaaSRepository) GetPublicLeadByID(ctx context.Context, leadID uuid.UUID) (map[string]any, error) {
+	var id uuid.UUID
+	var ltype, name, email, company, roleTitle, phone, mode, reqPlan, reqCycle, msg, status string
+	var quoteNum, quoteNotes string
+	var quoteAmount int64
+	var quoteValidDays int
+	var quoteSentAt, quoteAcceptedAt *time.Time
+	var reqOpts map[string]any
+	var createdAt time.Time
+	err := r.pool.QueryRow(ctx, `
+		SELECT id, lead_type, full_name, email, COALESCE(organization_name,''), COALESCE(role_title,''),
+		       COALESCE(phone,''), COALESCE(deployment_interest,''), COALESCE(requested_plan,''),
+		       COALESCE(requested_billing_cycle,''), COALESCE(requested_options,'{}'::jsonb),
+		       COALESCE(message,''), COALESCE(status,'new'),
+		       COALESCE(quote_number,''), COALESCE(quote_amount_dzd,0), COALESCE(quote_valid_days,30),
+		       COALESCE(quote_notes,''), quote_sent_at, quote_accepted_at, created_at
+		FROM public_leads WHERE id = $1
+	`, leadID).Scan(
+		&id, &ltype, &name, &email, &company, &roleTitle, &phone, &mode,
+		&reqPlan, &reqCycle, &reqOpts, &msg, &status,
+		&quoteNum, &quoteAmount, &quoteValidDays, &quoteNotes, &quoteSentAt, &quoteAcceptedAt,
+		&createdAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{
+		"id":                      id,
+		"lead_type":               ltype,
+		"full_name":               name,
+		"email":                   email,
+		"company_name":            company,
+		"role_title":              roleTitle,
+		"phone":                   phone,
+		"deployment_mode":         mode,
+		"requested_plan":          reqPlan,
+		"requested_billing_cycle": reqCycle,
+		"requested_options":       reqOpts,
+		"message":                 msg,
+		"status":                  status,
+		"quote_number":            quoteNum,
+		"quote_amount_dzd":        quoteAmount,
+		"quote_valid_days":        quoteValidDays,
+		"quote_notes":             quoteNotes,
+		"quote_sent_at":           quoteSentAt,
+		"quote_accepted_at":       quoteAcceptedAt,
+		"created_at":              createdAt,
+	}, nil
+}
+
+// IssueLeadQuote enregistre un Devis / Proforma DZD sur un lead et le passe au statut quote_sent.
+func (r *SaaSRepository) IssueLeadQuote(ctx context.Context, leadID uuid.UUID, amountDZD int64, validDays int, notes string) (string, error) {
+	if validDays <= 0 {
+		validDays = 30
+	}
+	quoteNum := fmt.Sprintf("DEV-%d-%s", time.Now().UTC().Year(), strings.ToUpper(leadID.String()[:6]))
+	_, err := r.pool.Exec(ctx, `
+		UPDATE public_leads
+		SET quote_number = CASE WHEN COALESCE(quote_number,'') = '' THEN $2 ELSE quote_number END,
+		    quote_amount_dzd = $3,
+		    quote_valid_days = $4,
+		    quote_notes = $5,
+		    quote_sent_at = NOW(),
+		    status = 'quote_sent'
+		WHERE id = $1
+	`, leadID, quoteNum, amountDZD, validDays, strings.TrimSpace(notes))
+	if err != nil {
+		return "", err
+	}
+	var savedNum string
+	_ = r.pool.QueryRow(ctx, `SELECT COALESCE(quote_number,'') FROM public_leads WHERE id = $1`, leadID).Scan(&savedNum)
+	if savedNum != "" {
+		quoteNum = savedNum
+	}
+	return quoteNum, nil
+}
+
+// UpdatePublicLeadStatus met à jour le statut d'un lead vitrine.
 func (r *SaaSRepository) UpdatePublicLeadStatus(ctx context.Context, leadID uuid.UUID, status string) error {
+	if status == "quote_accepted" {
+		_, err := r.pool.Exec(ctx, `
+			UPDATE public_leads
+			SET status = $2, quote_accepted_at = COALESCE(quote_accepted_at, NOW())
+			WHERE id = $1
+		`, leadID, status)
+		return err
+	}
 	_, err := r.pool.Exec(ctx, `UPDATE public_leads SET status = $2 WHERE id = $1`, leadID, status)
 	return err
 }
@@ -1221,4 +1400,90 @@ func (r *SaaSRepository) ResolveOrganizationByHost(ctx context.Context, host str
 		return nil, "", err
 	}
 	return &id, legalName, nil
+}
+
+// OnboardingStep représente une étape de l'assistant de démarrage client in-app.
+type OnboardingStep struct {
+	Key         string `json:"key"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Completed   bool   `json:"completed"`
+}
+
+// TenantOnboardingStatus représente la progression d'onboarding d'un nouveau laboratoire.
+type TenantOnboardingStatus struct {
+	CompletedCount int              `json:"completed_count"`
+	TotalCount     int              `json:"total_count"`
+	AllDone        bool             `json:"all_done"`
+	Steps          []OnboardingStep `json:"steps"`
+}
+
+// GetTenantOnboardingStatus calcule dynamiquement l'avancement des 5 étapes de démarrage du laboratoire.
+func (r *SaaSRepository) GetTenantOnboardingStatus(ctx context.Context, orgID, userID uuid.UUID) (*TenantOnboardingStatus, error) {
+	var hasEst, has2FA, hasTeam, hasProd, hasGED bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT
+			EXISTS (SELECT 1 FROM establishments WHERE organization_id = $1 AND COALESCE(name_fr, '') <> ''),
+			COALESCE((SELECT totp_enabled FROM users WHERE id = $2), FALSE),
+			(
+				(SELECT COUNT(*) FROM users WHERE organization_id = $1 AND is_active = TRUE) >= 2
+				OR EXISTS (
+					SELECT 1 FROM users WHERE organization_id = $1 AND is_active = TRUE AND role = 'directeur_technique'
+				)
+			),
+			(
+				EXISTS (SELECT 1 FROM medicines WHERE organization_id = $1)
+				OR EXISTS (SELECT 1 FROM medical_devices WHERE organization_id = $1)
+			),
+			EXISTS (SELECT 1 FROM ged_documents WHERE organization_id = $1)
+	`, orgID, userID).Scan(&hasEst, &has2FA, &hasTeam, &hasProd, &hasGED)
+	if err != nil {
+		return nil, err
+	}
+
+	steps := []OnboardingStep{
+		{
+			Key:         "establishment",
+			Title:       "Profil Établissement / Projet MIPH",
+			Description: "Renseignez votre laboratoire (ou projet en cours d'agrément MIPH) dans le référentiel.",
+			Completed:   hasEst,
+		},
+		{
+			Key:         "2fa",
+			Title:       "Sécurité 2FA TOTP (21 CFR Part 11)",
+			Description: "Activez la double authentification TOTP hors-ligne sur votre compte.",
+			Completed:   has2FA,
+		},
+		{
+			Key:         "team",
+			Title:       "Équipe RBAC & Directeur Technique (1.A.7)",
+			Description: "Créez au moins un collaborateur ou rattachez votre Pharmacien Directeur Technique.",
+			Completed:   hasTeam,
+		},
+		{
+			Key:         "product",
+			Title:       "Premier Produit ou Dispositif Médical",
+			Description: "Enregistrez votre premier médicament ou dispositif médical au référentiel.",
+			Completed:   hasProd,
+		},
+		{
+			Key:         "ged",
+			Title:       "Premier Document dans le Coffre-Fort GED",
+			Description: "Déposez une première pièce maîtresse (BPF / SMF / agrément) en GED.",
+			Completed:   hasGED,
+		},
+	}
+
+	completed := 0
+	for _, s := range steps {
+		if s.Completed {
+			completed++
+		}
+	}
+	return &TenantOnboardingStatus{
+		CompletedCount: completed,
+		TotalCount:     len(steps),
+		AllDone:        completed == len(steps),
+		Steps:          steps,
+	}, nil
 }

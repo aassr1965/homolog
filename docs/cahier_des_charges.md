@@ -1689,6 +1689,42 @@ Afin de répondre aux exigences spécifiques des fabricants et distributeurs de 
 
 ---
 
-## 15. Conclusion et Validation
+## 15. Module Optionnel « Sanad WMS/ERP » (Gestion des Stocks, Traçabilité & Fabrication BPF)
 
-Le présent cahier des charges constitue le socle fonctionnel et technique exhaustif de la plateforme **Sanad Pharma**. Il intègre l'état de l'art du droit pharmaceutique algérien, assure une traçabilité rigoureuse tout au long du cycle de vie du médicament (enregistrement, renouvellement, variations 1 à 34), et garantit l'alignement strict entre la gestion documentaire BPF, l'option **Sanad eQMS** et les impératifs réglementaires de l'ANPP.
+### 15.1 Positionnement Modulaire, Offre Optionnelle & Activation Multi-Tenant
+Afin de préserver la légèreté du socle réglementaire *Sanad Pharma Core* pour les laboratoires déjà équipés d'un ERP tiers, le module **Sanad WMS/ERP Pharmaceutique GxP** est conçu comme une **option activable à la carte par établissement** (couvrant à la fois les sites de **fabrication** et les activités d'**importation / distribution** de médicaments et dispositifs médicaux) :
+
+- **Pilotage par drapeau de fonctionnalité (*Feature Flag* par instance & par tenant) :** Activation via `ENABLE_STOCK_MODULE=true|false` et le paramètre `stock_enabled` dans `organizations` / `tenant_regulatory_settings`. Lorsque l'option est désactivée, l'onglet **Stocks** est masqué dans *Pharma Explorer* et les routes `/api/v1/stock/*` retournent `403 Forbidden`.
+- **Architecture 100 % logicielle sans driver matériel :** Import CSV/JSON pour les relevés de sondes de température, saisie contrôlée avec tolérances pour les pesées, compatibilité native avec les douchettes USB en émulation clavier (GS1 DataMatrix), et impression PDF navigateur + export `.zpl` pour les étiquettes.
+- **Intégration native GxP :** Réutilisation intégrale du coffre-fort **Sanad Vault (CAS SHA-256)**, de la piste d'audit **ALCOA+** inviolable (valeurs avant/après + motif obligatoire), de la signature électronique **21 CFR Part 11** et de la séparation des tâches (**SoD**).
+
+### 15.2 Gestion des Stocks, Contenants (SSCC), FEFO & Statuts Qualité Bloquants
+- **Typologie complète :** Principes Actifs (API), Excipients, Articles de conditionnement (primaires, secondaires, notices), Produits semi-finis, Produits finis (`medicines`), Dispositifs Médicaux (`medical_devices`) et Réactifs/Étalons CQ.
+- **Granularité Lot & Contenant (`SSCC` / Fût / Colis) :** Attribution d'un lot interne unique lié au lot fournisseur dès la réception ; suivi physique par contenant **obligatoire** pour les matières premières, articles de conditionnement et substances contrôlées, et **optionnel** pour les produits finis/DM non sérialisés.
+- **Moteur de statuts bloquants :** `QUARANTAINE`, `EN_ANALYSE`, `LIBÉRÉ`, `QUARANTAINE_RECONTROLE`, `BLOQUÉ_EXCURSION`, `BLOQUÉ_RAPPEL`, `REFUSÉ`, `EXPIRÉ`, `À_DÉTRUIRE`, `DÉTRUIT`. Interdiction informatique stricte de prélever pour la fabrication ou d'expédier tout lot/contenant non `LIBÉRÉ`.
+- **Allocation FEFO, Recontrôle (`Retest Date`) & Shelf-life résiduel :**
+  - Tri automatique **FEFO** (*First Expired, First Out*, puis FIFO à date égale).
+  - Job automatique de surveillance basculant en `QUARANTAINE_RECONTROLE` les matières premières atteignant leur `retest_date` et en `EXPIRÉ` les lots périmés.
+  - Contrôle de durée de vie résiduelle (*Shelf-life*) paramétrable par client (ex. ≥ 75 % ou ≥ 12 mois) à l'expédition.
+- **Put-away dirigé & Chaîne du froid :** Affectation selon les contraintes thermiques (`15–25°C`, `2–8°C`, congélation), hygrométriques, inflammables et coffres sécurisés. Ingestion des relevés de température (CSV/JSON/manuel) avec **blocage automatique** (`BLOQUÉ_EXCURSION`) des lots de la zone en cas de dépassement hors tolérance ; déblocage uniquement après investigation AQ et signature **PDT (21 CFR Part 11)**.
+
+### 15.3 Régime Spécifique des Psychotropes & Stupéfiants (Décret exécutif n° 19-379)
+- **Classification réglementaire stricte :** Distinction `STUPEFIANT`, `PSYCHOTROPE` (Listes I/II/III) et `PRECURSEUR`, avec coffres/emplacements à accès restreint.
+- **Double validation 4-Yeux (Maker-Checker 21 CFR Part 11) :** Tout mouvement (réception, transfert, pesée, expédition, destruction) initié par un opérateur habilité passe en statut `EN_ATTENTE_VISA_PSYCHOTROPE` et requiert la validation électronique (mot de passe + 2FA TOTP) du **Pharmacien Directeur Technique** ou de son Pharmacien Assistant dûment délégué.
+- **Tolérance zéro & Registre officiel :** Blocage immédiat du coffre/lot et ouverture d'alerte AQ en cas d'écart d'inventaire ; rattachement obligatoire des bons de commande/autorisations d'acquisition ou de cession ; édition du **Registre officiel coté/chronologique** (entrées, sorties, solde exact, n° de lot, visas) opposable aux inspections ANPP/DSP.
+
+### 15.4 Contrôle Qualité (LIMS léger), Échantillonnage & Fabrication (Pesée / eBMR)
+- **Échantillonnage statistique ($\sqrt{n} + 1$) & Échantillothèque :** Calcul automatique des prélèvements selon la qualification fournisseur (*normal / réduit / renforcé*), déduction automatique vers l'emplacement `ECHANTILLOTHEQUE_CQ` (conservation ≥ 1 an après péremption ou 5 ans après libération) et génération du **Certificat d'Analyse (CoA)** produit fini.
+- **Nomenclatures (BOM) & Centrale de pesée :** Formules maîtresses versionnées approuvées QA avec **correction automatique de charge** selon le titre (`potency_percent`) et l'humidité du lot d'API ; scan obligatoire du contenant source avant pesée ; contrôle des tolérances min/max et **réconciliation des rendements** (blocage + déviation si hors tolérance).
+- **Vide de ligne (*Line Clearance*) :** Checklist informatique signée (nettoyage et absence d'articles imprimés résiduels : étuis, notices, étiquettes) obligatoire avant tout démarrage de lot de fabrication ou de conditionnement.
+
+### 15.5 Traçabilité Totale (GS1 / SSCC), Généalogie, Rappels 24h & Spécificités Algérie
+- **GS1 DataMatrix & Agrégation :** Décodage natif des AI `(01)` GTIN, `(10)` Lot, `(17)` Péremption et `(21)` Série, avec hiérarchie d'agrégation `Boîte ➔ Carton ➔ Palette (SSCC)` et génération d'étiquettes imprimables (PDF / `.zpl`).
+- **Généalogie & *Mock Recall* :** Arbre complet en temps réel (`Contenants MP/AC ➔ Semi-fini ➔ Produit Fini ➔ Clients / 69 Wilayas`), connexion directe à `lot_releases` (DCE), **Autorisations Préalables d'Importation (API MIPH)** et `lot_recalls` (gel atomique `BLOQUÉ_RAPPEL` sous 24h + exercices de rappel simulé chronométrés).
+- **Retours & Documents bilingues FR/AR :** Réception obligatoire des retours clients en `QUARANTAINE_RETOUR` (décision AQ/PDT requise) et édition bilingue FR/AR des documents logistiques et commerciaux conformes à la fiscalité algérienne (sans TAP).
+
+---
+
+## 16. Conclusion et Validation
+
+Le présent cahier des charges constitue le socle fonctionnel et technique exhaustif de la plateforme **Sanad Pharma**. Il intègre l'état de l'art du droit pharmaceutique algérien, assure une traçabilité rigoureuse tout au long du cycle de vie du médicament (enregistrement, renouvellement, variations 1 à 34), et garantit l'alignement strict entre la gestion documentaire BPF, les options **Sanad eQMS** et **Sanad WMS/ERP**, et les impératifs réglementaires de l'ANPP.

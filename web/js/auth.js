@@ -775,7 +775,11 @@ const mockAuditTrail = [
                 const mainTb = document.getElementById('main-toolbar');
                 if (mainTb) mainTb.style.display = '';
                 document.querySelectorAll('.btn-urgent, #search-box, #pvt-btn-anpp, #pvt-btn-wf').forEach(el => {
-                    el.style.display = '';
+                    if (el.classList.contains('btn-urgent') && typeof hasPermission === 'function' && !hasPermission('DOSSIER_VIEW')) {
+                        el.style.display = 'none';
+                    } else {
+                        el.style.display = '';
+                    }
                 });
                 const gotoBtn = document.getElementById('txt-goto-btn')?.closest('button');
                 if (gotoBtn) gotoBtn.style.display = '';
@@ -858,6 +862,9 @@ const mockAuditTrail = [
             }
             if (typeof refreshCorporateBadgeCount === 'function' && typeof hasPermission === 'function' && hasPermission('REF_VIEW')) {
                 refreshCorporateBadgeCount();
+            }
+            if (typeof refreshTenantOnboardingBadge === 'function') {
+                refreshTenantOnboardingBadge();
             }
         }
 

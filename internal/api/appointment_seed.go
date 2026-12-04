@@ -11,14 +11,18 @@ import (
 	"homolog/internal/database"
 )
 
-// SeedInitialRegulatoryWatchAndAppointments injecte le corpus juridique algérien officiel et des créneaux ANPP
-func SeedInitialRegulatoryWatchAndAppointments(ctx context.Context, pool *pgxpool.Pool, orgSlug string) {
-	database.SyncGuidelinePDFsToDB(ctx, pool)
+// SeedOfficialRegulatoryWatchForSlug injecte le corpus juridique officiel (JORADP + 19 Guidelines ANPP) pour un slug d'organisation.
+func SeedOfficialRegulatoryWatchForSlug(ctx context.Context, pool *pgxpool.Pool, orgSlug string) {
 	var orgID uuid.UUID
-	err := pool.QueryRow(ctx, "SELECT id FROM organizations WHERE slug = $1", orgSlug).Scan(&orgID)
-	if err != nil {
+	if err := pool.QueryRow(ctx, "SELECT id FROM organizations WHERE slug = $1", orgSlug).Scan(&orgID); err != nil {
 		return
 	}
+	SeedOfficialRegulatoryWatchForOrg(ctx, pool, orgID)
+}
+
+// SeedOfficialRegulatoryWatchForOrg injecte le corpus juridique algérien officiel (JORADP + 19 Guidelines ANPP) pour une organisation donnée.
+func SeedOfficialRegulatoryWatchForOrg(ctx context.Context, pool *pgxpool.Pool, orgID uuid.UUID) {
+	database.SyncGuidelinePDFsToDB(ctx, pool)
 
 	// 1. Injection des Textes Légaux Officiels de Référence (Corpus Pharmaceutique JORADP)
 	texts := []struct {
@@ -121,6 +125,15 @@ func SeedInitialRegulatoryWatchAndAppointments(ctx context.Context, pool *pgxpoo
 			}
 		}
 	}
+}
+
+// SeedInitialRegulatoryWatchAndAppointments injecte le corpus juridique officiel et des créneaux ANPP de démonstration.
+func SeedInitialRegulatoryWatchAndAppointments(ctx context.Context, pool *pgxpool.Pool, orgSlug string) {
+	var orgID uuid.UUID
+	if err := pool.QueryRow(ctx, "SELECT id FROM organizations WHERE slug = $1", orgSlug).Scan(&orgID); err != nil {
+		return
+	}
+	SeedOfficialRegulatoryWatchForOrg(ctx, pool, orgID)
 
 	// 2. Injection de rendez-vous de démonstration (Séances ANPP avec compte à rebours)
 	var dossierID *uuid.UUID

@@ -9,6 +9,25 @@ import (
 	"homolog/internal/domain"
 )
 
+// EnsureCleanSiloOrganization crée uniquement l'organisation cible d'un Silo dédié sans aucune donnée ni compte de démonstration.
+func EnsureCleanSiloOrganization(ctx context.Context, pool *pgxpool.Pool, orgSlug, orgName string) error {
+	var orgID string
+	err := pool.QueryRow(ctx, "SELECT id FROM organizations WHERE slug = $1", orgSlug).Scan(&orgID)
+	if err == nil {
+		return nil
+	}
+	_, err = pool.Exec(ctx, `
+		INSERT INTO organizations (slug, legal_name, is_active)
+		VALUES ($1, $2, TRUE)
+		ON CONFLICT (slug) DO NOTHING
+	`, orgSlug, orgName)
+	if err != nil {
+		return err
+	}
+	log.Printf("[Silo Init] Organisation vierge initialisée : %s (%s)", orgName, orgSlug)
+	return nil
+}
+
 // SeedInitialData vérifie et insère l'organisation et les comptes BPF essentiels au 1er lancement
 func SeedInitialData(ctx context.Context, pool *pgxpool.Pool, orgSlug, orgName string) error {
 	// 1. Vérifier si l'organisation existe

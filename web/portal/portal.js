@@ -17,6 +17,7 @@
             'home.title': "Huit modules interconnectés pour piloter vos dossiers réglementaires et votre qualité.",
             'home.subtitle': "Préparez l'enregistrement de vos médicaments, l'homologation des dispositifs médicaux, vos agréments d'établissement et votre gestion documentaire sur une plateforme souveraine, déployable sur site ou en Cloud.",
             'home.ctaLogin': 'Accéder à SANAD Pharma',
+            'home.ctaRegister': 'Demander un enregistrement',
             'home.ctaPlatform': 'Découvrir la plateforme',
             'home.kpi1': 'Parcours officiels d’enregistrement et de renouvellement',
             'home.kpi2': 'Catégories de modifications post-autorisation gérées',
@@ -115,13 +116,20 @@
             'off.o3t': 'Groupe Multi-Sites',
             'off.o3tag': 'Holdings & Plusieurs Usines',
             'off.o3d': 'Pilotage centralisé pour les groupes exploitant plusieurs unités de production cloisonnées, avec export de sauvegarde complet.',
-            'off.cta': 'Demander une étude',
+            'off.cta': "Choisir ce plan & s'enregistrer",
             'demo.badge': 'Démonstration & Onboarding',
             'demo.title': 'Planifier une démonstration ou préparer votre onboarding',
             'demo.sub': "Nos spécialistes vous présentent l'application en direct et préparent l'ouverture de votre espace de travail.",
             'demo.alreadyTitle': 'Déjà client ou partenaire autorisé ?',
             'demo.alreadyDesc': "Accédez directement à l'écran de connexion sécurisé de l'application.",
             'demo.submit': 'Envoyer la demande',
+            'demo.notice': 'Sur devis — votre compte et vos options seront vérifiés puis activés par le Super-Admin SaaS.',
+            'form.leadType': 'Objet de la demande *',
+            'form.leadOnboarding': "Demander un enregistrement (activé par le Super-Admin SaaS)",
+            'form.leadDemo': 'Planifier une démonstration',
+            'form.plan': 'Forfait souhaité',
+            'form.cycle': 'Cycle de facturation',
+            'form.options': 'Options à la carte (personnalisables)',
             'contact.badge': 'Contact Direct',
             'contact.title': "Échanger avec l'équipe SANAD Pharma",
             'contact.sub': "Une question sur la validation, l'installation locale ou l'hébergement Cloud ? Écrivez-nous directement.",
@@ -140,6 +148,7 @@
             'footer.col2': 'Accès & Contact',
             'footer.disclaimer': "Un logiciel ne rend pas, à lui seul, une organisation conforme : la validation du système, vos procédures internes et votre infrastructure y concourent. SANAD Pharma fournit les mécanismes techniques et la documentation de qualification pour l'étayer.",
             'toast.sent': 'Votre demande a bien été enregistrée. Notre équipe vous contactera rapidement.',
+            'toast.onboardingSent': 'Demande d’enregistrement envoyée ! Votre compte sera vérifié puis activé par le Super-Admin SaaS.',
             'toast.invalid': 'Veuillez renseigner votre nom et une adresse email valide.'
         },
         ar: {
@@ -155,6 +164,7 @@
             'home.title': 'ثماني وحدات مترابطة لإدارة ملفاتكم التنظيمية وضمان الجودة.',
             'home.subtitle': 'أعدوا ملفات تسجيل الأدوية، واعتماد المستلزمات الطبية، وتراخيص المؤسسات، وأرشفة الوثائق الصيدلانية على منصة سيادية، محلياً أو سحابياً.',
             'home.ctaLogin': 'الدخول إلى SANAD Pharma',
+            'home.ctaRegister': 'طلب تسجيل مخبر',
             'home.ctaPlatform': 'استكشف المنصة',
             'home.kpi1': 'مسارات رسمية للتسجيل والتجديد',
             'home.kpi2': 'فئة للتعديلات بعد التسجيل',
@@ -253,13 +263,20 @@
             'off.o3t': 'مجمع متعدد المواقع',
             'off.o3tag': 'المجمعات والمصانع المتعددة',
             'off.o3d': 'إشراف مركزي للمجمعات ذات الوحدات المعزولة مع تصدير كامل للنسخ الاحتياطي.',
-            'off.cta': 'اطلب دراسة',
+            'off.cta': 'اختر هذه الباقة وسجّل',
             'demo.badge': 'عرض تجريبي وإعداد الحساب',
             'demo.title': 'احجز عرضاً توضيحياً أو حضّر لإطلاق حسابك',
             'demo.sub': 'يعرض لكم خبراؤنا المنصة مباشرة ويجهزون فضاء العمل الخاص بمؤسستكم.',
             'demo.alreadyTitle': 'هل لديكم حساب أو دعوة مسبقة؟',
             'demo.alreadyDesc': 'انتقلوا مباشرة إلى شاشة تسجيل الدخول الآمنة للتطبيق.',
             'demo.submit': 'إرسال الطلب',
+            'demo.notice': 'حسب عرض السعر — سيتم التحقق من حسابكم وخياراتكم ثم تفعيلها من طرف المشرف العام للخدمة (Super-Admin SaaS).',
+            'form.leadType': 'موضوع الطلب *',
+            'form.leadOnboarding': 'طلب تسجيل حساب (يُفعّل من طرف المشرف العام)',
+            'form.leadDemo': 'حجز عرض توضيحي',
+            'form.plan': 'الباقة المطلوبة',
+            'form.cycle': 'دورة الفوترة',
+            'form.options': 'خيارات إضافية (قابلة للتخصيص)',
             'contact.badge': 'اتصال مباشر',
             'contact.title': 'تواصل مع فريق SANAD Pharma',
             'contact.sub': 'هل لديكم استفسار حول التأهيل أو التثبيت المحلي أو السحابة؟ راسلونا مباشرة.',
@@ -278,6 +295,7 @@
             'footer.col2': 'الدخول والاتصال',
             'footer.disclaimer': 'البرمجية وحدها لا تجعل المؤسسة مطابقة: بل يشترك في ذلك تأهيل النظام وإجراءاتكم الداخلية وبنيتكم التحتية. توفر SANAD Pharma الآليات التقنية ووثائق التأهيل اللازمة لدعم ذلك.',
             'toast.sent': 'تم تسجيل طلبكم بنجاح. سيتواصل معكم فريقنا قريباً.',
+            'toast.onboardingSent': 'تم إرسال طلب التسجيل! سيتم التحقق من حسابكم وتفعيله من طرف المشرف العام للخدمة.',
             'toast.invalid': 'يرجى إدخال الاسم وبريد إلكتروني صحيح.'
         },
         en: {
@@ -293,6 +311,7 @@
             'home.title': 'Eight interconnected modules to manage your regulatory dossiers and quality.',
             'home.subtitle': 'Prepare medicine registrations, medical device approvals, facility licenses, and pharmaceutical document control on one sovereign platform — on-premises or in the cloud.',
             'home.ctaLogin': 'Launch SANAD Pharma',
+            'home.ctaRegister': 'Request registration',
             'home.ctaPlatform': 'Explore the platform',
             'home.kpi1': 'Official registration & renewal workflows',
             'home.kpi2': 'Post-approval variation categories covered',
@@ -391,13 +410,20 @@
             'off.o3t': 'Multi-Site Group',
             'off.o3tag': 'Holdings & Multiple Plants',
             'off.o3d': 'Centralized oversight across isolated production sites with full backup portability.',
-            'off.cta': 'Request a proposal',
+            'off.cta': 'Select plan & register',
             'demo.badge': 'Demo & Onboarding',
             'demo.title': 'Schedule a demo or prepare your onboarding',
             'demo.sub': 'Our specialists walk you through the live application and prepare your workspace setup.',
             'demo.alreadyTitle': 'Already a customer or authorized partner?',
             'demo.alreadyDesc': 'Go directly to the secure application sign-in screen.',
             'demo.submit': 'Submit request',
+            'demo.notice': 'Custom quote — your account and options will be verified and activated by our SaaS Super-Admin.',
+            'form.leadType': 'Request type *',
+            'form.leadOnboarding': 'Request account registration (activated by SaaS Super-Admin)',
+            'form.leadDemo': 'Schedule a live demo',
+            'form.plan': 'Selected plan',
+            'form.cycle': 'Billing cycle',
+            'form.options': 'Add-on options (customizable)',
             'contact.badge': 'Direct Contact',
             'contact.title': 'Talk with the SANAD Pharma team',
             'contact.sub': 'Questions about validation, offline installation, or cloud hosting? Reach out directly.',
@@ -416,6 +442,7 @@
             'footer.col2': 'Access & Contact',
             'footer.disclaimer': 'Software alone does not make an organization compliant: system validation, your internal procedures, and your infrastructure all contribute. SANAD Pharma provides the technical controls and qualification documentation to support it.',
             'toast.sent': 'Your request has been recorded. Our team will reach out shortly.',
+            'toast.onboardingSent': 'Registration request submitted! Your account will be reviewed and activated by our SaaS Super-Admin.',
             'toast.invalid': 'Please enter your name and a valid email address.'
         }
     };
@@ -554,9 +581,53 @@
         });
     }
 
+    function syncDemoPlanDefaults(planCode) {
+        const eqms = document.getElementById('opt-eqms');
+        const fts = document.getElementById('opt-fts');
+        const ai = document.getElementById('opt-ai');
+        const dt = document.getElementById('opt-dt');
+        if (!eqms || !fts || !ai || !dt) return;
+        if (planCode === 'core_rim') {
+            eqms.checked = false; fts.checked = false; ai.checked = false; dt.checked = false;
+        } else if (planCode === 'suite_eqms') {
+            eqms.checked = true; fts.checked = true; ai.checked = false; dt.checked = false;
+        } else if (planCode === 'groupe_multi') {
+            eqms.checked = true; fts.checked = true; ai.checked = false; dt.checked = true;
+        }
+    }
+
+    function toggleDemoPlanBlock() {
+        const typeEl = document.getElementById('demo-lead-type');
+        const block = document.getElementById('demo-plan-block');
+        if (!typeEl || !block) return;
+        block.style.display = typeEl.value === 'onboarding' ? 'flex' : 'none';
+    }
+
+    function applyDemoQueryParams(queryStr) {
+        if (!queryStr) return;
+        const params = new URLSearchParams(queryStr);
+        const typeParam = params.get('type');
+        const planParam = params.get('plan');
+        const typeEl = document.getElementById('demo-lead-type');
+        const planEl = document.getElementById('demo-plan');
+        if (typeEl && (typeParam === 'onboarding' || typeParam === 'demo')) {
+            typeEl.value = typeParam;
+        }
+        if (planEl && ['core_rim', 'suite_eqms', 'groupe_multi'].includes(planParam)) {
+            planEl.value = planParam;
+            syncDemoPlanDefaults(planParam);
+        }
+        toggleDemoPlanBlock();
+    }
+
     function routeFromHash() {
-        const raw = (window.location.hash || '#/accueil').replace(/^#\/?/, '').split('?')[0].toLowerCase();
+        const clean = (window.location.hash || '#/accueil').replace(/^#\/?/, '');
+        const [rawPath, queryStr] = clean.split('?');
+        const raw = (rawPath || '').toLowerCase();
         navigateTo(ROUTES.includes(raw) ? raw : 'accueil');
+        if (raw === 'demo') {
+            applyDemoQueryParams(queryStr || '');
+        }
     }
 
     function openDrawer() {
@@ -589,6 +660,21 @@
         const data = Object.fromEntries(new FormData(form).entries());
         data.language = currentLang;
 
+        if (form.id === 'sp-form-demo') {
+            if (data.lead_type === 'onboarding') {
+                data.requested_options = {
+                    eqms_enabled: !!document.getElementById('opt-eqms')?.checked,
+                    fts_enabled: !!document.getElementById('opt-fts')?.checked,
+                    ai_assistant_enabled: !!document.getElementById('opt-ai')?.checked,
+                    multi_unit_dt_enabled: !!document.getElementById('opt-dt')?.checked
+                };
+            } else {
+                data.requested_plan = '';
+                data.requested_billing_cycle = '';
+                data.requested_options = {};
+            }
+        }
+
         if (!data.full_name || !data.email || !data.email.includes('@')) {
             showToast(I18N[currentLang]['toast.invalid'], true);
             return;
@@ -608,8 +694,10 @@
                 showToast(payload.error || I18N[currentLang]['toast.invalid'], true);
                 return;
             }
+            const isOnboarding = data.lead_type === 'onboarding';
             form.reset();
-            showToast(I18N[currentLang]['toast.sent']);
+            toggleDemoPlanBlock();
+            showToast(I18N[currentLang][isOnboarding ? 'toast.onboardingSent' : 'toast.sent']);
         } catch (_) {
             showToast(I18N[currentLang]['toast.invalid'], true);
         } finally {
@@ -641,5 +729,8 @@
 
         document.getElementById('sp-form-demo')?.addEventListener('submit', handleLeadSubmit);
         document.getElementById('sp-form-contact')?.addEventListener('submit', handleLeadSubmit);
+        document.getElementById('demo-lead-type')?.addEventListener('change', toggleDemoPlanBlock);
+        document.getElementById('demo-plan')?.addEventListener('change', (e) => syncDemoPlanDefaults(e.target.value));
+        toggleDemoPlanBlock();
     });
 })();
