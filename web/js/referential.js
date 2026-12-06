@@ -686,11 +686,12 @@ var currentRefSection = window.currentRefSection || 'establishments';
 
         async function handleCreateEstablishment(e) {
             if (e) e.preventDefault();
+            const rawGrantDate = document.getElementById("est-license-date").value;
             const payload = {
                 name_fr: document.getElementById("est-name-fr").value.trim(),
                 legal_status: document.getElementById("est-legal-status").value,
                 miph_license_number: document.getElementById("est-license-number").value.trim(),
-                miph_license_grant_date: document.getElementById("est-license-date").value || null,
+                miph_license_grant_date: rawGrantDate ? (rawGrantDate.includes('T') ? rawGrantDate : `${rawGrantDate}T00:00:00Z`) : null,
                 technical_director_name: document.getElementById("est-dt-name").value.trim(),
                 technical_director_decision_ref: document.getElementById("est-decision-ref").value.trim(),
                 wilaya: document.getElementById("est-wilaya").value.trim(),

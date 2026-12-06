@@ -392,3 +392,198 @@ func TestSiloControlPlaneAndConnector(t *testing.T) {
 		t.Fatalf("DeploySiloViaProvisioner attendu 200 deployed, obtenu %d: %s", recDep.Code, recDep.Body.String())
 	}
 }
+
+func TestOnboardingLeadPlanOptionsAndStatus(t *testing.T) {
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		dbURL = "postgres://homolog:homolog_secret_2026@127.0.0.1:5434/homolog?sslmode=disable"
+	}
+	ctx := context.Background()
+	db, err := database.Connect(ctx, dbURL)
+	if err != nil {
+		t.Skipf("PostgreSQL non accessible (%v)", err)
+	}
+	defer db.Close()
+	if err := db.RunMigrations(ctx); err != nil {
+		t.Fatalf("RunMigrations: %v", err)
+	}
+
+	leadHandler := NewPublicLeadHandler(db.Pool)
+	saHandler := NewSuperAdminHandler(db.Pool, nil, audit.NewService(db.Pool))
+
+	// 1. Soumission lead d'enregistrement avec plan + cycle + options à la carte
+	email := "onb-" + uuid.New().String()[:8] + "@labo.dz"
+	leadPayload, _ := json.Marshal(map[string]any{
+		"lead_type":               "onboarding",
+		"full_name":               "Dr. Nadia Khelifi",
+		"email":                   email,
+		"organization_name":       "Labo Avenir Pharma",
+		"deployment_interest":     "dedicated_silo",
+		"requested_plan":          "core_rim",
+		"requested_billing_cycle": "annual",
+		"requested_options": map[string]any{
+			"eqms_enabled":          true,
+			"fts_enabled":           true,
+			"ai_assistant_enabled":  false,
+			"multi_unit_dt_enabled": false,
+		},
+	})
+	recLead := httptest.NewRecorder()
+	leadHandler.SubmitLead(recLead, httptest.NewRequest(http.MethodPost, "/api/v1/public/lead", bytes.NewReader(leadPayload)))
+	if recLead.Code != http.StatusCreated {
+		t.Fatalf("SubmitLead onboarding attendu 201, obtenu %d: %s", recLead.Code, recLead.Body.String())
+	}
+	defer func() { _, _ = db.Pool.Exec(ctx, `DELETE FROM public_leads WHERE email = $1`, email) }()
+
+	recLeads := httptest.NewRecorder()
+	saHandler.ListLeads(recLeads, httptest.NewRequest(http.MethodGet, "/api/v1/super-admin/leads", nil))
+	if recLeads.Code != http.StatusOK {
+		t.Fatalf("ListLeads attendu 200, obtenu %d: %s", recLeads.Code, recLeads.Body.String())
+	}
+	var leads []map[string]any
+	if err := json.Unmarshal(recLeads.Body.Bytes(), &leads); err != nil {
+		t.Fatalf("JSON invalide ListLeads: %v", err)
+	}
+	var foundID string
+	for _, l := range leads {
+		if l["email"] == email {
+			foundID, _ = l["id"].(string)
+			if l["requested_plan"] != "core_rim" || l["requested_billing_cycle"] != "annual" {
+				t.Fatalf("Plan/cycle inattendus sur le lead: %+v", l)
+			}
+			opts, _ := l["requested_options"].(map[string]any)
+			if opts["eqms_enabled"] != true || opts["fts_enabled"] != true {
+				t.Fatalf("Options inattendues sur le lead: %+v", opts)
+			}
+		}
+	}
+	if foundID == "" {
+		t.Fatalf("Lead onboarding non retrouvé dans ListLeads")
+	}
+
+	// 1b. Émission d'un devis DZD + rendu HTML imprimable + passage à quote_accepted
+	qRouter := chi.NewRouter()
+	qRouter.Post("/api/v1/super-admin/leads/{id}/quote", saHandler.IssueLeadQuote)
+	qRouter.Get("/api/v1/super-admin/leads/{id}/quote/render", saHandler.RenderLeadQuoteHTML)
+	qRouter.Put("/api/v1/super-admin/leads/{id}/status", saHandler.UpdateLeadStatus)
+
+	qBody, _ := json.Marshal(map[string]any{"amount_dzd": 950000, "valid_days": 30, "notes": "Offre de lancement"})
+	recQ := httptest.NewRecorder()
+	qRouter.ServeHTTP(recQ, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/leads/"+foundID+"/quote", bytes.NewReader(qBody)))
+	if recQ.Code != http.StatusOK || !bytes.Contains(recQ.Body.Bytes(), []byte(`"quote_sent"`)) {
+		t.Fatalf("IssueLeadQuote attendu 200 quote_sent, obtenu %d: %s", recQ.Code, recQ.Body.String())
+	}
+	recRender := httptest.NewRecorder()
+	qRouter.ServeHTTP(recRender, httptest.NewRequest(http.MethodGet, "/api/v1/super-admin/leads/"+foundID+"/quote/render", nil))
+	if recRender.Code != http.StatusOK || !bytes.HasPrefix(recRender.Body.Bytes(), []byte("%PDF-")) {
+		t.Fatalf("RenderLeadQuoteHTML attendu 200 PDF, obtenu %d (ct=%s)", recRender.Code, recRender.Header().Get("Content-Type"))
+	}
+	accBody, _ := json.Marshal(map[string]string{"status": "quote_accepted"})
+	recAcc := httptest.NewRecorder()
+	qRouter.ServeHTTP(recAcc, httptest.NewRequest(http.MethodPut, "/api/v1/super-admin/leads/"+foundID+"/status", bytes.NewReader(accBody)))
+	if recAcc.Code != http.StatusOK {
+		t.Fatalf("UpdateLeadStatus quote_accepted attendu 200, obtenu %d", recAcc.Code)
+	}
+
+	// 2. Endpoint GET /api/v1/tenant/onboarding-status pour un Admin Laboratoire
+	var orgID, userID uuid.UUID
+	err = db.Pool.QueryRow(ctx, `SELECT id, organization_id FROM users WHERE role = 'admin_laboratoire' AND is_active = TRUE LIMIT 1`).Scan(&userID, &orgID)
+	if err != nil {
+		t.Skip("Aucun utilisateur admin_laboratoire disponible dans la base de test")
+	}
+	r := chi.NewRouter()
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			su := &auth.SessionUser{UserID: userID, OrganizationID: orgID, Role: string(domain.RoleAdminLaboratoire)}
+			next.ServeHTTP(w, req.WithContext(context.WithValue(req.Context(), UserContextKey, su)))
+		})
+	})
+	r.Get("/api/v1/tenant/onboarding-status", saHandler.GetTenantOnboardingStatus)
+
+	recSt := httptest.NewRecorder()
+	r.ServeHTTP(recSt, httptest.NewRequest(http.MethodGet, "/api/v1/tenant/onboarding-status", nil))
+	if recSt.Code != http.StatusOK {
+		t.Fatalf("GetTenantOnboardingStatus attendu 200, obtenu %d: %s", recSt.Code, recSt.Body.String())
+	}
+	var st struct {
+		CompletedCount int              `json:"completed_count"`
+		TotalCount     int              `json:"total_count"`
+		AllDone        bool             `json:"all_done"`
+		Steps          []map[string]any `json:"steps"`
+	}
+	if err := json.Unmarshal(recSt.Body.Bytes(), &st); err != nil {
+		t.Fatalf("JSON invalide onboarding-status: %v", err)
+	}
+	if st.TotalCount != 5 || len(st.Steps) != 5 {
+		t.Fatalf("Attendu 5 étapes d'onboarding, obtenu %d", st.TotalCount)
+	}
+}
+
+func TestAdminLabBootstrapFirstDT_SoD(t *testing.T) {
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		dbURL = "postgres://homolog:homolog_secret_2026@127.0.0.1:5434/homolog?sslmode=disable"
+	}
+	ctx := context.Background()
+	db, err := database.Connect(ctx, dbURL)
+	if err != nil {
+		t.Skipf("PostgreSQL non accessible (%v)", err)
+	}
+	defer db.Close()
+
+	// Créer une unité isolée sans aucun DT
+	orgID := uuid.New()
+	adminID := uuid.New()
+	slug := "sod-dt-" + orgID.String()[:8]
+	_, err = db.Pool.Exec(ctx, `INSERT INTO organizations (id, slug, legal_name, is_active) VALUES ($1, $2, 'Labo Test SoD DT', TRUE)`, orgID, slug)
+	if err != nil {
+		t.Fatalf("insert org: %v", err)
+	}
+	defer func() { _, _ = db.Pool.Exec(ctx, `DELETE FROM organizations WHERE id = $1`, orgID) }()
+
+	_, err = db.Pool.Exec(ctx, `
+		INSERT INTO users (id, organization_id, email, password_hash, first_name, last_name, role, is_active)
+		VALUES ($1, $2, $3, 'hash', 'Admin', 'Labo', 'admin_laboratoire', TRUE)
+	`, adminID, orgID, "admin-"+slug+"@labo.dz")
+	if err != nil {
+		t.Fatalf("insert admin: %v", err)
+	}
+
+	ah := NewAdminHandler(db.Pool, nil, audit.NewService(db.Pool))
+	r := chi.NewRouter()
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			su := &auth.SessionUser{UserID: adminID, OrganizationID: orgID, Role: string(domain.RoleAdminLaboratoire)}
+			next.ServeHTTP(w, req.WithContext(context.WithValue(req.Context(), UserContextKey, su)))
+		})
+	})
+	r.Post("/api/v1/admin/users", ah.CreateUser)
+
+	// 1. Premier DT autorisé (bootstrap)
+	dt1Body, _ := json.Marshal(map[string]any{
+		"email":      "dt1-" + slug + "@labo.dz",
+		"first_name": "Dr. Yacine",
+		"last_name":  "DT",
+		"role":       "directeur_technique",
+		"password":   "Sanad#Secure2026!Key",
+	})
+	rec1 := httptest.NewRecorder()
+	r.ServeHTTP(rec1, httptest.NewRequest(http.MethodPost, "/api/v1/admin/users", bytes.NewReader(dt1Body)))
+	if rec1.Code != http.StatusCreated {
+		t.Fatalf("1er DT bootstrap attendu 201, obtenu %d: %s", rec1.Code, rec1.Body.String())
+	}
+
+	// 2. Deuxième DT bloqué par SoD (403)
+	dt2Body, _ := json.Marshal(map[string]any{
+		"email":      "dt2-" + slug + "@labo.dz",
+		"first_name": "Dr. Samira",
+		"last_name":  "DT2",
+		"role":       "directeur_technique",
+		"password":   "Sanad#Secure2026!Key",
+	})
+	rec2 := httptest.NewRecorder()
+	r.ServeHTTP(rec2, httptest.NewRequest(http.MethodPost, "/api/v1/admin/users", bytes.NewReader(dt2Body)))
+	if rec2.Code != http.StatusForbidden {
+		t.Fatalf("2e DT attendu 403 SoD, obtenu %d: %s", rec2.Code, rec2.Body.String())
+	}
+}
