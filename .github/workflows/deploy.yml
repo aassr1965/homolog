@@ -24,8 +24,8 @@ jobs:
           script: |
             echo "==> Mise à jour du code depuis origin/main..."
             cd /home/sofiene/homolog
-            git fetch origin main
-            git reset --hard origin/main
+            git fetch "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" main
+            git reset --hard FETCH_HEAD
 
             echo "==> Reconstruction et redémarrage des conteneurs..."
             docker compose -f docker-compose.prod.yml up -d --build
