@@ -78,8 +78,13 @@ func (h *PublicLeadHandler) SubmitLead(w http.ResponseWriter, r *http.Request) {
 		req.RequestedBillingCycle = ""
 	}
 	optsJSON := "{}"
-	if len(req.RequestedOptions) > 0 && json.Valid(req.RequestedOptions) {
-		optsJSON = string(req.RequestedOptions)
+	if len(req.RequestedOptions) > 0 {
+		var optsMap map[string]any
+		if err := json.Unmarshal(req.RequestedOptions, &optsMap); err == nil && optsMap != nil {
+			if b, err := json.Marshal(optsMap); err == nil {
+				optsJSON = string(b)
+			}
+		}
 	}
 
 	if req.FullName == "" || len(req.FullName) < 2 {
