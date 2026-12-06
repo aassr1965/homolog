@@ -492,6 +492,9 @@ window.openRegulatoryWatchPDFModal = openRegulatoryWatchPDFModal;
 function openRegulatoryWatchPDFById(itemId) {
     const it = regWatchCache.find(x => x.id === itemId);
     const url = `/api/v1/regulatory-watch/${encodeURIComponent(itemId)}/pdf`;
+    if (typeof closeModal === 'function') {
+        closeModal('modal-regulatory-watch');
+    }
     openRegulatoryWatchPDFModal(url, it ? it.title_fr : 'Texte Réglementaire', it ? it.legal_reference : 'Veille Juridique');
 }
 window.openRegulatoryWatchPDFById = openRegulatoryWatchPDFById;
