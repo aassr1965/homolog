@@ -635,13 +635,21 @@ func (r *RegulatoryWatchRepository) UpsertGlobalWatchSyncItems(ctx context.Conte
 		}
 
 		var existingID uuid.UUID
-		var existingTitle, existingSummary, existingSHA string
-		var existingImp string
+		var existingTitle, existingTitleAR, existingJORADP, existingCat, existingImp, existingSummary, existingAnalysis, existingStatus, existingURL, existingSHA string
+		var existingPub, existingEff time.Time
 		err := r.pool.QueryRow(ctx, `
-			SELECT id, title_fr, summary_fr, impact_level, COALESCE(document_sha256, '')
+			SELECT id, title_fr, COALESCE(title_ar, ''), COALESCE(joradp_number, ''),
+			       published_date, effective_date, category, impact_level,
+			       summary_fr, COALESCE(impact_analysis, ''), compliance_status, COALESCE(source_url, ''),
+			       COALESCE(document_sha256, '')
 			FROM regulatory_watch_items
 			WHERE organization_id IS NULL AND legal_reference = $1
-		`, it.LegalReference).Scan(&existingID, &existingTitle, &existingSummary, &existingImp, &existingSHA)
+		`, it.LegalReference).Scan(
+			&existingID, &existingTitle, &existingTitleAR, &existingJORADP,
+			&existingPub, &existingEff, &existingCat, &existingImp,
+			&existingSummary, &existingAnalysis, &existingStatus, &existingURL,
+			&existingSHA,
+		)
 		if errors.Is(err, pgx.ErrNoRows) {
 			_, insErr := r.pool.Exec(ctx, `
 				INSERT INTO regulatory_watch_items (
@@ -671,43 +679,46 @@ func (r *RegulatoryWatchRepository) UpsertGlobalWatchSyncItems(ctx context.Conte
 			return inserted, updated, unchanged, fmt.Errorf("échec lecture sync %s: %w", it.LegalReference, err)
 		}
 
-		if existingTitle == it.TitleFR && existingSummary == it.SummaryFR && existingImp == string(it.ImpactLevel) && (it.DocumentSHA256 == "" || existingSHA == it.DocumentSHA256) {
+		isUnchanged := existingTitle == it.TitleFR &&
+			existingTitleAR == it.TitleAR &&
+			existingJORADP == it.JORADPNumber &&
+			existingPub.Format("2006-01-02") == it.PublishedDate.Format("2006-01-02") &&
+			existingEff.Format("2006-01-02") == it.EffectiveDate.Format("2006-01-02") &&
+			existingCat == string(it.Category) &&
+			existingImp == string(it.ImpactLevel) &&
+			existingSummary == it.SummaryFR &&
+			existingAnalysis == it.ImpactAnalysis &&
+			existingStatus == string(it.ComplianceStatus) &&
+			existingURL == it.SourceURL &&
+			(it.DocumentSHA256 == "" || existingSHA == it.DocumentSHA256)
+
+		if isUnchanged {
 			unchanged++
 			continue
 		}
 
+		var pdfParam []byte
 		if len(pdfBytes) > 0 {
-			_, updErr := r.pool.Exec(ctx, `
-				UPDATE regulatory_watch_items
-				SET title_fr = $1, title_ar = $2, joradp_number = $3,
-				    published_date = $4, effective_date = $5, category = $6, impact_level = $7,
-				    summary_fr = $8, impact_analysis = $9, source_url = $10,
-				    document_pdf = $11, document_filename = $12, document_sha256 = $13, document_size_bytes = $14,
-				    updated_at = $15
-				WHERE id = $16
-			`, it.TitleFR, it.TitleAR, it.JORADPNumber,
-				it.PublishedDate, it.EffectiveDate, string(it.Category), string(it.ImpactLevel),
-				it.SummaryFR, it.ImpactAnalysis, it.SourceURL,
-				pdfBytes, it.DocumentFilename, it.DocumentSHA256, it.DocumentSizeBytes,
-				now, existingID)
-			if updErr != nil {
-				return inserted, updated, unchanged, fmt.Errorf("échec maj sync PDF %s: %w", it.LegalReference, updErr)
-			}
-		} else {
-			_, updErr := r.pool.Exec(ctx, `
-				UPDATE regulatory_watch_items
-				SET title_fr = $1, title_ar = $2, joradp_number = $3,
-				    published_date = $4, effective_date = $5, category = $6, impact_level = $7,
-				    summary_fr = $8, impact_analysis = $9, source_url = $10,
-				    updated_at = $11
-				WHERE id = $12
-			`, it.TitleFR, it.TitleAR, it.JORADPNumber,
-				it.PublishedDate, it.EffectiveDate, string(it.Category), string(it.ImpactLevel),
-				it.SummaryFR, it.ImpactAnalysis, it.SourceURL,
-				now, existingID)
-			if updErr != nil {
-				return inserted, updated, unchanged, fmt.Errorf("échec maj sync %s: %w", it.LegalReference, updErr)
-			}
+			pdfParam = pdfBytes
+		}
+		_, updErr := r.pool.Exec(ctx, `
+			UPDATE regulatory_watch_items
+			SET title_fr = $1, title_ar = $2, joradp_number = $3,
+			    published_date = $4, effective_date = $5, category = $6, impact_level = $7,
+			    summary_fr = $8, impact_analysis = $9, compliance_status = $10, source_url = $11,
+			    document_pdf = COALESCE($12, document_pdf),
+			    document_filename = CASE WHEN $12 IS NOT NULL THEN $13 ELSE document_filename END,
+			    document_sha256 = CASE WHEN $12 IS NOT NULL THEN $14 ELSE document_sha256 END,
+			    document_size_bytes = CASE WHEN $12 IS NOT NULL THEN $15 ELSE document_size_bytes END,
+			    updated_at = $16
+			WHERE id = $17
+		`, it.TitleFR, it.TitleAR, it.JORADPNumber,
+			it.PublishedDate, it.EffectiveDate, string(it.Category), string(it.ImpactLevel),
+			it.SummaryFR, it.ImpactAnalysis, string(it.ComplianceStatus), it.SourceURL,
+			pdfParam, it.DocumentFilename, it.DocumentSHA256, it.DocumentSizeBytes,
+			now, existingID)
+		if updErr != nil {
+			return inserted, updated, unchanged, fmt.Errorf("échec maj sync %s: %w", it.LegalReference, updErr)
 		}
 		updated++
 	}
