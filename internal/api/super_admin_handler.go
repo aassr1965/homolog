@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -26,25 +27,28 @@ import (
 	"homolog/internal/auth"
 	"homolog/internal/domain"
 	"homolog/internal/notification"
+	"homolog/internal/reporting"
 	"homolog/internal/repository"
 	"homolog/internal/storage"
 )
 
 // SuperAdminHandler expose les endpoints de la Console Super-Admin Éditeur, Facturation DZD & DT Groupe.
 type SuperAdminHandler struct {
-	pool    *pgxpool.Pool
-	repo    *repository.SaaSRepository
-	storage storage.StorageProvider
-	audit   *audit.Service
+	pool      *pgxpool.Pool
+	repo      *repository.SaaSRepository
+	watchRepo *repository.RegulatoryWatchRepository
+	storage   storage.StorageProvider
+	audit     *audit.Service
 }
 
 // NewSuperAdminHandler instancie le handler SaaS Super-Admin.
 func NewSuperAdminHandler(pool *pgxpool.Pool, store storage.StorageProvider, auditSvc *audit.Service) *SuperAdminHandler {
 	return &SuperAdminHandler{
-		pool:    pool,
-		repo:    repository.NewSaaSRepository(pool),
-		storage: store,
-		audit:   auditSvc,
+		pool:      pool,
+		repo:      repository.NewSaaSRepository(pool),
+		watchRepo: repository.NewRegulatoryWatchRepository(pool),
+		storage:   store,
+		audit:     auditSvc,
 	}
 }
 
@@ -140,35 +144,43 @@ func (h *SuperAdminHandler) ListAccounts(w http.ResponseWriter, r *http.Request)
 func (h *SuperAdminHandler) CreateAccount(w http.ResponseWriter, r *http.Request) {
 	user := GetSessionUser(r.Context())
 	var req struct {
-		GroupName     string `json:"group_name"`
-		ContractRef   string `json:"contract_ref"`
-		BillingEmail  string `json:"billing_email"`
-		BillingPhone  string `json:"billing_phone"`
-		PlanCode      string `json:"plan_code"`
-		BillingCycle  string `json:"billing_cycle"`
-		AmountDZD     int64  `json:"amount_dzd"`
-		CustomMonths  int    `json:"custom_months"`
-		GraceDays     int    `json:"grace_period_days"`
-		Notes         string `json:"notes"`
-		CreateInvoice bool   `json:"create_invoice"`
+		GroupName          string `json:"group_name"`
+		ContractRef        string `json:"contract_ref"`
+		BillingEmail       string `json:"billing_email"`
+		BillingPhone       string `json:"billing_phone"`
+		PlanCode           string `json:"plan_code"`
+		BillingCycle       string `json:"billing_cycle"`
+		AmountDZD          int64  `json:"amount_dzd"`
+		CustomMonths       int    `json:"custom_months"`
+		GraceDays          int    `json:"grace_period_days"`
+		Notes              string `json:"notes"`
+		CreateInvoice      bool   `json:"create_invoice"`
+		EQMSEnabled        *bool  `json:"eqms_enabled"`
+		AIAssistantEnabled *bool  `json:"ai_assistant_enabled"`
+		FTSEnabled         *bool  `json:"fts_enabled"`
+		MultiUnitDTEnabled *bool  `json:"multi_unit_dt_enabled"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.GroupName) == "" {
 		writeJSONError(w, http.StatusBadRequest, "Nom du groupe requis")
 		return
 	}
 	acc, err := h.repo.CreateAccount(r.Context(), repository.CreateAccountInput{
-		GroupName:     strings.TrimSpace(req.GroupName),
-		ContractRef:   strings.TrimSpace(req.ContractRef),
-		BillingEmail:  strings.TrimSpace(req.BillingEmail),
-		BillingPhone:  strings.TrimSpace(req.BillingPhone),
-		PlanCode:      domain.PlanCode(req.PlanCode),
-		BillingCycle:  domain.BillingCycle(req.BillingCycle),
-		AmountDZD:     req.AmountDZD,
-		CustomMonths:  req.CustomMonths,
-		GraceDays:     req.GraceDays,
-		Notes:         strings.TrimSpace(req.Notes),
-		ValidatedBy:   user.UserID,
-		CreateInvoice: req.CreateInvoice,
+		GroupName:          strings.TrimSpace(req.GroupName),
+		ContractRef:        strings.TrimSpace(req.ContractRef),
+		BillingEmail:       strings.TrimSpace(req.BillingEmail),
+		BillingPhone:       strings.TrimSpace(req.BillingPhone),
+		PlanCode:           domain.PlanCode(req.PlanCode),
+		BillingCycle:       domain.BillingCycle(req.BillingCycle),
+		AmountDZD:          req.AmountDZD,
+		CustomMonths:       req.CustomMonths,
+		GraceDays:          req.GraceDays,
+		Notes:              strings.TrimSpace(req.Notes),
+		ValidatedBy:        user.UserID,
+		CreateInvoice:      req.CreateInvoice,
+		EQMSEnabled:        req.EQMSEnabled,
+		AIAssistantEnabled: req.AIAssistantEnabled,
+		FTSEnabled:         req.FTSEnabled,
+		MultiUnitDTEnabled: req.MultiUnitDTEnabled,
 	})
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
@@ -294,7 +306,34 @@ func (h *SuperAdminHandler) ProvisionUnit(w http.ResponseWriter, r *http.Request
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusCreated, unit)
+	if h.pool != nil {
+		SeedOfficialRegulatoryWatchForOrg(r.Context(), h.pool, unit.ID)
+	}
+
+	// Envoi email de bienvenue optionnel si SMTP configuré (non-bloquant)
+	accessURL := "https://" + unit.Subdomain
+	if strings.TrimSpace(unit.CustomDomain) != "" {
+		accessURL = "https://" + strings.TrimSpace(unit.CustomDomain)
+	} else if strings.TrimSpace(unit.SiloBaseURL) != "" {
+		accessURL = strings.TrimSpace(unit.SiloBaseURL)
+	}
+	welcomeBody := fmt.Sprintf(
+		"Bonjour %s,\n\nVotre espace SANAD PHARMA pour l'unité « %s » a été activé par l'administrateur SaaS.\n\nURL d'accès : %s/app\nIdentifiant : %s\nMot de passe initial : %s\n\nPar mesure de sécurité GxP / 21 CFR Part 11, pensez à activer votre double authentification (2FA TOTP) dès votre première connexion.\n\nCordialement,\nÉquipe SANAD PHARMA",
+		strings.TrimSpace(req.AdminFirstName), unit.LegalName, accessURL, strings.TrimSpace(req.AdminEmail), req.AdminPassword,
+	)
+	welcomeSent, _ := notification.SendOptionalEmail(strings.TrimSpace(req.AdminEmail), "[SANAD PHARMA] Activation de votre espace laboratoire", welcomeBody)
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(struct {
+		*domain.SaaSUnit
+		AccessURL        string `json:"access_url"`
+		WelcomeEmailSent bool   `json:"welcome_email_sent"`
+	}{
+		SaaSUnit:         unit,
+		AccessURL:        accessURL + "/app",
+		WelcomeEmailSent: welcomeSent,
+	})
 }
 
 // UpdateUnit met à jour les overrides d'options, le domaine personnalisé et le statut actif d'une unité.
@@ -480,6 +519,132 @@ func (h *SuperAdminHandler) UpdateLeadStatus(w http.ResponseWriter, r *http.Requ
 	writeJSON(w, http.StatusOK, map[string]string{"status": req.Status})
 }
 
+// IssueLeadQuote émet un devis / proforma DZD pour une demande d'enregistrement et passe son statut à quote_sent.
+func (h *SuperAdminHandler) IssueLeadQuote(w http.ResponseWriter, r *http.Request) {
+	leadID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant lead invalide")
+		return
+	}
+	var req struct {
+		AmountDZD int64  `json:"amount_dzd"`
+		ValidDays int    `json:"valid_days"`
+		Notes     string `json:"notes"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.AmountDZD <= 0 {
+		writeJSONError(w, http.StatusBadRequest, "Montant du devis (DZD > 0) requis")
+		return
+	}
+	lead, err := h.repo.GetPublicLeadByID(r.Context(), leadID)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "Demande introuvable")
+		return
+	}
+	quoteNum, err := h.repo.IssueLeadQuote(r.Context(), leadID, req.AmountDZD, req.ValidDays, req.Notes)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if req.ValidDays <= 0 {
+		req.ValidDays = 30
+	}
+
+	toEmail, _ := lead["email"].(string)
+	company, _ := lead["company_name"].(string)
+	plan, _ := lead["requested_plan"].(string)
+	cycle, _ := lead["requested_billing_cycle"].(string)
+	subject := fmt.Sprintf("[SANAD PHARMA] Devis / Proforma %s — %s", quoteNum, company)
+	body := fmt.Sprintf(
+		"Bonjour %v,\n\nSuite à votre demande d'enregistrement SANAD PHARMA, veuillez trouver votre proposition tarifaire :\n\nRéférence Devis : %s\nLaboratoire : %s\nForfait : %s (%s)\nMontant HT : %d DZD\nValidité : %d jours\n\nConditions / Notes :\n%s\n\nDès réception de votre accord (réponse à cet email), notre équipe procédera à l'activation de votre espace.\n\nCordialement,\nÉquipe SANAD PHARMA",
+		lead["full_name"], quoteNum, company, plan, cycle, req.AmountDZD, req.ValidDays, req.Notes,
+	)
+	emailSent, _ := notification.SendOptionalEmail(toEmail, subject, body)
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"quote_number": quoteNum,
+		"amount_dzd":   req.AmountDZD,
+		"valid_days":   req.ValidDays,
+		"status":       "quote_sent",
+		"email_sent":   emailSent,
+	})
+}
+
+// RenderLeadQuoteHTML génère la Facture Proforma (Devis DZD) au format PDF conforme à la réglementation algérienne.
+func (h *SuperAdminHandler) RenderLeadQuoteHTML(w http.ResponseWriter, r *http.Request) {
+	leadID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant lead invalide")
+		return
+	}
+	lead, err := h.repo.GetPublicLeadByID(r.Context(), leadID)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "Demande introuvable")
+		return
+	}
+	quoteNum, _ := lead["quote_number"].(string)
+	if quoteNum == "" {
+		quoteNum = "BROUILLON"
+	}
+	amountDZD, _ := lead["quote_amount_dzd"].(int64)
+	validDays, _ := lead["quote_valid_days"].(int)
+	company, _ := lead["company_name"].(string)
+	fullName, _ := lead["full_name"].(string)
+	email, _ := lead["email"].(string)
+	phone, _ := lead["phone"].(string)
+	plan, _ := lead["requested_plan"].(string)
+	cycle, _ := lead["requested_billing_cycle"].(string)
+	mode, _ := lead["deployment_mode"].(string)
+	notes, _ := lead["quote_notes"].(string)
+
+	optsMap, _ := lead["requested_options"].(map[string]any)
+	var optList []string
+	if optsMap["eqms_enabled"] == true {
+		optList = append(optList, "SMQ ISO 13485:2016 (eQMS)")
+	}
+	if optsMap["fts_enabled"] == true {
+		optList = append(optList, "Recherche Plein Texte Bilingue FR/AR")
+	}
+	if optsMap["ai_assistant_enabled"] == true {
+		optList = append(optList, "Assistant IA Réglementaire")
+	}
+	if optsMap["multi_unit_dt_enabled"] == true {
+		optList = append(optList, "Gouvernance Multi-Unités DT Groupe")
+	}
+	optsStr := "Socle standard"
+	if len(optList) > 0 {
+		optsStr = strings.Join(optList, " • ")
+	}
+
+	issuedAt := time.Now()
+	if t, ok := lead["quote_sent_at"].(*time.Time); ok && t != nil {
+		issuedAt = *t
+	}
+
+	pdfBytes, err := reporting.GenerateAlgerianProformaPDF(reporting.ProformaInput{
+		QuoteNumber:    quoteNum,
+		IssuedAt:       issuedAt,
+		ValidDays:      validDays,
+		ClientCompany:  company,
+		ClientContact:  fullName,
+		ClientEmail:    email,
+		ClientPhone:    phone,
+		PlanCode:       plan,
+		BillingCycle:   cycle,
+		DeploymentMode: mode,
+		OptionsSummary: optsStr,
+		AmountHTDZD:    amountDZD,
+		Notes:          notes,
+	})
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Erreur génération PDF proforma: "+err.Error())
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=\"Proforma_%s.pdf\"", quoteNum))
+	_, _ = w.Write(pdfBytes)
+}
+
 // ListDTUsersByAccount liste les DT d'un compte groupe pour gérer leurs accès multi-unités.
 func (h *SuperAdminHandler) ListDTUsersByAccount(w http.ResponseWriter, r *http.Request) {
 	accountID, err := uuid.Parse(chi.URLParam(r, "id"))
@@ -554,6 +719,27 @@ func (h *SuperAdminHandler) GetMySubscription(w http.ResponseWriter, r *http.Req
 		"invoices":            invoices,
 		"relances":            relances,
 	})
+}
+
+// GetTenantOnboardingStatus retourne la progression des 5 étapes de démarrage pour un nouveau laboratoire.
+func (h *SuperAdminHandler) GetTenantOnboardingStatus(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if user == nil || user.OrganizationID == uuid.Nil {
+		writeJSONError(w, http.StatusUnauthorized, "Session tenant requise")
+		return
+	}
+	switch user.Role {
+	case string(domain.RoleAdminLaboratoire), string(domain.RoleDirecteurTechnique), "pharmacien_assistant":
+	default:
+		writeJSONError(w, http.StatusForbidden, "Réservé à l'Administrateur Laboratoire ou au Directeur Technique")
+		return
+	}
+	status, err := h.repo.GetTenantOnboardingStatus(r.Context(), user.OrganizationID, user.UserID)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, status)
 }
 
 // UploadPaymentProof permet à l'admin_laboratoire ou DT de téléverser une preuve de paiement (virement/chèque).
@@ -1154,12 +1340,14 @@ func (h *SuperAdminHandler) SyncSilo(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	syncUsers, _ := h.repo.ListUnitUsersForSiloSync(r.Context(), unitID)
 	policy := domain.SiloSyncPolicyPayload{
 		Status:             string(status),
 		EQMSEnabled:        features.EQMSEnabled,
 		AIAssistantEnabled: features.AIAssistantEnabled,
 		FTSEnabled:         features.FTSEnabled,
 		StorageQuotaBytes:  unit.StorageQuotaBytes,
+		Users:              syncUsers,
 	}
 	if sub != nil {
 		policy.MaxUsers = sub.MaxUsers
@@ -1254,4 +1442,473 @@ func (h *SuperAdminHandler) SiloSyncPolicy(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "applied"})
+}
+
+// ============================================================================
+// VEILLE JURIDIQUE CENTRALISÉE (SOCLE GLOBAL SAAS, SILOS & PAQUET .PKG)
+// ============================================================================
+
+type globalWatchPayload struct {
+	TitleFR          string
+	TitleAR          string
+	LegalReference   string
+	JORADPNumber     string
+	PublishedDate    time.Time
+	EffectiveDate    time.Time
+	Category         domain.RegulatoryCategory
+	ImpactLevel      domain.ImpactLevel
+	SummaryFR        string
+	ImpactAnalysis   string
+	ComplianceStatus domain.RegulatoryComplianceStatus
+	SourceURL        string
+	PDFBytes         []byte
+	Filename         string
+}
+
+func parseGlobalWatchRequest(r *http.Request) (*globalWatchPayload, error) {
+	ct := strings.ToLower(r.Header.Get("Content-Type"))
+	out := &globalWatchPayload{}
+	var pubStr, effStr, catStr, impStr, stStr string
+
+	if strings.HasPrefix(ct, "multipart/form-data") {
+		if err := r.ParseMultipartForm(26 << 20); err != nil {
+			return nil, fmt.Errorf("formulaire multipart invalide: %w", err)
+		}
+		out.TitleFR = strings.TrimSpace(r.FormValue("title_fr"))
+		out.TitleAR = strings.TrimSpace(r.FormValue("title_ar"))
+		out.LegalReference = strings.TrimSpace(r.FormValue("legal_reference"))
+		out.JORADPNumber = strings.TrimSpace(r.FormValue("joradp_number"))
+		pubStr = strings.TrimSpace(r.FormValue("published_date"))
+		effStr = strings.TrimSpace(r.FormValue("effective_date"))
+		catStr = strings.TrimSpace(r.FormValue("category"))
+		impStr = strings.TrimSpace(r.FormValue("impact_level"))
+		out.SummaryFR = strings.TrimSpace(r.FormValue("summary_fr"))
+		out.ImpactAnalysis = strings.TrimSpace(r.FormValue("impact_analysis"))
+		stStr = strings.TrimSpace(r.FormValue("compliance_status"))
+		out.SourceURL = strings.TrimSpace(r.FormValue("source_url"))
+
+		file, hdr, err := r.FormFile("document_pdf")
+		if err == nil && file != nil {
+			defer file.Close()
+			b, readErr := io.ReadAll(io.LimitReader(file, 25<<20))
+			if readErr != nil {
+				return nil, fmt.Errorf("lecture PDF impossible: %w", readErr)
+			}
+			out.PDFBytes = b
+			if hdr != nil {
+				out.Filename = filepath.Base(hdr.Filename)
+			}
+		}
+	} else {
+		var req CreateRegulatoryWatchItemRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			return nil, fmt.Errorf("corps JSON invalide")
+		}
+		out.TitleFR = strings.TrimSpace(req.TitleFR)
+		out.TitleAR = strings.TrimSpace(req.TitleAR)
+		out.LegalReference = strings.TrimSpace(req.LegalReference)
+		out.JORADPNumber = strings.TrimSpace(req.JORADPNumber)
+		pubStr = strings.TrimSpace(req.PublishedDate)
+		effStr = strings.TrimSpace(req.EffectiveDate)
+		catStr = string(req.Category)
+		impStr = string(req.ImpactLevel)
+		out.SummaryFR = strings.TrimSpace(req.SummaryFR)
+		out.ImpactAnalysis = strings.TrimSpace(req.ImpactAnalysis)
+		stStr = string(req.ComplianceStatus)
+		out.SourceURL = strings.TrimSpace(req.SourceURL)
+	}
+
+	if out.TitleFR == "" || out.LegalReference == "" || out.SummaryFR == "" || pubStr == "" {
+		return nil, fmt.Errorf("title_fr, legal_reference, published_date et summary_fr sont requis")
+	}
+	pubDate, err := time.Parse("2006-01-02", pubStr)
+	if err != nil {
+		return nil, fmt.Errorf("published_date invalide (attendu YYYY-MM-DD)")
+	}
+	effDate, err := time.Parse("2006-01-02", effStr)
+	if err != nil {
+		effDate = pubDate
+	}
+	out.PublishedDate = pubDate
+	out.EffectiveDate = effDate
+	if catStr == "" {
+		catStr = string(domain.RegCatEnregistrementAMM)
+	}
+	if impStr == "" {
+		impStr = string(domain.ImpactLevelMajeur)
+	}
+	if stStr == "" {
+		stStr = string(domain.ComplianceStatusEnVigueur)
+	}
+	out.Category = domain.RegulatoryCategory(catStr)
+	out.ImpactLevel = domain.ImpactLevel(impStr)
+	out.ComplianceStatus = domain.RegulatoryComplianceStatus(stStr)
+	return out, nil
+}
+
+// ListGlobalRegulatoryWatch liste les textes officiels du socle global SaaS (Super-Admin).
+func (h *SuperAdminHandler) ListGlobalRegulatoryWatch(w http.ResponseWriter, r *http.Request) {
+	cat := r.URL.Query().Get("category")
+	imp := r.URL.Query().Get("impact")
+	items, err := h.watchRepo.ListGlobalWatchItems(r.Context(), cat, imp)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items": items,
+		"total": len(items),
+	})
+}
+
+// CreateGlobalRegulatoryWatch publie un nouveau texte officiel dans le socle global SaaS.
+func (h *SuperAdminHandler) CreateGlobalRegulatoryWatch(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	p, err := parseGlobalWatchRequest(r)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	var createdBy *uuid.UUID
+	if user != nil {
+		createdBy = &user.UserID
+	}
+	item := &domain.RegulatoryWatchItem{
+		TitleFR:          p.TitleFR,
+		TitleAR:          p.TitleAR,
+		LegalReference:   p.LegalReference,
+		JORADPNumber:     p.JORADPNumber,
+		PublishedDate:    p.PublishedDate,
+		EffectiveDate:    p.EffectiveDate,
+		Category:         p.Category,
+		ImpactLevel:      p.ImpactLevel,
+		SummaryFR:        p.SummaryFR,
+		ImpactAnalysis:   p.ImpactAnalysis,
+		ComplianceStatus: p.ComplianceStatus,
+		SourceURL:        p.SourceURL,
+		CreatedBy:        createdBy,
+	}
+	created, err := h.watchRepo.CreateGlobalWatchItem(r.Context(), item, p.PDFBytes, p.Filename)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if h.audit != nil && user != nil {
+		_, _ = h.audit.Log(r.Context(), &audit.Entry{
+			OrganizationID: user.OrganizationID,
+			UserID:         &user.UserID,
+			UserEmail:      user.Email,
+			UserRole:       user.Role,
+			Action:         audit.ActionRegulatoryWatchCreate,
+			EntityType:     "regulatory_watch_global",
+			EntityID:       created.ID.String(),
+			Details: map[string]any{
+				"legal_ref": created.LegalReference,
+				"title_fr":  created.TitleFR,
+				"has_pdf":   created.HasEmbeddedPDF,
+			},
+			IPAddress: getClientIP(r),
+			UserAgent: r.UserAgent(),
+		})
+	}
+	writeJSON(w, http.StatusCreated, created)
+}
+
+// UpdateGlobalRegulatoryWatch met à jour un texte officiel du socle global SaaS.
+func (h *SuperAdminHandler) UpdateGlobalRegulatoryWatch(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	itemID, err := uuid.Parse(chi.URLParam(r, "itemId"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant invalide")
+		return
+	}
+	p, err := parseGlobalWatchRequest(r)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	item := &domain.RegulatoryWatchItem{
+		TitleFR:          p.TitleFR,
+		TitleAR:          p.TitleAR,
+		LegalReference:   p.LegalReference,
+		JORADPNumber:     p.JORADPNumber,
+		PublishedDate:    p.PublishedDate,
+		EffectiveDate:    p.EffectiveDate,
+		Category:         p.Category,
+		ImpactLevel:      p.ImpactLevel,
+		SummaryFR:        p.SummaryFR,
+		ImpactAnalysis:   p.ImpactAnalysis,
+		ComplianceStatus: p.ComplianceStatus,
+		SourceURL:        p.SourceURL,
+	}
+	updated, err := h.watchRepo.UpdateGlobalWatchItem(r.Context(), itemID, item, p.PDFBytes, p.Filename)
+	if err != nil {
+		if err == repository.ErrNotFound {
+			writeJSONError(w, http.StatusNotFound, "Texte global introuvable")
+			return
+		}
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if h.audit != nil && user != nil {
+		_, _ = h.audit.Log(r.Context(), &audit.Entry{
+			OrganizationID: user.OrganizationID,
+			UserID:         &user.UserID,
+			UserEmail:      user.Email,
+			UserRole:       user.Role,
+			Action:         audit.ActionRegulatoryWatchUpdate,
+			EntityType:     "regulatory_watch_global",
+			EntityID:       updated.ID.String(),
+			Details: map[string]any{
+				"legal_ref": updated.LegalReference,
+				"title_fr":  updated.TitleFR,
+			},
+			IPAddress: getClientIP(r),
+			UserAgent: r.UserAgent(),
+		})
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
+// DeleteGlobalRegulatoryWatch supprime un texte officiel du socle global SaaS.
+func (h *SuperAdminHandler) DeleteGlobalRegulatoryWatch(w http.ResponseWriter, r *http.Request) {
+	itemID, err := uuid.Parse(chi.URLParam(r, "itemId"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant invalide")
+		return
+	}
+	if err := h.watchRepo.DeleteGlobalWatchItem(r.Context(), itemID); err != nil {
+		if err == repository.ErrNotFound {
+			writeJSONError(w, http.StatusNotFound, "Texte global introuvable")
+			return
+		}
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "id": itemID})
+}
+
+// DownloadGlobalRegulatoryWatchPDF sert le PDF d'un texte global pour le Super-Admin.
+func (h *SuperAdminHandler) DownloadGlobalRegulatoryWatchPDF(w http.ResponseWriter, r *http.Request) {
+	itemID, err := uuid.Parse(chi.URLParam(r, "itemId"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant invalide")
+		return
+	}
+	pdfBytes, filename, err := h.watchRepo.GetGlobalWatchItemPDF(r.Context(), itemID)
+	if err != nil {
+		if err == repository.ErrNotFound {
+			writeJSONError(w, http.StatusNotFound, "PDF non disponible")
+			return
+		}
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", filename))
+	_, _ = w.Write(pdfBytes)
+}
+
+// SiloWatchPackage représente un paquet signé .pkg de mise à jour du socle réglementaire.
+type SiloWatchPackage struct {
+	FormatVersion string                           `json:"format_version"`
+	ExportedAt    time.Time                        `json:"exported_at"`
+	ItemsCount    int                              `json:"items_count"`
+	PackageSHA256 string                           `json:"package_sha256"`
+	Items         []repository.GlobalWatchSyncItem `json:"items"`
+}
+
+func computeWatchPackageSHA256(items []repository.GlobalWatchSyncItem) string {
+	b, _ := json.Marshal(items)
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// BroadcastWatchToSilos diffuse le socle juridique global vers tous les Silos dédiés actifs.
+func (h *SuperAdminHandler) BroadcastWatchToSilos(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Tokens       map[string]string `json:"tokens"`
+		DefaultToken string            `json:"default_token"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&req)
+	fallbackToken := strings.TrimSpace(req.DefaultToken)
+	if fallbackToken == "" {
+		fallbackToken = strings.TrimSpace(os.Getenv("SILO_CONTROL_TOKEN"))
+	}
+
+	units, err := h.repo.ListUnits(r.Context(), nil)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	items, err := h.watchRepo.ExportGlobalWatchSyncItems(r.Context(), base64.StdEncoding.EncodeToString)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	pkg := SiloWatchPackage{
+		FormatVersion: "1.0",
+		ExportedAt:    time.Now().UTC(),
+		ItemsCount:    len(items),
+		PackageSHA256: computeWatchPackageSHA256(items),
+		Items:         items,
+	}
+	bodyBytes, _ := json.Marshal(pkg)
+
+	type siloResult struct {
+		UnitID    uuid.UUID `json:"unit_id"`
+		UnitName  string    `json:"unit_name"`
+		SiloURL   string    `json:"silo_url"`
+		Status    string    `json:"status"`
+		Inserted  int       `json:"inserted"`
+		Updated   int       `json:"updated"`
+		Unchanged int       `json:"unchanged"`
+		Error     string    `json:"error,omitempty"`
+	}
+
+	client := &http.Client{Timeout: 20 * time.Second}
+	results := make([]siloResult, 0)
+	syncedCount := 0
+	failedCount := 0
+
+	for _, u := range units {
+		if u.IsolationMode != "dedicated_silo" || strings.TrimSpace(u.SiloBaseURL) == "" {
+			continue
+		}
+		baseURL, urlErr := validateSiloBaseURL(u.SiloBaseURL)
+		if urlErr != nil {
+			failedCount++
+			results = append(results, siloResult{
+				UnitID:   u.ID,
+				UnitName: u.LegalName,
+				SiloURL:  u.SiloBaseURL,
+				Status:   "error",
+				Error:    urlErr.Error(),
+			})
+			continue
+		}
+		token := strings.TrimSpace(req.Tokens[u.ID.String()])
+		if token == "" {
+			token = fallbackToken
+		}
+		resItem := siloResult{UnitID: u.ID, UnitName: u.LegalName, SiloURL: baseURL}
+		if token == "" {
+			resItem.Status = "error"
+			resItem.Error = "silo_control_token requis (ou utilisez l'export .pkg)"
+			failedCount++
+			results = append(results, resItem)
+			continue
+		}
+
+		syncReq, _ := http.NewRequestWithContext(r.Context(), http.MethodPost, baseURL+"/api/v1/internal/silo/sync-watch", bytes.NewReader(bodyBytes))
+		syncReq.Header.Set("Content-Type", "application/json")
+		syncReq.Header.Set("Authorization", "Bearer "+token)
+
+		resp, err := client.Do(syncReq)
+		if err != nil {
+			resItem.Status = "error"
+			resItem.Error = err.Error()
+			failedCount++
+			results = append(results, resItem)
+			continue
+		}
+		var syncResp struct {
+			Status    string `json:"status"`
+			Inserted  int    `json:"inserted"`
+			Updated   int    `json:"updated"`
+			Unchanged int    `json:"unchanged"`
+			Error     string `json:"error"`
+		}
+		_ = json.NewDecoder(resp.Body).Decode(&syncResp)
+		resp.Body.Close()
+
+		if resp.StatusCode >= 400 {
+			resItem.Status = "error"
+			resItem.Error = fmt.Sprintf("HTTP %d: %s", resp.StatusCode, syncResp.Error)
+			failedCount++
+		} else {
+			resItem.Status = "synced"
+			resItem.Inserted = syncResp.Inserted
+			resItem.Updated = syncResp.Updated
+			resItem.Unchanged = syncResp.Unchanged
+			syncedCount++
+		}
+		results = append(results, resItem)
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"total_silos":  len(results),
+		"synced_count": syncedCount,
+		"failed_count": failedCount,
+		"results":      results,
+	})
+}
+
+// ExportGlobalWatchPkg génère un paquet signé .pkg téléchargeable pour les instances On-Premise hors-ligne.
+func (h *SuperAdminHandler) ExportGlobalWatchPkg(w http.ResponseWriter, r *http.Request) {
+	items, err := h.watchRepo.ExportGlobalWatchSyncItems(r.Context(), base64.StdEncoding.EncodeToString)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	pkg := SiloWatchPackage{
+		FormatVersion: "1.0",
+		ExportedAt:    time.Now().UTC(),
+		ItemsCount:    len(items),
+		PackageSHA256: computeWatchPackageSHA256(items),
+		Items:         items,
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("X-Content-SHA256", pkg.PackageSHA256)
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="sanad-veille-juridique-%s.pkg"`, time.Now().UTC().Format("20060102")))
+	_ = json.NewEncoder(w).Encode(pkg)
+}
+
+// ImportGlobalWatchPkg importe un paquet signé .pkg dans le socle global local (On-Premise / Silo).
+func (h *SuperAdminHandler) ImportGlobalWatchPkg(w http.ResponseWriter, r *http.Request) {
+	var pkg SiloWatchPackage
+	if err := json.NewDecoder(io.LimitReader(r.Body, 100<<20)).Decode(&pkg); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Paquet .pkg JSON invalide")
+		return
+	}
+	if pkg.PackageSHA256 != "" && computeWatchPackageSHA256(pkg.Items) != pkg.PackageSHA256 {
+		writeJSONError(w, http.StatusBadRequest, "Empreinte SHA-256 du paquet .pkg invalide")
+		return
+	}
+	ins, upd, unc, err := h.watchRepo.UpsertGlobalWatchSyncItems(r.Context(), pkg.Items, base64.StdEncoding.DecodeString)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":    "imported",
+		"inserted":  ins,
+		"updated":   upd,
+		"unchanged": unc,
+	})
+}
+
+// SiloSyncWatch reçoit la mise à jour différentielle du socle juridique global depuis le Control Plane.
+func (h *SuperAdminHandler) SiloSyncWatch(w http.ResponseWriter, r *http.Request) {
+	var pkg SiloWatchPackage
+	if err := json.NewDecoder(io.LimitReader(r.Body, 100<<20)).Decode(&pkg); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Payload sync-watch invalide")
+		return
+	}
+	if pkg.PackageSHA256 != "" && computeWatchPackageSHA256(pkg.Items) != pkg.PackageSHA256 {
+		writeJSONError(w, http.StatusBadRequest, "Empreinte SHA-256 du paquet invalide")
+		return
+	}
+	ins, upd, unc, err := h.watchRepo.UpsertGlobalWatchSyncItems(r.Context(), pkg.Items, base64.StdEncoding.DecodeString)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":    "synced",
+		"inserted":  ins,
+		"updated":   upd,
+		"unchanged": unc,
+	})
 }

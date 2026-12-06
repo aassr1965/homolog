@@ -246,6 +246,6 @@ CROSS JOIN (VALUES
 ) AS v(title_fr, legal_reference, pub_date, category, impact_level, summary_fr, impact_analysis, source_url, document_filename)
 WHERE NOT EXISTS (
     SELECT 1 FROM regulatory_watch_items r
-    WHERE r.organization_id = o.id
+    WHERE (r.organization_id = o.id OR r.organization_id IS NULL)
       AND (r.document_filename = v.document_filename OR r.legal_reference = v.legal_reference)
 );

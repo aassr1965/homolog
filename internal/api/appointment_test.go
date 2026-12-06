@@ -294,3 +294,186 @@ func TestRegulatoryWatchEmbeddedPDFsSyncAndServe(t *testing.T) {
 		t.Fatalf("signature PDF manquante dans la réponse (%d octets)", rr.Body.Len())
 	}
 }
+
+func TestCentralizedAndHybridRegulatoryWatch(t *testing.T) {
+	db := getTestDB(t)
+	if db == nil {
+		return
+	}
+	defer db.Close()
+
+	ctx := context.Background()
+	orgA := uuid.New()
+	orgB := uuid.New()
+	userA := uuid.New()
+	globalRef := "TEST-GLOBAL-" + orgA.String()[:8]
+
+	defer func() {
+		_, _ = db.Pool.Exec(context.Background(), `
+			DELETE FROM regulatory_watch_items WHERE legal_reference = $1;
+			DELETE FROM regulatory_watch_items WHERE organization_id IN ($2, $3);
+			DELETE FROM users WHERE id = $4;
+			DELETE FROM organizations WHERE id IN ($2, $3);
+		`, globalRef, orgA, orgB, userA)
+	}()
+
+	_, err := db.Pool.Exec(ctx, `
+		INSERT INTO organizations (id, slug, legal_name, is_active)
+		VALUES ($1, $2, 'Labo Alpha Watch', true), ($3, $4, 'Labo Beta Watch', true)
+	`, orgA, "alpha-w-"+orgA.String()[:8], orgB, "beta-w-"+orgB.String()[:8])
+	if err != nil {
+		t.Fatalf("création orgs: %v", err)
+	}
+	pwdHash, _ := auth.HashPassword("TestPass123!#", nil)
+	_, err = db.Pool.Exec(ctx, `
+		INSERT INTO users (id, organization_id, email, password_hash, first_name, last_name, role, is_active)
+		VALUES ($1, $2, $3, $4, 'DT', 'Alpha', 'directeur_technique', true)
+	`, userA, orgA, "dt-w-"+orgA.String()[:8]+"@alpha.dz", pwdHash)
+	if err != nil {
+		t.Fatalf("création userA: %v", err)
+	}
+
+	regRepo := repository.NewRegulatoryWatchRepository(db.Pool)
+	auditSvc := audit.NewService(db.Pool)
+	regHandler := NewRegulatoryWatchHandler(regRepo, auditSvc)
+	saHandler := NewSuperAdminHandler(db.Pool, nil, auditSvc)
+
+	// 1. Super-Admin publie un texte officiel global (sans duplication)
+	globalItem, err := regRepo.CreateGlobalWatchItem(ctx, &domain.RegulatoryWatchItem{
+		TitleFR:          "Note Officielle ANPP Centralisée",
+		LegalReference:   globalRef,
+		JORADPNumber:     "JORADP Test 2026",
+		PublishedDate:    time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
+		EffectiveDate:    time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
+		Category:         domain.RegCatBPFInspection,
+		ImpactLevel:      domain.ImpactLevelCritique,
+		SummaryFR:        "Texte global partagé sans duplication.",
+		ComplianceStatus: domain.ComplianceStatusEnVigueur,
+	}, []byte("%PDF-1.4\n%test\n"), "note-anpp.pdf")
+	if err != nil {
+		t.Fatalf("CreateGlobalWatchItem: %v", err)
+	}
+	if !globalItem.IsGlobal || globalItem.OrganizationID != nil {
+		t.Fatalf("attendu IsGlobal=true et OrganizationID=nil")
+	}
+
+	// Vérifier qu'une seule ligne existe en base pour cette référence
+	var rowCount int
+	_ = db.Pool.QueryRow(ctx, "SELECT COUNT(*) FROM regulatory_watch_items WHERE legal_reference = $1", globalRef).Scan(&rowCount)
+	if rowCount != 1 {
+		t.Fatalf("attendu 1 seule ligne globale en base, reçu %d", rowCount)
+	}
+
+	// 2. OrgA et OrgB voient toutes deux le texte global et l'évaluent indépendamment
+	if _, err := regRepo.UpdateRegulatoryWatchAnalysis(ctx, orgA, globalItem.ID, "Conforme chez Alpha", domain.ComplianceStatusConforme); err != nil {
+		t.Fatalf("UpdateRegulatoryWatchAnalysis orgA: %v", err)
+	}
+	if _, err := regRepo.UpdateRegulatoryWatchAnalysis(ctx, orgB, globalItem.ID, "CAPA ouverte chez Beta", domain.ComplianceStatusPlanActionRequis); err != nil {
+		t.Fatalf("UpdateRegulatoryWatchAnalysis orgB: %v", err)
+	}
+
+	gotA, err := regRepo.GetRegulatoryWatchItem(ctx, orgA, globalItem.ID)
+	if err != nil || gotA.ComplianceStatus != domain.ComplianceStatusConforme || gotA.ImpactAnalysis != "Conforme chez Alpha" {
+		t.Fatalf("évaluation orgA incorrecte: %+v err=%v", gotA, err)
+	}
+	gotB, err := regRepo.GetRegulatoryWatchItem(ctx, orgB, globalItem.ID)
+	if err != nil || gotB.ComplianceStatus != domain.ComplianceStatusPlanActionRequis || gotB.ImpactAnalysis != "CAPA ouverte chez Beta" {
+		t.Fatalf("évaluation orgB incorrecte: %+v err=%v", gotB, err)
+	}
+
+	// 3. OrgA crée un texte privé : OrgB ne doit pas le voir ; OrgA ne peut pas modifier/supprimer le texte global (403)
+	rA := chi.NewRouter()
+	rA.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			su := &auth.SessionUser{UserID: userA, OrganizationID: orgA, Email: "dt@alpha.dz", Role: "directeur_technique"}
+			next.ServeHTTP(w, req.WithContext(context.WithValue(req.Context(), UserContextKey, su)))
+		})
+	})
+	rA.Post("/api/v1/regulatory-watch", regHandler.CreateRegulatoryWatchItem)
+	rA.Put("/api/v1/regulatory-watch/{itemId}", regHandler.UpdatePrivateWatchItem)
+	rA.Delete("/api/v1/regulatory-watch/{itemId}", regHandler.DeletePrivateWatchItem)
+
+	privPayload := `{"title_fr":"SOP Interne Alpha","legal_reference":"SOP-ALPHA-01","published_date":"2026-12-01","summary_fr":"Procédure interne privée"}`
+	reqCreate := httptest.NewRequest("POST", "/api/v1/regulatory-watch", bytes.NewBufferString(privPayload))
+	rrCreate := httptest.NewRecorder()
+	rA.ServeHTTP(rrCreate, reqCreate)
+	if rrCreate.Code != http.StatusCreated {
+		t.Fatalf("création texte privé attendu 201, reçu %d: %s", rrCreate.Code, rrCreate.Body.String())
+	}
+	var privCreated domain.RegulatoryWatchItem
+	_ = json.Unmarshal(rrCreate.Body.Bytes(), &privCreated)
+	if privCreated.IsGlobal {
+		t.Fatalf("le texte privé ne doit pas être marqué is_global")
+	}
+
+	// OrgB ne doit pas voir le texte privé d'OrgA
+	if _, err := regRepo.GetRegulatoryWatchItem(ctx, orgB, privCreated.ID); err != repository.ErrNotFound {
+		t.Fatalf("OrgB ne devrait pas voir le texte privé d'OrgA, err=%v", err)
+	}
+
+	// OrgA tente de supprimer le texte global -> 403 Forbidden
+	reqDelGlobal := httptest.NewRequest("DELETE", "/api/v1/regulatory-watch/"+globalItem.ID.String(), nil)
+	rrDelGlobal := httptest.NewRecorder()
+	rA.ServeHTTP(rrDelGlobal, reqDelGlobal)
+	if rrDelGlobal.Code != http.StatusForbidden {
+		t.Fatalf("suppression texte global par tenant attendue 403, reçu %d", rrDelGlobal.Code)
+	}
+
+	// OrgA peut modifier et supprimer son propre texte privé
+	reqUpdPriv := httptest.NewRequest("PUT", "/api/v1/regulatory-watch/"+privCreated.ID.String(), bytes.NewBufferString(`{"title_fr":"SOP Interne Alpha v2","legal_reference":"SOP-ALPHA-01","published_date":"2026-12-01","summary_fr":"Procédure interne privée mise à jour"}`))
+	rrUpdPriv := httptest.NewRecorder()
+	rA.ServeHTTP(rrUpdPriv, reqUpdPriv)
+	if rrUpdPriv.Code != http.StatusOK {
+		t.Fatalf("maj texte privé attendue 200, reçu %d: %s", rrUpdPriv.Code, rrUpdPriv.Body.String())
+	}
+
+	reqDelPriv := httptest.NewRequest("DELETE", "/api/v1/regulatory-watch/"+privCreated.ID.String(), nil)
+	rrDelPriv := httptest.NewRecorder()
+	rA.ServeHTTP(rrDelPriv, reqDelPriv)
+	if rrDelPriv.Code != http.StatusOK {
+		t.Fatalf("suppression texte privé attendue 200, reçu %d", rrDelPriv.Code)
+	}
+
+	// 4. Export .pkg et SiloSyncWatch (idempotent)
+	reqPkg := httptest.NewRequest("GET", "/api/v1/super-admin/regulatory-watch/export-pkg", nil)
+	rrPkg := httptest.NewRecorder()
+	saHandler.ExportGlobalWatchPkg(rrPkg, reqPkg)
+	if rrPkg.Code != http.StatusOK {
+		t.Fatalf("ExportGlobalWatchPkg attendu 200, reçu %d", rrPkg.Code)
+	}
+
+	reqSync := httptest.NewRequest("POST", "/api/v1/internal/silo/sync-watch", bytes.NewReader(rrPkg.Body.Bytes()))
+	rrSync := httptest.NewRecorder()
+	saHandler.SiloSyncWatch(rrSync, reqSync)
+	if rrSync.Code != http.StatusOK {
+		t.Fatalf("SiloSyncWatch attendu 200, reçu %d: %s", rrSync.Code, rrSync.Body.String())
+	}
+	var syncRes map[string]any
+	_ = json.Unmarshal(rrSync.Body.Bytes(), &syncRes)
+	if syncRes["status"] != "synced" {
+		t.Fatalf("résultat SiloSyncWatch inattendu: %+v", syncRes)
+	}
+
+	// Vérifier que la mise à jour de compliance_status est bien détectée et appliquée lors d'un sync
+	_, updCount, _, err := regRepo.UpsertGlobalWatchSyncItems(ctx, []repository.GlobalWatchSyncItem{{
+		TitleFR:          globalItem.TitleFR,
+		LegalReference:   globalRef,
+		JORADPNumber:     globalItem.JORADPNumber,
+		PublishedDate:    globalItem.PublishedDate,
+		EffectiveDate:    globalItem.EffectiveDate,
+		Category:         globalItem.Category,
+		ImpactLevel:      globalItem.ImpactLevel,
+		SummaryFR:        globalItem.SummaryFR,
+		ComplianceStatus: domain.ComplianceStatusPlanActionRequis,
+	}}, nil)
+	if err != nil {
+		t.Fatalf("UpsertGlobalWatchSyncItems status change: %v", err)
+	}
+	if updCount != 1 {
+		t.Fatalf("attendu updated=1 lors du changement de compliance_status, reçu %d", updCount)
+	}
+	refreshedGlobal, err := regRepo.GetGlobalWatchItem(ctx, globalItem.ID)
+	if err != nil || refreshedGlobal.ComplianceStatus != domain.ComplianceStatusPlanActionRequis {
+		t.Fatalf("compliance_status global non synchronisé: %+v err=%v", refreshedGlobal, err)
+	}
+}

@@ -11,14 +11,19 @@ import (
 	"homolog/internal/database"
 )
 
-// SeedInitialRegulatoryWatchAndAppointments injecte le corpus juridique algérien officiel et des créneaux ANPP
-func SeedInitialRegulatoryWatchAndAppointments(ctx context.Context, pool *pgxpool.Pool, orgSlug string) {
+// SeedOfficialRegulatoryWatchForSlug garantit la présence du socle juridique officiel global (sans duplication par tenant).
+func SeedOfficialRegulatoryWatchForSlug(ctx context.Context, pool *pgxpool.Pool, _ string) {
+	SeedOfficialRegulatoryWatchGlobal(ctx, pool)
+}
+
+// SeedOfficialRegulatoryWatchForOrg garantit la présence du socle juridique officiel global (sans duplication par tenant).
+func SeedOfficialRegulatoryWatchForOrg(ctx context.Context, pool *pgxpool.Pool, _ uuid.UUID) {
+	SeedOfficialRegulatoryWatchGlobal(ctx, pool)
+}
+
+// SeedOfficialRegulatoryWatchGlobal injecte une seule fois le corpus juridique algérien officiel (organization_id = NULL).
+func SeedOfficialRegulatoryWatchGlobal(ctx context.Context, pool *pgxpool.Pool) {
 	database.SyncGuidelinePDFsToDB(ctx, pool)
-	var orgID uuid.UUID
-	err := pool.QueryRow(ctx, "SELECT id FROM organizations WHERE slug = $1", orgSlug).Scan(&orgID)
-	if err != nil {
-		return
-	}
 
 	// 1. Injection des Textes Légaux Officiels de Référence (Corpus Pharmaceutique JORADP)
 	texts := []struct {
@@ -103,7 +108,7 @@ func SeedInitialRegulatoryWatchAndAppointments(ctx context.Context, pool *pgxpoo
 
 	for _, t := range texts {
 		var exists int
-		_ = pool.QueryRow(ctx, "SELECT COUNT(*) FROM regulatory_watch_items WHERE organization_id = $1 AND legal_reference = $2", orgID, t.LegalRef).Scan(&exists)
+		_ = pool.QueryRow(ctx, "SELECT COUNT(*) FROM regulatory_watch_items WHERE organization_id IS NULL AND legal_reference = $1", t.LegalRef).Scan(&exists)
 		if exists == 0 {
 			_, err := pool.Exec(ctx, `
 				INSERT INTO regulatory_watch_items (
@@ -111,16 +116,25 @@ func SeedInitialRegulatoryWatchAndAppointments(ctx context.Context, pool *pgxpoo
 					published_date, effective_date, category, impact_level, summary_fr,
 					impact_analysis, compliance_status
 				) VALUES (
-					$1, $2, $3, $4, $5,
-					$6::date, $7::date, $8, $9, $10,
-					$11, $12
+					NULL, $1, $2, $3, $4,
+					$5::date, $6::date, $7, $8, $9,
+					$10, $11
 				)
-			`, orgID, t.TitleFR, t.TitleAR, t.LegalRef, t.JORADP, t.PubDate, t.EffDate, t.Category, t.ImpactLevel, t.SummaryFR, t.ImpactAnalysis, t.Compliance)
+			`, t.TitleFR, t.TitleAR, t.LegalRef, t.JORADP, t.PubDate, t.EffDate, t.Category, t.ImpactLevel, t.SummaryFR, t.ImpactAnalysis, t.Compliance)
 			if err != nil {
 				log.Printf("[WARN] Seed regulatory text %s: %v", t.LegalRef, err)
 			}
 		}
 	}
+}
+
+// SeedInitialRegulatoryWatchAndAppointments injecte le corpus juridique officiel et des créneaux ANPP de démonstration.
+func SeedInitialRegulatoryWatchAndAppointments(ctx context.Context, pool *pgxpool.Pool, orgSlug string) {
+	var orgID uuid.UUID
+	if err := pool.QueryRow(ctx, "SELECT id FROM organizations WHERE slug = $1", orgSlug).Scan(&orgID); err != nil {
+		return
+	}
+	SeedOfficialRegulatoryWatchForOrg(ctx, pool, orgID)
 
 	// 2. Injection de rendez-vous de démonstration (Séances ANPP avec compte à rebours)
 	var dossierID *uuid.UUID
