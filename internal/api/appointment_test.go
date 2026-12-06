@@ -453,4 +453,27 @@ func TestCentralizedAndHybridRegulatoryWatch(t *testing.T) {
 	if syncRes["status"] != "synced" {
 		t.Fatalf("résultat SiloSyncWatch inattendu: %+v", syncRes)
 	}
+
+	// Vérifier que la mise à jour de compliance_status est bien détectée et appliquée lors d'un sync
+	_, updCount, _, err := regRepo.UpsertGlobalWatchSyncItems(ctx, []repository.GlobalWatchSyncItem{{
+		TitleFR:          globalItem.TitleFR,
+		LegalReference:   globalRef,
+		JORADPNumber:     globalItem.JORADPNumber,
+		PublishedDate:    globalItem.PublishedDate,
+		EffectiveDate:    globalItem.EffectiveDate,
+		Category:         globalItem.Category,
+		ImpactLevel:      globalItem.ImpactLevel,
+		SummaryFR:        globalItem.SummaryFR,
+		ComplianceStatus: domain.ComplianceStatusPlanActionRequis,
+	}}, nil)
+	if err != nil {
+		t.Fatalf("UpsertGlobalWatchSyncItems status change: %v", err)
+	}
+	if updCount != 1 {
+		t.Fatalf("attendu updated=1 lors du changement de compliance_status, reçu %d", updCount)
+	}
+	refreshedGlobal, err := regRepo.GetGlobalWatchItem(ctx, globalItem.ID)
+	if err != nil || refreshedGlobal.ComplianceStatus != domain.ComplianceStatusPlanActionRequis {
+		t.Fatalf("compliance_status global non synchronisé: %+v err=%v", refreshedGlobal, err)
+	}
 }
