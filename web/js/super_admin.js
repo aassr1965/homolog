@@ -961,7 +961,7 @@ function openProvisionUnitModal(accountId, groupName, prefill) {
                 <label>URL Silo (si Silo Dédié) <input id="sa-u-silo-url" type="text" placeholder="https://slug.pharma.dzairdev.com" style="width:100%;padding:6px;"></label>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-                <label>Sous-domaine <input id="sa-u-sub" type="text" value="${escapeSA(slugGuess ? slugGuess + '.sanad.dz' : '')}" placeholder="slug.sanad.dz" style="width:100%;padding:6px;"></label>
+                <label>Sous-domaine <input id="sa-u-sub" type="text" value="${escapeSA(slugGuess ? slugGuess + '.' + ((window.location.hostname && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') ? window.location.hostname : 'pharma.dzairdev.com') : '')}" placeholder="slug.pharma.dzairdev.com" style="width:100%;padding:6px;"></label>
                 <label>Domaine perso (optionnel) <input id="sa-u-custom" type="text" placeholder="reglementaire.labo.dz" style="width:100%;padding:6px;"></label>
             </div>
             <hr style="border:none;border-top:1px solid var(--border-color);margin:4px 0;">
@@ -1008,7 +1008,7 @@ async function submitProvisionUnitSA(accountId) {
         const data = await res.json();
         closeModal('modal-sa-provision-unit');
         showToast('Unité provisionnée avec succès', 'success');
-        const accessUrl = data.access_url || (`https://${data.subdomain}/app`);
+        const accessUrl = data.access_url || (window.location.origin + '/app');
         const smtpInfo = data.welcome_email_sent
             ? '✅ Email de bienvenue envoyé automatiquement via SMTP.'
             : 'ℹ️ SMTP non configuré : transmettez ces accès manuellement au client.';
