@@ -3,7 +3,7 @@
 // ============================================================================
 
 let currentSuperAdminSection = 'dashboard';
-let superAdminCache = { accounts: [], units: [], invoices: [], requests: [], leads: [], dashboard: null };
+let superAdminCache = { accounts: [], units: [], invoices: [], requests: [], leads: [], watch: [], dashboard: null };
 
 function escapeSA(str) {
     if (str === null || str === undefined) return '';
@@ -63,6 +63,9 @@ async function loadSuperAdminSection(section) {
         case 'leads':
             await renderSuperAdminLeadsAndRequests();
             break;
+        case 'watch':
+            await renderSuperAdminWatch();
+            break;
         default:
             await renderSuperAdminDashboard();
             break;
@@ -84,7 +87,8 @@ function renderSuperAdminTree() {
         { id: 'accounts', icon: '🏢', label: 'Comptes Groupes & Abonnements', badge: 0 },
         { id: 'units', icon: '🏭', label: 'Unités, Domaines & Quotas', badge: 0 },
         { id: 'invoices', icon: '💳', label: 'Facturation DZD & Preuves', badge: proofsAlertCount },
-        { id: 'leads', icon: '📣', label: 'Leads Vitrine & Demandes', badge: leadsAlertCount }
+        { id: 'leads', icon: '📣', label: 'Leads Vitrine & Demandes', badge: leadsAlertCount },
+        { id: 'watch', icon: '📚', label: 'Base Juridique & Veille', badge: 0 }
     ];
 
     root.innerHTML = items.map(it => {
@@ -1340,4 +1344,220 @@ async function switchDTGroupeUnit(targetOrgId) {
         const err = await res.json().catch(() => ({}));
         showToast(err.error || 'Erreur bascule d\'unité', 'error');
     }
+}
+
+// ============================================================================
+// 5. SOCLE JURIDIQUE GLOBAL & VEILLE RÉGLEMENTAIRE (SUPER-ADMIN SAAS)
+// ============================================================================
+
+async function renderSuperAdminWatch() {
+    const tbody = document.getElementById('doc-tbody');
+    const thead = document.getElementById('table-head');
+    const preview = document.getElementById('preview-body');
+    if (!tbody || !thead) return;
+
+    try {
+        const res = await fetch('/api/v1/super-admin/regulatory-watch');
+        if (!res.ok) throw new Error('Erreur chargement socle juridique');
+        const data = await res.json();
+        const items = data.items || [];
+        superAdminCache.watch = items;
+
+        thead.innerHTML = `<tr>
+            <th>Référence &amp; PDF</th>
+            <th>Intitulé (FR / AR)</th>
+            <th>JORADP &amp; Dates</th>
+            <th>Catégorie / Impact</th>
+            <th>Actions Éditeur</th>
+        </tr>`;
+
+        tbody.innerHTML = items.map((it, idx) => {
+            const pubDate = (it.published_date || '').substring(0, 10);
+            const effDate = (it.effective_date || '').substring(0, 10);
+            const pdfBtn = it.has_embedded_pdf
+                ? `<button type="button" class="btn-pill" style="font-size:10px;padding:2px 7px;background:#0284c7;color:#fff;border:none;" onclick="window.open('/api/v1/super-admin/regulatory-watch/${encodeURIComponent(it.id)}/pdf','_blank')">📄 PDF (${Math.max(1, Math.round((it.document_size_bytes || 0) / 1024))} Ko)</button>`
+                : `<span style="font-size:10px;color:var(--text-dim);">Sans PDF</span>`;
+            const impBg = it.impact_level === 'critique' ? '#fee2e2;color:#991b1b' : (it.impact_level === 'majeur' ? '#fef3c7;color:#92400e' : '#e2e8f0;color:#334155');
+            return `<tr>
+                <td>
+                    <div><code style="font-weight:700;">${escapeSA(it.legal_reference)}</code></div>
+                    <div style="margin-top:4px;">${pdfBtn}</div>
+                </td>
+                <td>
+                    <strong>${escapeSA(it.title_fr)}</strong>
+                    ${it.title_ar ? `<div style="font-size:11px;color:var(--text-dim);direction:rtl;">${escapeSA(it.title_ar)}</div>` : ''}
+                    <div style="font-size:10.5px;color:var(--text-dim);margin-top:2px;">${escapeSA((it.summary_fr || '').slice(0, 120))}${(it.summary_fr || '').length > 120 ? '…' : ''}</div>
+                </td>
+                <td style="font-size:11px;">
+                    <div><strong>${escapeSA(it.joradp_number || 'Bulletin ANPP')}</strong></div>
+                    <div style="font-size:10px;color:var(--text-dim);">Publié : ${escapeSA(pubDate)}</div>
+                    <div style="font-size:10px;color:var(--text-dim);">Effet : ${escapeSA(effDate)}</div>
+                </td>
+                <td>
+                    <div><code>${escapeSA(it.category)}</code></div>
+                    <div style="margin-top:4px;"><span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;background:${impBg};">${escapeSA((it.impact_level || '').toUpperCase())}</span></div>
+                </td>
+                <td>
+                    <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                        <button class="btn-pill" onclick="openGlobalWatchFormModal(${idx})">✏️ Éditer</button>
+                        <button class="btn-pill" style="background:#fee2e2;color:#991b1b;border-color:#fecaca;" onclick="deleteGlobalWatchSA('${escapeSA(it.id)}', '${escapeSA(it.legal_reference)}')">🗑️</button>
+                    </div>
+                </td>
+            </tr>`;
+        }).join('') || `<tr><td colspan="5" style="text-align:center;color:var(--text-dim);padding:16px;">Aucun texte dans le socle global.</td></tr>`;
+
+        if (preview) {
+            preview.innerHTML = `<div style="display:flex;flex-direction:column;gap:10px;">
+                <h3 style="margin:0;font-size:14px;">📚 Socle Juridique Centralisé (${items.length} textes)</h3>
+                <p style="font-size:12px;color:var(--text-dim);margin:0;">Toute publication ou mise à jour effectuée ici est immédiatement visible sans duplication par l'ensemble des tenants mutualisés (<code>shared_db</code>), et peut être diffusée aux Silos dédiés et instances On-Premise.</p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button class="btn-pill btn-primary" onclick="openGlobalWatchFormModal(-1)">➕ Publier un Texte Officiel</button>
+                    <button class="btn-pill" style="background:#0f766e;color:#fff;border-color:#0f766e;" onclick="broadcastWatchToSilosSA()">📡 Diffuser vers les Silos</button>
+                    <button class="btn-pill" onclick="exportWatchPkgSA()">📦 Exporter Paquet .pkg</button>
+                </div>
+            </div>`;
+        }
+    } catch (err) {
+        showToast(err.message, 'error');
+    }
+}
+
+function openGlobalWatchFormModal(idx) {
+    const isEdit = idx >= 0 && superAdminCache.watch[idx];
+    const it = isEdit ? superAdminCache.watch[idx] : {};
+    const pubVal = it.published_date ? String(it.published_date).substring(0, 10) : new Date().toISOString().slice(0, 10);
+    const effVal = it.effective_date ? String(it.effective_date).substring(0, 10) : pubVal;
+
+    ensureDynamicSAModal(
+        'modal-sa-global-watch',
+        isEdit ? `✏️ Modifier Texte Officiel — ${escapeSA(it.legal_reference)}` : '➕ Publier un Texte Officiel Global (SaaS)',
+        `<form id="form-sa-global-watch" style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+            <label>Intitulé (Français) * <input id="sa-gw-title" type="text" required value="${escapeSA(it.title_fr || '')}" style="width:100%;padding:6px;margin-top:2px;"></label>
+            <label>Intitulé (Arabe) <input id="sa-gw-title-ar" type="text" dir="rtl" value="${escapeSA(it.title_ar || '')}" style="width:100%;padding:6px;margin-top:2px;"></label>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <label>Référence Officielle * <input id="sa-gw-ref" type="text" required value="${escapeSA(it.legal_reference || '')}" style="width:100%;padding:6px;margin-top:2px;"></label>
+                <label>N° JORADP / Bulletin <input id="sa-gw-joradp" type="text" value="${escapeSA(it.joradp_number || '')}" style="width:100%;padding:6px;margin-top:2px;"></label>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <label>Date Publication * <input id="sa-gw-pub" type="date" required value="${escapeSA(pubVal)}" style="width:100%;padding:6px;margin-top:2px;"></label>
+                <label>Date Effet <input id="sa-gw-eff" type="date" value="${escapeSA(effVal)}" style="width:100%;padding:6px;margin-top:2px;"></label>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <label>Catégorie
+                    <select id="sa-gw-cat" style="width:100%;padding:6px;margin-top:2px;">
+                        <option value="enregistrement_amm" ${it.category === 'enregistrement_amm' ? 'selected' : ''}>Enregistrement &amp; AMM</option>
+                        <option value="dispositifs_medicaux" ${it.category === 'dispositifs_medicaux' ? 'selected' : ''}>Dispositifs Médicaux</option>
+                        <option value="bpf_inspection" ${it.category === 'bpf_inspection' ? 'selected' : ''}>BPF &amp; Inspection</option>
+                        <option value="redevances_tarifs" ${it.category === 'redevances_tarifs' ? 'selected' : ''}>Redevances &amp; Tarifs</option>
+                        <option value="pharmacovigilance" ${it.category === 'pharmacovigilance' ? 'selected' : ''}>Pharmacovigilance</option>
+                        <option value="essais_cliniques_be" ${it.category === 'essais_cliniques_be' ? 'selected' : ''}>Essais Cliniques &amp; BE</option>
+                    </select>
+                </label>
+                <label>Niveau d'Impact
+                    <select id="sa-gw-impact" style="width:100%;padding:6px;margin-top:2px;">
+                        <option value="critique" ${it.impact_level === 'critique' ? 'selected' : ''}>Critique</option>
+                        <option value="majeur" ${!it.impact_level || it.impact_level === 'majeur' ? 'selected' : ''}>Majeur</option>
+                        <option value="mineur" ${it.impact_level === 'mineur' ? 'selected' : ''}>Mineur</option>
+                    </select>
+                </label>
+            </div>
+            <label>Résumé Réglementaire * <textarea id="sa-gw-summary" rows="3" required style="width:100%;padding:6px;margin-top:2px;">${escapeSA(it.summary_fr || '')}</textarea></label>
+            <label>Note d'orientation éditeur (optionnel) <textarea id="sa-gw-analysis" rows="2" style="width:100%;padding:6px;margin-top:2px;">${escapeSA(it.impact_analysis || '')}</textarea></label>
+            <label>URL Source Officielle <input id="sa-gw-url" type="url" value="${escapeSA(it.source_url || '')}" style="width:100%;padding:6px;margin-top:2px;"></label>
+            <label>Document PDF Officiel (optionnel, remplace l'existant si fourni) <input id="sa-gw-pdf" type="file" accept="application/pdf,.pdf" style="width:100%;padding:4px;margin-top:2px;"></label>
+        </form>`,
+        `<button class="btn-pill" onclick="closeModal('modal-sa-global-watch')">Annuler</button>
+         <button class="btn-pill btn-primary" onclick="submitGlobalWatchSA('${isEdit ? escapeSA(it.id) : ''}')">${isEdit ? '💾 Enregistrer' : '🌐 Publier pour tous les tenants'}</button>`
+    );
+}
+
+async function submitGlobalWatchSA(existingId) {
+    const title = document.getElementById('sa-gw-title').value.trim();
+    const ref = document.getElementById('sa-gw-ref').value.trim();
+    const pub = document.getElementById('sa-gw-pub').value;
+    const summary = document.getElementById('sa-gw-summary').value.trim();
+    if (!title || !ref || !pub || !summary) {
+        showToast('Veuillez renseigner les champs obligatoires (*).', 'warning');
+        return;
+    }
+
+    const fd = new FormData();
+    fd.append('title_fr', title);
+    fd.append('title_ar', document.getElementById('sa-gw-title-ar').value.trim());
+    fd.append('legal_reference', ref);
+    fd.append('joradp_number', document.getElementById('sa-gw-joradp').value.trim());
+    fd.append('published_date', pub);
+    fd.append('effective_date', document.getElementById('sa-gw-eff').value || pub);
+    fd.append('category', document.getElementById('sa-gw-cat').value);
+    fd.append('impact_level', document.getElementById('sa-gw-impact').value);
+    fd.append('summary_fr', summary);
+    fd.append('impact_analysis', document.getElementById('sa-gw-analysis').value.trim());
+    fd.append('source_url', document.getElementById('sa-gw-url').value.trim());
+    fd.append('compliance_status', 'en_vigueur');
+
+    const pdfInput = document.getElementById('sa-gw-pdf');
+    if (pdfInput && pdfInput.files && pdfInput.files[0]) {
+        fd.append('document_pdf', pdfInput.files[0]);
+    }
+
+    const url = existingId ? `/api/v1/super-admin/regulatory-watch/${encodeURIComponent(existingId)}` : '/api/v1/super-admin/regulatory-watch';
+    const method = existingId ? 'PUT' : 'POST';
+
+    const res = await fetch(url, { method, body: fd });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Erreur enregistrement texte global', 'error');
+        return;
+    }
+    closeModal('modal-sa-global-watch');
+    showToast(existingId ? 'Texte global mis à jour pour tous les tenants.' : 'Nouveau texte officiel publié dans le socle global.', 'success');
+    await renderSuperAdminWatch();
+}
+
+async function deleteGlobalWatchSA(itemId, legalRef) {
+    const ok = await showConfirmModal(
+        'Supprimer un texte officiel global',
+        `Voulez-vous vraiment supprimer « ${legalRef} » du socle global ? Il disparaîtra immédiatement pour tous les tenants mutualisés.`
+    );
+    if (!ok) return;
+    const res = await fetch(`/api/v1/super-admin/regulatory-watch/${encodeURIComponent(itemId)}`, { method: 'DELETE' });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Erreur suppression texte global', 'error');
+        return;
+    }
+    showToast('Texte officiel supprimé du socle global.', 'success');
+    await renderSuperAdminWatch();
+}
+
+async function broadcastWatchToSilosSA() {
+    const token = await showPromptModal(
+        '📡 Diffusion vers les Silos Dédiés',
+        'Saisissez le jeton SILO_CONTROL_TOKEN (laissez vide si configuré dans les variables serveur) :',
+        '',
+        { placeholder: 'SILO_CONTROL_TOKEN (optionnel)' }
+    );
+    if (token === null) return;
+    showToast('Diffusion du socle juridique vers les Silos dédiés en cours...', 'info');
+    const res = await fetch('/api/v1/super-admin/regulatory-watch/broadcast-silos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ default_token: token.trim() })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        showToast(data.error || 'Erreur diffusion Silos', 'error');
+        return;
+    }
+    const rows = (data.results || []).map(r => `<li><strong>${escapeSA(r.unit_name)}</strong> (${escapeSA(r.silo_url)}) : ${r.status === 'synced' ? `✅ +${r.inserted} / ↻${r.updated} / =${r.unchanged}` : `❌ ${escapeSA(r.error)}`}</li>`).join('');
+    showNotifyModal(
+        '📡 Rapport de Diffusion vers les Silos',
+        `<p>Silos traités : <strong>${data.total_silos || 0}</strong> (Synchronisés : <strong>${data.synced_count || 0}</strong>, Échecs : <strong>${data.failed_count || 0}</strong>)</p>${rows ? `<ul style="padding-left:18px;font-size:12px;">${rows}</ul>` : '<p style="color:var(--text-dim);">Aucun Silo dédié actif configuré.</p>'}`,
+        '📡',
+        'Fermer'
+    );
+}
+
+function exportWatchPkgSA() {
+    window.open('/api/v1/super-admin/regulatory-watch/export-pkg', '_blank');
 }

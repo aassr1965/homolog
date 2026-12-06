@@ -706,6 +706,20 @@ Sur la mire de connexion, une boîte interactive intitulée **« ⚡ Comptes de 
   4. Se connecter avec le compte `admin_laboratoire` nouvellement activé ➔ Vérifier l'apparition de la modale déplaçable/redimensionnable **« 🚀 Assistant de Démarrage Laboratoire »** (5 étapes : Établissement/Projet MIPH, 2FA TOTP, Équipe RBAC/PDT, 1er Produit/DM, 1er Document GED) et du bouton `🚀 Démarrage (X/5)` dans l'en-tête.
 * **Critères d'acceptation ALCOA+ :** Aucune auto-création de compte ni d'organisation sans validation explicite du `super_admin_editeur` ; traçabilité `TENANT_PROVISIONED` dans l'Audit Trail ; modale d'onboarding conforme (déplaçable/redimensionnable, sans boîte native `alert`/`confirm`/`prompt`).
 
+### OQ-WATCH-02 — Veille Juridique Centralisée (Socle Global Sans Duplication), Textes Privés & Diffusion Silos / `.pkg`
+* **Référence CDC :** Veille Juridique Centralisée & Hybride (`052_global_regulatory_watch.sql`, `tenant_watch_assessments`, `/api/v1/super-admin/regulatory-watch`, `/api/v1/internal/silo/sync-watch`, `web/js/super_admin.js`, `web/js/regulatory_watch.js`).
+* **Objectif :** Vérifier que le Super-Admin SaaS publie et met à jour les textes officiels (JORADP / Guidelines ANPP + PDF) depuis un point unique (`organization_id IS NULL`) sans duplication entre tenants mutualisés (`shared_db`), que chaque laboratoire conserve sa propre évaluation de conformité et peut gérer ses textes privés en toute isolation, et que la diffusion vers les Silos dédiés (`sync-watch`) et l'export `.pkg` sont opérationnels.
+* **Données d'entrée :** Compte `super.admin@homolog.dz`, deux comptes tenants mutualisés distincts (`Labo Alpha` et `Labo Beta`), un Silo dédié actif (ou test d'export `.pkg`).
+* **Étapes de test pas-à-pas (« Click-by-Click ») :**
+  1. Se connecter en tant que `super.admin@homolog.dz` ➔ Ouvrir l'onglet **« 📚 Base Juridique & Veille »**.
+  2. Cliquer sur **« ➕ Publier un Texte Officiel »** ➔ Saisir une référence (ex. `Note-ANPP-2026-01`), un intitulé, une date, un résumé et joindre un fichier PDF ➔ Valider. Vérifier l'apparition de la ligne et du bouton **`📄 PDF`**.
+  3. Se connecter sur le tenant **Labo Alpha** ➔ Ouvrir **« Veille Juridique »**. Vérifier que `Note-ANPP-2026-01` apparaît avec le badge **`🌐 Officiel ANPP/JORADP`**, sans bouton `✏️` ni `🗑️` de suppression de texte, et avec le bouton **`📝 Évaluer`**. Cliquer sur **`📝 Évaluer`**, passer le statut à `Conforme` avec l'analyse `"SOP mise à jour chez Alpha"` et enregistrer.
+  4. Toujours sur **Labo Alpha**, créer un texte privé via le formulaire (`SOP-INTERNE-ALPHA`) ➔ Vérifier le badge **`🏢 Texte Privé Labo`** et la présence des boutons **`✏️`** et **`🗑️`**. Tester la modification (`✏️`) puis la suppression (`🗑️` via modale `showConfirmModal`). Vérifier également qu'un appel `DELETE` sur un texte global retourne `HTTP 403`.
+  5. Se connecter sur le tenant **Labo Beta** ➔ Ouvrir **« Veille Juridique »**. Vérifier que `Note-ANPP-2026-01` est bien visible avec le statut `En vigueur` (non écrasé par l'évaluation d'Alpha) et que le texte privé `SOP-INTERNE-ALPHA` n'est **pas** visible.
+  6. Revenir sur `super.admin@homolog.dz` ➔ Onglet **« 📚 Base Juridique & Veille »** : cliquer sur **« 📡 Diffuser vers les Silos »** (vérifier le rapport de synchronisation par Silo) puis sur **« 📦 Exporter Paquet .pkg »** (vérifier le téléchargement du fichier `.pkg` contenant l'empreinte `package_sha256`).
+* **Preuve Documentaire :** `SCR-OQ-WATCH-02-SA.png`, `SCR-OQ-WATCH-02-TENANT.png`.
+* **Critères d'acceptation ALCOA+ :** Zéro duplication des PDFs officiels entre tenants `shared_db` ; isolation stricte des évaluations (`tenant_watch_assessments`) et des textes privés ; rejet `403` sur toute tentative de modification/suppression d'un texte global par un tenant ; modales déplaçables/redimensionnables sans boîte native.
+
 ---
 
 ## 5. GESTION DES ANOMALIES, DÉVIATIONS & FICHES D'INCIDENT
