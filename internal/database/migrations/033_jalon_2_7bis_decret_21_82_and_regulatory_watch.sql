@@ -79,7 +79,7 @@ BEGIN
                'Loi-cadre sanitaire consacrant l''enregistrement obligatoire des médicaments, l''homologation des dispositifs médicaux, l''agrément des établissements et la responsabilité pénale du Pharmacien DT.',
                'Socle juridique du référentiel produits et du parapheur légal 1.A.7.',
                'conforme'
-        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE organization_id = org_rec.id AND legal_reference = 'Loi n° 18-11');
+        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE (organization_id = org_rec.id OR organization_id IS NULL) AND legal_reference = 'Loi n° 18-11');
 
         INSERT INTO regulatory_watch_items (organization_id, title_fr, legal_reference, joradp_number, published_date, effective_date, category, impact_level, summary_fr, impact_analysis, compliance_status)
         SELECT org_rec.id,
@@ -91,7 +91,7 @@ BEGIN
                'Institue l''ANPP comme autorité indépendante d''évaluation, d''enregistrement, d''homologation, d''inspection et de contrôle qualité (LNCPP).',
                'Intégré dans le module E-TASJIL / Bordereaux BV1-BV2 et RDV ANPP.',
                'conforme'
-        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE organization_id = org_rec.id AND legal_reference = 'Décret Exécutif N° 19-190');
+        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE (organization_id = org_rec.id OR organization_id IS NULL) AND legal_reference = 'Décret Exécutif N° 19-190');
 
         -- Pilier 2 : Établissements Pharmaceutiques (Décret 21-82 & Arrêtés 2021-2026)
         INSERT INTO regulatory_watch_items (organization_id, title_fr, legal_reference, joradp_number, published_date, effective_date, category, impact_level, summary_fr, impact_analysis, compliance_status)
@@ -104,7 +104,7 @@ BEGIN
                'Définit les 5 catégories d''établissements (Fabrication, Exploitation, Importation, Distribution en gros, Exportation), l''exclusivité du PDT, l''intérim plafonné à 3 mois / 92 jours (Art. 24) et la caducité à 2 ans (Art. 16).',
                'Module Sanad Corporate complet avec checklists granulaires, intérim DT et passerelle Tabadol.',
                'conforme'
-        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE organization_id = org_rec.id AND legal_reference = 'Décret Exécutif N° 21-82');
+        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE (organization_id = org_rec.id OR organization_id IS NULL) AND legal_reference = 'Décret Exécutif N° 21-82');
 
         INSERT INTO regulatory_watch_items (organization_id, title_fr, legal_reference, joradp_number, published_date, effective_date, category, impact_level, summary_fr, impact_analysis, compliance_status)
         SELECT org_rec.id,
@@ -116,7 +116,7 @@ BEGIN
                'Fixe la composition du dossier d''agrément de distribution en gros, les plans 1/100e, le titre foncier/bail notarié et le cahier des charges des Bonnes Pratiques de Distribution en Gros (BPDG).',
                'Checklist DIS.ADM / DIS.TEC / DIS.BPF alignée avec exigence DIS.ADM.04.',
                'conforme'
-        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE organization_id = org_rec.id AND legal_reference = 'Arrêté du 5 Octobre 2021');
+        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE (organization_id = org_rec.id OR organization_id IS NULL) AND legal_reference = 'Arrêté du 5 Octobre 2021');
 
         INSERT INTO regulatory_watch_items (organization_id, title_fr, legal_reference, joradp_number, published_date, effective_date, category, impact_level, summary_fr, impact_analysis, compliance_status)
         SELECT org_rec.id,
@@ -128,7 +128,7 @@ BEGIN
                'Impose les superficies minimales de stockage (300 m² médicaments dont 200 m² d''un seul tenant au sol, 90 m² DM, 390 m² mixte), la chaîne du froid qualifiée et le bail notarié.',
                'Checklist IMP.ADM.04 et contrôles de cartographie thermique intégrés.',
                'conforme'
-        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE organization_id = org_rec.id AND legal_reference = 'Arrêté du 20 Décembre 2021');
+        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE (organization_id = org_rec.id OR organization_id IS NULL) AND legal_reference = 'Arrêté du 20 Décembre 2021');
 
         INSERT INTO regulatory_watch_items (organization_id, title_fr, legal_reference, joradp_number, published_date, effective_date, category, impact_level, summary_fr, impact_analysis, compliance_status)
         SELECT org_rec.id,
@@ -140,7 +140,7 @@ BEGIN
                'Formalise la procédure en 2 étapes (Agrément préalable de réalisation puis Agrément d''ouverture avec Site Master File, levée des réserves et télétransmission Tabadol Intaj).',
                'Parcours Fabrication scindé en 2 étapes dans Sanad Corporate.',
                'conforme'
-        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE organization_id = org_rec.id AND legal_reference = 'Arrêté du 22 Septembre 2025');
+        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE (organization_id = org_rec.id OR organization_id IS NULL) AND legal_reference = 'Arrêté du 22 Septembre 2025');
 
         INSERT INTO regulatory_watch_items (organization_id, title_fr, legal_reference, joradp_number, published_date, effective_date, category, impact_level, summary_fr, impact_analysis, compliance_status)
         SELECT org_rec.id,
@@ -152,7 +152,7 @@ BEGIN
                'Actualise le dossier d''agrément d''exploitation couvrant les décisions d''enregistrement et d''homologation DM, la pharmacovigilance 24/7 et les modifications substantielles.',
                'Checklist Exploitation mise à jour avec EXP.ADM.04 et QPPV.',
                'conforme'
-        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE organization_id = org_rec.id AND legal_reference = 'Arrêté du 1er Octobre 2025');
+        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE (organization_id = org_rec.id OR organization_id IS NULL) AND legal_reference = 'Arrêté du 1er Octobre 2025');
 
         -- Pilier 3 : Médicaments CTD & Variations
         INSERT INTO regulatory_watch_items (organization_id, title_fr, legal_reference, joradp_number, published_date, effective_date, category, impact_level, summary_fr, impact_analysis, compliance_status)
@@ -165,7 +165,7 @@ BEGIN
                'Rend obligatoire la structuration en 5 Modules CTD (M1 Administratif, M2 Résumés, M3 Qualité, M4 Non-Clinique, M5 Clinique & Bioéquivalence).',
                'Arborescence native Sanad CTD Studio alignée à 100%.',
                'conforme'
-        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE organization_id = org_rec.id AND legal_reference = 'Arrêté CTD du 27 Décembre 2020');
+        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE (organization_id = org_rec.id OR organization_id IS NULL) AND legal_reference = 'Arrêté CTD du 27 Décembre 2020');
 
         INSERT INTO regulatory_watch_items (organization_id, title_fr, legal_reference, joradp_number, published_date, effective_date, category, impact_level, summary_fr, impact_analysis, compliance_status)
         SELECT org_rec.id,
@@ -177,7 +177,7 @@ BEGIN
                'Établit les 34 rubriques algériennes de modifications post-AMM (Mmin, Mmod, Mmaj), le reclassement dynamique et le regroupement (Grouping Art. 09).',
                'Moteur de Variations Sanad entièrement conforme.',
                'conforme'
-        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE organization_id = org_rec.id AND legal_reference = 'LD-DEPP07/V01');
+        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE (organization_id = org_rec.id OR organization_id IS NULL) AND legal_reference = 'LD-DEPP07/V01');
 
         -- Pilier 4 : DM Modification
         INSERT INTO regulatory_watch_items (organization_id, title_fr, legal_reference, joradp_number, published_date, effective_date, category, impact_level, summary_fr, impact_analysis, compliance_status)
@@ -190,7 +190,7 @@ BEGIN
                'Encadre les modifications substantielles et non-substantielles post-homologation des dispositifs médicaux (conception, matériaux, stérilisation).',
                'Géré dans le module Dispositifs Médicaux (Jalon 2.6).',
                'conforme'
-        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE organization_id = org_rec.id AND legal_reference = 'Arrêté du 23 Juin 2021');
+        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE (organization_id = org_rec.id OR organization_id IS NULL) AND legal_reference = 'Arrêté du 23 Juin 2021');
 
         -- Pilier 5 : BPF Décret 22-247
         INSERT INTO regulatory_watch_items (organization_id, title_fr, legal_reference, joradp_number, published_date, effective_date, category, impact_level, summary_fr, impact_analysis, compliance_status)
@@ -203,7 +203,7 @@ BEGIN
                'Adopte le Guide algérien des Bonnes Pratiques de Fabrication (BPF) harmonisé PIC/S et OMS (PQS, zones ISO/Grades A-D, HVAC, eau PPI, validation des procédés).',
                'Référentiel maître de la GED Coffre-Fort Sanad Vault.',
                'conforme'
-        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE organization_id = org_rec.id AND legal_reference = 'Décret Exécutif N° 22-247');
+        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE (organization_id = org_rec.id OR organization_id IS NULL) AND legal_reference = 'Décret Exécutif N° 22-247');
 
         -- Pilier 6 : Prix & Marges
         INSERT INTO regulatory_watch_items (organization_id, title_fr, legal_reference, joradp_number, published_date, effective_date, category, impact_level, summary_fr, impact_analysis, compliance_status)
@@ -216,7 +216,7 @@ BEGIN
                'Fixe les attributions du CEIM pour la tarification des médicaments et plafonne les marges réglementaires (production 20%, conditionnement 10%, gros 10-20%, détail 20-50%).',
                'Intégré au module Paramètres Financiers & Pricing.',
                'conforme'
-        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE organization_id = org_rec.id AND legal_reference = 'Décret Exécutif N° 20-326 / 23-105');
+        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE (organization_id = org_rec.id OR organization_id IS NULL) AND legal_reference = 'Décret Exécutif N° 20-326 / 23-105');
 
         -- Pilier 7 : Pharmacovigilance & Psychotropes
         INSERT INTO regulatory_watch_items (organization_id, title_fr, legal_reference, joradp_number, published_date, effective_date, category, impact_level, summary_fr, impact_analysis, compliance_status)
@@ -229,7 +229,7 @@ BEGIN
                'Encadre la classification des psychotropes (Loi n° 04-18 modifiée), les registres cotés et paraphés, le stockage sécurisé et le contrôle strict des flux.',
                'Suivi réglementaire actif dans la veille et préparation Phase 3.',
                'en_vigueur'
-        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE organization_id = org_rec.id AND legal_reference = 'Décret Exécutif N° 24-112 / 19-379');
+        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE (organization_id = org_rec.id OR organization_id IS NULL) AND legal_reference = 'Décret Exécutif N° 24-112 / 19-379');
 
         -- Pilier 8 : Redevances ANPP
         INSERT INTO regulatory_watch_items (organization_id, title_fr, legal_reference, joradp_number, published_date, effective_date, category, impact_level, summary_fr, impact_analysis, compliance_status)
@@ -242,7 +242,7 @@ BEGIN
                'Encadre le recouvrement et l''affectation des redevances versées à l''ANPP pour l''instruction des dossiers, expertises et contrôles.',
                'Module Liquidation Redevances & Bordereaux BV1/BV2 conforme.',
                'conforme'
-        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE organization_id = org_rec.id AND legal_reference = 'Décret Exécutif N° 21-551');
+        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE (organization_id = org_rec.id OR organization_id IS NULL) AND legal_reference = 'Décret Exécutif N° 21-551');
 
         -- Pilier 9 : Signature Électronique & Data Integrity
         INSERT INTO regulatory_watch_items (organization_id, title_fr, legal_reference, joradp_number, published_date, effective_date, category, impact_level, summary_fr, impact_analysis, compliance_status)
@@ -255,7 +255,7 @@ BEGIN
                'Garantit la valeur probante des signatures électroniques qualifiées, la protection des données et l''intégrité ALCOA+ (Audit Trail SHA-256, 2FA, timeout 15 min).',
                'Architecture native Sanad Audit & Compliance validée.',
                'conforme'
-        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE organization_id = org_rec.id AND legal_reference = 'Loi 15-04 / Loi 18-07 / 21 CFR Part 11');
+        WHERE NOT EXISTS (SELECT 1 FROM regulatory_watch_items WHERE (organization_id = org_rec.id OR organization_id IS NULL) AND legal_reference = 'Loi 15-04 / Loi 18-07 / 21 CFR Part 11');
 
     END LOOP;
 END $$;

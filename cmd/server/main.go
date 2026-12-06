@@ -380,6 +380,7 @@ func main() {
 			ir.Use(api.RequireSiloControlToken)
 			ir.Get("/metrics", superAdminHandler.SiloGetMetrics)
 			ir.Post("/sync-policy", superAdminHandler.SiloSyncPolicy)
+			ir.Post("/sync-watch", superAdminHandler.SiloSyncWatch)
 		})
 	}
 
@@ -581,6 +582,8 @@ func main() {
 				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/regulatory-watch", regulatoryWatchHandler.ListRegulatoryWatch)
 				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermUserManage)).Post("/api/v1/regulatory-watch", regulatoryWatchHandler.CreateRegulatoryWatchItem)
 				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/regulatory-watch/{itemId}", regulatoryWatchHandler.GetRegulatoryWatchItem)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermUserManage)).Put("/api/v1/regulatory-watch/{itemId}", regulatoryWatchHandler.UpdatePrivateWatchItem)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermUserManage)).Delete("/api/v1/regulatory-watch/{itemId}", regulatoryWatchHandler.DeletePrivateWatchItem)
 				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/regulatory-watch/{itemId}/pdf", regulatoryWatchHandler.DownloadRegulatoryWatchPDF)
 				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocCheckReview)).Put("/api/v1/regulatory-watch/{itemId}/analysis", regulatoryWatchHandler.UpdateRegulatoryWatchAnalysis)
 			}
@@ -728,6 +731,14 @@ func main() {
 					sr.Post("/leads/{id}/quote", superAdminHandler.IssueLeadQuote)
 					sr.Get("/leads/{id}/quote/render", superAdminHandler.RenderLeadQuoteHTML)
 					sr.Post("/dt-groupe/grant", superAdminHandler.GrantDTGroupeAccess)
+					sr.Get("/regulatory-watch", superAdminHandler.ListGlobalRegulatoryWatch)
+					sr.Post("/regulatory-watch", superAdminHandler.CreateGlobalRegulatoryWatch)
+					sr.Put("/regulatory-watch/{itemId}", superAdminHandler.UpdateGlobalRegulatoryWatch)
+					sr.Delete("/regulatory-watch/{itemId}", superAdminHandler.DeleteGlobalRegulatoryWatch)
+					sr.Get("/regulatory-watch/{itemId}/pdf", superAdminHandler.DownloadGlobalRegulatoryWatchPDF)
+					sr.Post("/regulatory-watch/broadcast-silos", superAdminHandler.BroadcastWatchToSilos)
+					sr.Get("/regulatory-watch/export-pkg", superAdminHandler.ExportGlobalWatchPkg)
+					sr.Post("/regulatory-watch/import-pkg", superAdminHandler.ImportGlobalWatchPkg)
 				})
 
 				protected.Get("/api/v1/tenant/subscription", superAdminHandler.GetMySubscription)

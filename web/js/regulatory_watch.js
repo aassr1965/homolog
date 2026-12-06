@@ -183,7 +183,10 @@ async function loadRegulatoryWatchList() {
     }
 }
 
+let regWatchCache = [];
+
 function renderRegulatoryWatchTable(items) {
+    regWatchCache = items || [];
     const tbody = document.getElementById("reg-watch-tbody");
     if (!tbody) return;
 
@@ -216,9 +219,16 @@ function renderRegulatoryWatchTable(items) {
         const effDateStr = (it.effective_date || '').substring(0, 10);
         const fullRefTitle = resolveFullRegulatoryTitle(it.legal_reference || it.title_fr) || it.title_fr;
 
+        const originBadge = it.is_global
+            ? `<span style="background:#e0f2fe; color:#0369a1; padding:1px 6px; border-radius:8px; font-size:9.5px; font-weight:700;">🌐 Officiel ANPP/JORADP</span>`
+            : `<span style="background:#f3e8ff; color:#7e22ce; padding:1px 6px; border-radius:8px; font-size:9.5px; font-weight:700;">🏢 Texte Privé Labo</span>`;
+
         html += `
             <tr style="border-bottom:1px solid var(--border-color);">
                 <td style="padding:10px;">
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:2px;">
+                        ${originBadge}
+                    </div>
                     <div style="font-weight:700; font-size:12px; color:var(--text-main);" title="${escapeHTML(fullRefTitle)}">${escapeHTML(it.title_fr)}</div>
                     ${it.title_ar ? `<div style="font-size:11px; color:var(--text-dim); direction:rtl; margin-top:2px;">${escapeHTML(it.title_ar)}</div>` : ''}
                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:3px;">
@@ -240,6 +250,15 @@ function renderRegulatoryWatchTable(items) {
                 </td>
                 <td style="padding:10px; text-align:center;">
                     ${compBadge}
+                </td>
+                <td style="padding:10px; text-align:right;">
+                    <div style="display:flex; gap:4px; justify-content:flex-end; flex-wrap:wrap;">
+                        <button type="button" class="btn-pill" style="font-size:10px; padding:2px 7px;" onclick="openEditWatchAnalysisModal('${escapeHTML(it.id)}')" title="Évaluer la conformité et l'impact pour votre laboratoire">📝 Évaluer</button>
+                        ${!it.is_global ? `
+                            <button type="button" class="btn-pill" style="font-size:10px; padding:2px 7px;" onclick="openEditPrivateWatchModal('${escapeHTML(it.id)}')" title="Modifier ce texte privé">✏️</button>
+                            <button type="button" class="btn-pill" style="font-size:10px; padding:2px 7px; background:#fee2e2; color:#991b1b; border-color:#fecaca;" onclick="deletePrivateWatchItem('${escapeHTML(it.id)}')" title="Supprimer ce texte privé">🗑️</button>
+                        ` : ''}
+                    </div>
                 </td>
             </tr>
         `;
@@ -303,6 +322,146 @@ async function executeCreateRegulatoryWatch(e) {
     } catch (err) {
         showToast("Erreur lors de l'enregistrement : " + err.message, "error");
     }
+}
+
+function ensureWatchDynamicModal(id, title, bodyHtml, footerHtml) {
+    let overlay = document.getElementById(id);
+    if (overlay) overlay.remove();
+    overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.id = id;
+    overlay.onclick = (e) => { if (e.target === overlay) closeModal(id); };
+    overlay.innerHTML = `
+        <div class="modal" style="max-width:520px;width:94vw;">
+            <div class="modal-header">
+                <h3>${title}</h3>
+                <button class="close-btn" onclick="closeModal('${id}')">✕</button>
+            </div>
+            <div class="modal-body" style="max-height:70vh;overflow-y:auto;">${bodyHtml}</div>
+            <div class="modal-footer">${footerHtml}</div>
+        </div>
+    `;
+    document.body.appendChild(overlay);
+    if (typeof initAllMovableResizableModals === 'function') initAllMovableResizableModals();
+    openModal(id);
+}
+
+function openEditWatchAnalysisModal(itemId) {
+    const it = regWatchCache.find(x => x.id === itemId);
+    if (!it) return;
+    ensureWatchDynamicModal(
+        'modal-watch-analysis',
+        `📝 Évaluation Laboratoire — ${escapeHTML(it.legal_reference)}`,
+        `<div style="display:flex;flex-direction:column;gap:10px;font-size:12px;">
+            <div style="padding:8px;border-radius:6px;background:var(--bg-sub);border:1px solid var(--border-color);font-size:11px;">
+                <strong>${escapeHTML(it.title_fr)}</strong>
+                <div style="color:var(--text-dim);margin-top:2px;">Cette évaluation est strictement privée à votre laboratoire.</div>
+            </div>
+            <label>Statut de conformité
+                <select id="watch-eval-status" style="width:100%;padding:6px;margin-top:3px;">
+                    <option value="en_vigueur" ${it.compliance_status === 'en_vigueur' ? 'selected' : ''}>En vigueur (À évaluer)</option>
+                    <option value="en_cours_analyse" ${it.compliance_status === 'en_cours_analyse' ? 'selected' : ''}>En cours d'analyse</option>
+                    <option value="plan_action_requis" ${it.compliance_status === 'plan_action_requis' ? 'selected' : ''}>Plan d'action requis</option>
+                    <option value="conforme" ${it.compliance_status === 'conforme' ? 'selected' : ''}>Conforme</option>
+                </select>
+            </label>
+            <label>Analyse d'impact BPF / Plan d'action interne
+                <textarea id="watch-eval-analysis" rows="4" style="width:100%;padding:6px;margin-top:3px;">${escapeHTML(it.impact_analysis || '')}</textarea>
+            </label>
+        </div>`,
+        `<button type="button" class="btn-pill" onclick="closeModal('modal-watch-analysis')">Annuler</button>
+         <button type="button" class="btn-pill btn-primary" onclick="submitWatchAnalysis('${escapeHTML(it.id)}')">💾 Enregistrer l'évaluation</button>`
+    );
+}
+
+async function submitWatchAnalysis(itemId) {
+    const status = document.getElementById('watch-eval-status').value;
+    const analysis = document.getElementById('watch-eval-analysis').value.trim();
+    const res = await fetch(`/api/v1/regulatory-watch/${encodeURIComponent(itemId)}/analysis`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ compliance_status: status, impact_analysis: analysis })
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Erreur mise à jour évaluation', 'error');
+        return;
+    }
+    closeModal('modal-watch-analysis');
+    showToast('Évaluation de conformité enregistrée pour votre laboratoire.', 'success');
+    await loadRegulatoryWatchList();
+}
+
+function openEditPrivateWatchModal(itemId) {
+    const it = regWatchCache.find(x => x.id === itemId);
+    if (!it || it.is_global) return;
+    const pubVal = (it.published_date || '').substring(0, 10);
+    const effVal = (it.effective_date || '').substring(0, 10) || pubVal;
+    ensureWatchDynamicModal(
+        'modal-watch-private-edit',
+        `✏️ Modifier Texte Privé — ${escapeHTML(it.legal_reference)}`,
+        `<div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+            <label>Intitulé (Français) * <input id="pw-title" type="text" value="${escapeHTML(it.title_fr || '')}" style="width:100%;padding:6px;margin-top:2px;"></label>
+            <label>Référence * <input id="pw-ref" type="text" value="${escapeHTML(it.legal_reference || '')}" style="width:100%;padding:6px;margin-top:2px;"></label>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <label>Date Publication * <input id="pw-pub" type="date" value="${escapeHTML(pubVal)}" style="width:100%;padding:6px;margin-top:2px;"></label>
+                <label>Date Effet <input id="pw-eff" type="date" value="${escapeHTML(effVal)}" style="width:100%;padding:6px;margin-top:2px;"></label>
+            </div>
+            <label>Résumé * <textarea id="pw-summary" rows="3" style="width:100%;padding:6px;margin-top:2px;">${escapeHTML(it.summary_fr || '')}</textarea></label>
+            <label>Analyse d'impact <textarea id="pw-analysis" rows="2" style="width:100%;padding:6px;margin-top:2px;">${escapeHTML(it.impact_analysis || '')}</textarea></label>
+        </div>`,
+        `<button type="button" class="btn-pill" onclick="closeModal('modal-watch-private-edit')">Annuler</button>
+         <button type="button" class="btn-pill btn-primary" onclick="submitEditPrivateWatch('${escapeHTML(it.id)}')">💾 Enregistrer</button>`
+    );
+}
+
+async function submitEditPrivateWatch(itemId) {
+    const it = regWatchCache.find(x => x.id === itemId) || {};
+    const payload = {
+        title_fr: document.getElementById('pw-title').value.trim(),
+        title_ar: it.title_ar || '',
+        legal_reference: document.getElementById('pw-ref').value.trim(),
+        joradp_number: it.joradp_number || '',
+        published_date: document.getElementById('pw-pub').value,
+        effective_date: document.getElementById('pw-eff').value || document.getElementById('pw-pub').value,
+        category: it.category || 'enregistrement_amm',
+        impact_level: it.impact_level || 'majeur',
+        summary_fr: document.getElementById('pw-summary').value.trim(),
+        impact_analysis: document.getElementById('pw-analysis').value.trim(),
+        compliance_status: it.compliance_status || 'en_vigueur',
+        source_url: it.source_url || ''
+    };
+    const res = await fetch(`/api/v1/regulatory-watch/${encodeURIComponent(itemId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Erreur mise à jour texte privé', 'error');
+        return;
+    }
+    closeModal('modal-watch-private-edit');
+    showToast('Texte privé mis à jour.', 'success');
+    await loadRegulatoryWatchList();
+}
+
+async function deletePrivateWatchItem(itemId) {
+    const it = regWatchCache.find(x => x.id === itemId);
+    const label = it ? it.legal_reference : itemId;
+    const ok = await showConfirmModal(
+        'Supprimer un texte privé',
+        `Voulez-vous vraiment supprimer votre texte privé « ${label} » ?`
+    );
+    if (!ok) return;
+    const res = await fetch(`/api/v1/regulatory-watch/${encodeURIComponent(itemId)}`, { method: 'DELETE' });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Erreur suppression texte privé', 'error');
+        return;
+    }
+    showToast('Texte privé supprimé.', 'success');
+    await loadRegulatoryWatchList();
 }
 
 // ============================================================================

@@ -40,7 +40,8 @@ const (
 // RegulatoryWatchItem texte officiel du corpus juridique pharmaceutique algérien
 type RegulatoryWatchItem struct {
 	ID                uuid.UUID                  `json:"id"`
-	OrganizationID    uuid.UUID                  `json:"organization_id"`
+	OrganizationID    *uuid.UUID                 `json:"organization_id,omitempty"`
+	IsGlobal          bool                       `json:"is_global"`
 	TitleFR           string                     `json:"title_fr"`
 	TitleAR           string                     `json:"title_ar,omitempty"`
 	LegalReference    string                     `json:"legal_reference"`         // ex: Décret Exécutif N° 20-325

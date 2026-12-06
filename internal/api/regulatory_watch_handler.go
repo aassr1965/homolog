@@ -127,8 +127,9 @@ func (h *RegulatoryWatchHandler) CreateRegulatoryWatchItem(w http.ResponseWriter
 		req.ComplianceStatus = domain.ComplianceStatusEnVigueur
 	}
 
+	orgID := user.OrganizationID
 	item := &domain.RegulatoryWatchItem{
-		OrganizationID:   user.OrganizationID,
+		OrganizationID:   &orgID,
 		TitleFR:          req.TitleFR,
 		TitleAR:          req.TitleAR,
 		LegalReference:   req.LegalReference,
@@ -285,4 +286,139 @@ func (h *RegulatoryWatchHandler) DownloadRegulatoryWatchPDF(w http.ResponseWrite
 	w.Header().Set("Content-Type", "application/pdf")
 	w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", filename))
 	_, _ = w.Write(pdfBytes)
+}
+
+// UpdatePrivateWatchItem met à jour un texte juridique privé appartenant au laboratoire du tenant.
+func (h *RegulatoryWatchHandler) UpdatePrivateWatchItem(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if user == nil {
+		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
+		return
+	}
+
+	itemID, err := uuid.Parse(chi.URLParam(r, "itemId"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant invalide")
+		return
+	}
+
+	var req CreateRegulatoryWatchItemRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Corps JSON invalide")
+		return
+	}
+
+	pubDate, err := time.Parse("2006-01-02", req.PublishedDate)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Date de publication invalide (attendu: YYYY-MM-DD)")
+		return
+	}
+	effDate, err := time.Parse("2006-01-02", req.EffectiveDate)
+	if err != nil {
+		effDate = pubDate
+	}
+	if req.Category == "" {
+		req.Category = domain.RegCatEnregistrementAMM
+	}
+	if req.ImpactLevel == "" {
+		req.ImpactLevel = domain.ImpactLevelMajeur
+	}
+	if req.ComplianceStatus == "" {
+		req.ComplianceStatus = domain.ComplianceStatusEnVigueur
+	}
+
+	payload := &domain.RegulatoryWatchItem{
+		TitleFR:          req.TitleFR,
+		TitleAR:          req.TitleAR,
+		LegalReference:   req.LegalReference,
+		JORADPNumber:     req.JORADPNumber,
+		PublishedDate:    pubDate,
+		EffectiveDate:    effDate,
+		Category:         req.Category,
+		ImpactLevel:      req.ImpactLevel,
+		SummaryFR:        req.SummaryFR,
+		ImpactAnalysis:   req.ImpactAnalysis,
+		ComplianceStatus: req.ComplianceStatus,
+		SourceURL:        req.SourceURL,
+	}
+
+	updated, err := h.repo.UpdatePrivateWatchItem(r.Context(), user.OrganizationID, itemID, payload)
+	if err != nil {
+		if errors.Is(err, repository.ErrForbiddenGlobalWatch) {
+			writeJSONError(w, http.StatusForbidden, "Un texte officiel du socle global ne peut pas être modifié par un laboratoire")
+			return
+		}
+		if errors.Is(err, repository.ErrNotFound) {
+			writeJSONError(w, http.StatusNotFound, "Texte juridique introuvable")
+			return
+		}
+		log.Printf("[ERROR] UpdatePrivateWatchItem: %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Impossible de modifier le texte juridique")
+		return
+	}
+
+	_, _ = h.auditService.Log(r.Context(), &audit.Entry{
+		OrganizationID: user.OrganizationID,
+		UserID:         &user.UserID,
+		UserEmail:      user.Email,
+		UserRole:       user.Role,
+		Action:         audit.ActionRegulatoryWatchUpdate,
+		EntityType:     "regulatory_watch",
+		EntityID:       itemID.String(),
+		Details: map[string]any{
+			"legal_ref": updated.LegalReference,
+			"title_fr":  updated.TitleFR,
+			"scope":     "private",
+		},
+		IPAddress: getClientIP(r),
+		UserAgent: r.UserAgent(),
+	})
+
+	writeJSON(w, http.StatusOK, updated)
+}
+
+// DeletePrivateWatchItem supprime un texte juridique privé appartenant au laboratoire du tenant.
+func (h *RegulatoryWatchHandler) DeletePrivateWatchItem(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if user == nil {
+		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
+		return
+	}
+
+	itemID, err := uuid.Parse(chi.URLParam(r, "itemId"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant invalide")
+		return
+	}
+
+	if err := h.repo.DeletePrivateWatchItem(r.Context(), user.OrganizationID, itemID); err != nil {
+		if errors.Is(err, repository.ErrForbiddenGlobalWatch) {
+			writeJSONError(w, http.StatusForbidden, "Un texte officiel du socle global ne peut pas être supprimé par un laboratoire")
+			return
+		}
+		if errors.Is(err, repository.ErrNotFound) {
+			writeJSONError(w, http.StatusNotFound, "Texte juridique introuvable")
+			return
+		}
+		log.Printf("[ERROR] DeletePrivateWatchItem: %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Impossible de supprimer le texte juridique")
+		return
+	}
+
+	_, _ = h.auditService.Log(r.Context(), &audit.Entry{
+		OrganizationID: user.OrganizationID,
+		UserID:         &user.UserID,
+		UserEmail:      user.Email,
+		UserRole:       user.Role,
+		Action:         audit.ActionRegulatoryWatchUpdate,
+		EntityType:     "regulatory_watch",
+		EntityID:       itemID.String(),
+		Details: map[string]any{
+			"action": "delete_private",
+		},
+		IPAddress: getClientIP(r),
+		UserAgent: r.UserAgent(),
+	})
+
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "id": itemID})
 }
