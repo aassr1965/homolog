@@ -233,7 +233,7 @@ function renderRegulatoryWatchTable(items) {
                     ${it.title_ar ? `<div style="font-size:11px; color:var(--text-dim); direction:rtl; margin-top:2px;">${escapeHTML(it.title_ar)}</div>` : ''}
                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:3px;">
                         <span style="font-size:10px; color:var(--accent-blue); font-weight:600; font-family:monospace;" data-reg-tooltip="true" title="${escapeHTML(fullRefTitle)}">${escapeHTML(it.legal_reference)}</span>
-                        ${it.has_embedded_pdf ? `<button type="button" class="btn-pill" style="font-size:10px; padding:1px 7px; background:#0284c7; color:white; border:none;" onclick="window.open('/api/v1/regulatory-watch/${encodeURIComponent(it.id)}/pdf', '_blank')" title="Ouvrir le PDF officiel stocké en base de données (${Math.max(1, Math.round((it.document_size_bytes || 0) / 1024))} Ko)">📄 PDF (${Math.max(1, Math.round((it.document_size_bytes || 0) / 1024))} Ko)</button>` : ''}
+                        ${it.has_embedded_pdf ? `<button type="button" class="btn-pill" style="font-size:10px; padding:1px 7px; background:#0284c7; color:white; border:none;" onclick="openRegulatoryWatchPDFById('${escapeHTML(it.id)}')" title="Consulter le PDF officiel dans la visionneuse plein écran / redimensionnable (${Math.max(1, Math.round((it.document_size_bytes || 0) / 1024))} Ko)">📄 PDF (${Math.max(1, Math.round((it.document_size_bytes || 0) / 1024))} Ko)</button>` : ''}
                     </div>
                 </td>
                 <td style="padding:10px; font-size:11px;">
@@ -463,6 +463,38 @@ async function deletePrivateWatchItem(itemId) {
     showToast('Texte privé supprimé.', 'success');
     await loadRegulatoryWatchList();
 }
+
+function openRegulatoryWatchPDFModal(pdfUrl, title, legalRef) {
+    const titleEl = document.getElementById('doc-preview-title');
+    const badgeEl = document.getElementById('doc-preview-badge');
+    const dlBtn = document.getElementById('doc-preview-download-btn');
+    const iframe = document.getElementById('doc-preview-iframe');
+    const overlay = document.getElementById('modal-doc-preview');
+
+    if (titleEl) titleEl.textContent = title || 'Texte Réglementaire';
+    if (badgeEl) badgeEl.textContent = legalRef || 'Veille Juridique';
+    if (dlBtn) dlBtn.href = pdfUrl;
+    if (overlay) overlay.style.zIndex = '2200';
+    if (iframe) {
+        iframe.removeAttribute('srcdoc');
+        iframe.src = pdfUrl;
+    }
+
+    openModal('modal-doc-preview');
+    setTimeout(() => {
+        if (typeof initModalWindowResizer === 'function') {
+            initModalWindowResizer('modal-doc-preview-dialog', 'modal-doc-preview-header', { minWidth: 480, minHeight: 360 });
+        }
+    }, 60);
+}
+window.openRegulatoryWatchPDFModal = openRegulatoryWatchPDFModal;
+
+function openRegulatoryWatchPDFById(itemId) {
+    const it = regWatchCache.find(x => x.id === itemId);
+    const url = `/api/v1/regulatory-watch/${encodeURIComponent(itemId)}/pdf`;
+    openRegulatoryWatchPDFModal(url, it ? it.title_fr : 'Texte Réglementaire', it ? it.legal_reference : 'Veille Juridique');
+}
+window.openRegulatoryWatchPDFById = openRegulatoryWatchPDFById;
 
 // ============================================================================
 // MODULE RAPPELS DE LOTS & RETRAITS 24H (GUIDES ANPP)

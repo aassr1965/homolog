@@ -1375,7 +1375,7 @@ async function renderSuperAdminWatch() {
             const pubDate = (it.published_date || '').substring(0, 10);
             const effDate = (it.effective_date || '').substring(0, 10);
             const pdfBtn = it.has_embedded_pdf
-                ? `<button type="button" class="btn-pill" style="font-size:10px;padding:2px 7px;background:#0284c7;color:#fff;border:none;" onclick="window.open('/api/v1/super-admin/regulatory-watch/${encodeURIComponent(it.id)}/pdf','_blank')">📄 PDF (${Math.max(1, Math.round((it.document_size_bytes || 0) / 1024))} Ko)</button>`
+                ? `<button type="button" class="btn-pill" style="font-size:10px;padding:2px 7px;background:#0284c7;color:#fff;border:none;" onclick="openGlobalWatchPDFByIndex(${idx})">📄 PDF (${Math.max(1, Math.round((it.document_size_bytes || 0) / 1024))} Ko)</button>`
                 : `<span style="font-size:10px;color:var(--text-dim);">Sans PDF</span>`;
             const impBg = it.impact_level === 'critique' ? '#fee2e2;color:#991b1b' : (it.impact_level === 'majeur' ? '#fef3c7;color:#92400e' : '#e2e8f0;color:#334155');
             return `<tr>
@@ -1560,4 +1560,15 @@ async function broadcastWatchToSilosSA() {
 
 function exportWatchPkgSA() {
     window.open('/api/v1/super-admin/regulatory-watch/export-pkg', '_blank');
+}
+
+function openGlobalWatchPDFByIndex(idx) {
+    const it = (superAdminCache.watch || [])[idx];
+    if (!it) return;
+    const url = `/api/v1/super-admin/regulatory-watch/${encodeURIComponent(it.id)}/pdf`;
+    if (typeof window.openRegulatoryWatchPDFModal === 'function') {
+        window.openRegulatoryWatchPDFModal(url, it.title_fr, it.legal_reference);
+    } else {
+        window.open(url, '_blank');
+    }
 }
