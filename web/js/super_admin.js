@@ -23,6 +23,12 @@ function formatBytesSA(bytes) {
     return b + ' o';
 }
 
+function getSaaSBaseDomainSA() {
+    const h = (window.location.hostname || '').trim();
+    if (!h || h === 'localhost' || h === '127.0.0.1') return 'pharma.dzairdev.com';
+    return h;
+}
+
 function formatDZD(amount) {
     return Number(amount || 0).toLocaleString('fr-DZ') + ' DZD';
 }
@@ -331,6 +337,10 @@ function inspectSuperAdminUnit(idx) {
     if (!u || !preview) return;
     if (typeof togglePreviewPane === 'function') togglePreviewPane(true);
     const isSilo = u.isolation_mode === 'dedicated_silo';
+    const suggestedSiloUrl = `https://${u.slug}.${getSaaSBaseDomainSA()}`;
+    const displaySubdomain = (u.subdomain && !u.subdomain.endsWith('.sanad.dz') && !u.subdomain.endsWith('.sanad.com'))
+        ? u.subdomain
+        : `${u.slug}.${getSaaSBaseDomainSA()}`;
 
     preview.innerHTML = `
         <div style="display:flex;flex-direction:column;gap:10px;">
@@ -338,15 +348,15 @@ function inspectSuperAdminUnit(idx) {
                 <h3 style="margin:0;">🏭 ${escapeSA(u.legal_name)}</h3>
                 ${isSilo ? '<span style="background:#dbeafe;color:#1e40af;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;">🛡️ Silo Dédié</span>' : '<span style="background:#f1f5f9;color:#334155;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;">🗄️ Mutualisé</span>'}
             </div>
-            <div style="font-size:11px;">Sous-domaine : <code>${escapeSA(u.subdomain)}</code></div>
+            <div style="font-size:11px;">Sous-domaine : <code>${escapeSA(displaySubdomain)}</code></div>
             <label style="font-size:11px;">Mode d'hébergement :
-                <select id="sa-unit-iso-mode" style="width:100%;padding:6px;margin-top:4px;background:var(--bg-surface);border:1px solid var(--border-color);color:var(--text-main);border-radius:4px;">
+                <select id="sa-unit-iso-mode" onchange="if(this.value==='dedicated_silo'){ const inp=document.getElementById('sa-unit-silo-url'); if(inp && !inp.value.trim()) inp.value='${escapeSA(suggestedSiloUrl)}'; }" style="width:100%;padding:6px;margin-top:4px;background:var(--bg-surface);border:1px solid var(--border-color);color:var(--text-main);border-radius:4px;">
                     <option value="shared_db" ${!isSilo ? 'selected' : ''}>🗄️ Mutualisé (Base partagée + CAS isolé)</option>
                     <option value="dedicated_silo" ${isSilo ? 'selected' : ''}>🛡️ Silo Docker Dédié (Base PostgreSQL séparée)</option>
                 </select>
             </label>
             <label style="font-size:11px;">URL du Silo (si Silo Dédié) :
-                <input id="sa-unit-silo-url" type="text" value="${escapeSA(u.silo_base_url || '')}" placeholder="https://saidal.pharma.dzairdev.com" style="width:100%;padding:6px;margin-top:4px;background:var(--bg-surface);border:1px solid var(--border-color);color:var(--text-main);border-radius:4px;">
+                <input id="sa-unit-silo-url" type="text" value="${escapeSA(u.silo_base_url || (isSilo ? suggestedSiloUrl : ''))}" placeholder="${escapeSA(suggestedSiloUrl)}" style="width:100%;padding:6px;margin-top:4px;background:var(--bg-surface);border:1px solid var(--border-color);color:var(--text-main);border-radius:4px;">
             </label>
             <label style="font-size:11px;">Domaine personnalisé (CNAME) :
                 <input id="sa-unit-custom-domain" type="text" value="${escapeSA(u.custom_domain || '')}" placeholder="ex: reglementaire.monlabo.dz" style="width:100%;padding:6px;margin-top:4px;background:var(--bg-surface);border:1px solid var(--border-color);color:var(--text-main);border-radius:4px;">
@@ -961,7 +971,7 @@ function openProvisionUnitModal(accountId, groupName, prefill) {
                 <label>URL Silo (si Silo Dédié) <input id="sa-u-silo-url" type="text" placeholder="https://slug.pharma.dzairdev.com" style="width:100%;padding:6px;"></label>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-                <label>Sous-domaine <input id="sa-u-sub" type="text" value="${escapeSA(slugGuess ? slugGuess + '.' + ((window.location.hostname && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') ? window.location.hostname : 'pharma.dzairdev.com') : '')}" placeholder="slug.pharma.dzairdev.com" style="width:100%;padding:6px;"></label>
+                <label>Sous-domaine <input id="sa-u-sub" type="text" value="${escapeSA(slugGuess ? slugGuess + '.' + getSaaSBaseDomainSA() : '')}" placeholder="slug.pharma.dzairdev.com" style="width:100%;padding:6px;"></label>
                 <label>Domaine perso (optionnel) <input id="sa-u-custom" type="text" placeholder="reglementaire.labo.dz" style="width:100%;padding:6px;"></label>
             </div>
             <hr style="border:none;border-top:1px solid var(--border-color);margin:4px 0;">

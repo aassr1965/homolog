@@ -1152,9 +1152,12 @@ func (h *SuperAdminHandler) buildAndPersistSiloKit(ctx context.Context, unit *do
 		return nil, err
 	}
 
-	domainName := unit.CustomDomain
+	domainName := strings.TrimSpace(unit.CustomDomain)
 	if domainName == "" {
-		domainName = unit.Subdomain
+		domainName = strings.TrimSpace(unit.Subdomain)
+	}
+	if domainName == "" || strings.HasSuffix(domainName, ".sanad.dz") || strings.HasSuffix(domainName, ".sanad.com") {
+		domainName = unit.Slug + "." + repository.DefaultSaaSBaseDomain()
 	}
 	if unit.SiloBaseURL != "" {
 		if parsed, pErr := url.Parse(unit.SiloBaseURL); pErr == nil && parsed.Host != "" {
