@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -23,6 +24,14 @@ type SaaSRepository struct {
 // NewSaaSRepository instancie le dépôt SaaS.
 func NewSaaSRepository(pool *pgxpool.Pool) *SaaSRepository {
 	return &SaaSRepository{pool: pool}
+}
+
+// DefaultSaaSBaseDomain retourne le domaine de base SaaS configuré via SAAS_BASE_DOMAIN (défaut: pharma.dzairdev.com).
+func DefaultSaaSBaseDomain() string {
+	if d := strings.TrimSpace(os.Getenv("SAAS_BASE_DOMAIN")); d != "" {
+		return strings.TrimPrefix(d, ".")
+	}
+	return "pharma.dzairdev.com"
 }
 
 // ListAccounts retourne tous les comptes groupes avec leur dernier abonnement et métriques consolidées en une seule requête SQL.
@@ -387,7 +396,7 @@ func (r *SaaSRepository) ListUnits(ctx context.Context, accountID *uuid.UUID) ([
 		SELECT
 			o.id, COALESCE(o.saas_account_id, '00000000-0000-0000-0000-000000000000'::uuid),
 			o.slug, o.legal_name, COALESCE(o.miph_license_number, ''),
-			COALESCE(o.subdomain, o.slug || '.sanad.dz'), COALESCE(o.custom_domain, ''),
+			COALESCE(o.subdomain, o.slug || '.` + DefaultSaaSBaseDomain() + `'), COALESCE(o.custom_domain, ''),
 			o.is_active,
 			COALESCE(uc.cnt, 0) AS users_count,
 			COALESCE(o.storage_used_bytes, 0), COALESCE(o.storage_quota_bytes, 53687091200),
@@ -441,7 +450,7 @@ func (r *SaaSRepository) GetUnitByID(ctx context.Context, unitID uuid.UUID) (*do
 		SELECT
 			o.id, COALESCE(o.saas_account_id, '00000000-0000-0000-0000-000000000000'::uuid),
 			o.slug, o.legal_name, COALESCE(o.miph_license_number, ''),
-			COALESCE(o.subdomain, o.slug || '.sanad.dz'), COALESCE(o.custom_domain, ''),
+			COALESCE(o.subdomain, o.slug || '.`+DefaultSaaSBaseDomain()+`'), COALESCE(o.custom_domain, ''),
 			o.is_active,
 			(SELECT COUNT(*) FROM users u WHERE u.organization_id = o.id AND u.is_active = TRUE) AS users_count,
 			COALESCE(o.storage_used_bytes, 0), COALESCE(o.storage_quota_bytes, 53687091200),
@@ -490,7 +499,7 @@ func (r *SaaSRepository) ProvisionUnit(ctx context.Context, in ProvisionUnitInpu
 	slug := strings.ToLower(strings.TrimSpace(in.Slug))
 	subdomain := strings.TrimSpace(in.Subdomain)
 	if subdomain == "" {
-		subdomain = slug + ".sanad.dz"
+		subdomain = slug + "." + DefaultSaaSBaseDomain()
 	}
 	var customDomain *string
 	if cd := strings.TrimSpace(in.CustomDomain); cd != "" {
