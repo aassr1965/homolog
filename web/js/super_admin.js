@@ -968,10 +968,10 @@ function openProvisionUnitModal(accountId, groupName, prefill) {
                         <option value="dedicated_silo" ${isSilo ? 'selected' : ''}>🛡️ Silo Docker Dédié (DB séparée)</option>
                     </select>
                 </label>
-                <label>URL Silo (si Silo Dédié) <input id="sa-u-silo-url" type="text" placeholder="https://slug.pharma.dzairdev.com" style="width:100%;padding:6px;"></label>
+                <label>URL Silo (si Silo Dédié) <input id="sa-u-silo-url" type="text" placeholder="https://<slug>.<domaine>" style="width:100%;padding:6px;"></label>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-                <label>Sous-domaine <input id="sa-u-sub" type="text" value="${escapeSA(slugGuess ? slugGuess + '.' + getSaaSBaseDomainSA() : '')}" placeholder="slug.pharma.dzairdev.com" style="width:100%;padding:6px;"></label>
+                <label>Sous-domaine <input id="sa-u-sub" type="text" value="${escapeSA(slugGuess ? slugGuess + '.' + getSaaSBaseDomainSA() : '')}" placeholder="<slug>.<domaine>" style="width:100%;padding:6px;"></label>
                 <label>Domaine perso (optionnel) <input id="sa-u-custom" type="text" placeholder="reglementaire.labo.dz" style="width:100%;padding:6px;"></label>
             </div>
             <hr style="border:none;border-top:1px solid var(--border-color);margin:4px 0;">
