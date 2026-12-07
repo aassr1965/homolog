@@ -722,6 +722,20 @@ Sur la mire de connexion, une boîte interactive intitulée **« ⚡ Comptes de 
 
 ---
 
+### OQ-PV-BPPV-01 — Module Pharmacovigilance Complète (BPPV v2.0 — Arrêté du 10/09/2025) & Recette Cible Jalon 3.2
+* **Référence CDC :** `cahier_des_charges.md` §14.3, Famille 7 (`ES-PV-01` à `ES-PV-05`), `roadmap.md` Jalon 3.2 (socle déjà actif : DVTIV PDT/QPPV, détection PSMF, Veille `ANPP-BPPV-V2`, `lot_recalls` 24h).
+* **Objectif :** Valider la conformité opérationnelle du module Pharmacovigilance Médicaments vis-à-vis du **Guide Algérien des BPPV v2.0 (Décembre 2025)** : gouvernance QPPV/RLPV, PSMF (7 sections + 9 Annexes + Logbook 5 ans), e-Reporting CNPM (`ICH E2B(R3)` XML, `MedDRA`, `IDMP`, `UCUM`, max 3 utilisateurs), moteur SLA (`15j/90j`, EUL `24h/7j/15j`, SUSAR `CIOMS` `7j+8j/15j`), Évènements zéro trimestriels, PGR (3 modèles CNPM), MMR/PPG, PBRER/PSUR (`20 sections + 7 annexes`), DSUR, Signaux (`≤45j`), PSE (`≤5j ouvrables`), DHPC (AR+FR), Triangle noir (`▼`), PASS, traçabilité biologiques/biosimilaires et Annexes officielles 1–5.
+* **Données d'entrée :** Compte `qppv@<tenant>` (Pharmacien / Dr en pharmacie résidant en Algérie, formation biennale à jour), compte `dt@<tenant>` (PDT), spécialité Princeps/Biologique avec marqueur `▼` (post-01/07/2025, n° de lot actif), cas ICSR grave (littérature Vancouver + `C.4.r.2` et cas grossesse parent-enfant), signal validé et dossier PGR.
+* **Étapes de test pas-à-pas (« Click-by-Click ») :**
+  1. **Socle actif (DVTIV & Veille) :** Depuis le Parapheur DT, générer `dvtiv_base_pdt_qppv.docx` et vérifier la détection automatique `PSMF / PSMF national` en GED `04_01_Pharmacovigilance`, le pré-rattachement à `EXP.PV.01` et la consultation hors-ligne du PDF `Guide Algérien BPPV v2` dans la Veille Juridique.
+  2. **Gouvernance QPPV / RLPV & PSMF *(à exécuter à livraison Jalon 3.2)* :** Enregistrer le QPPV/RLPV Algérie (astreinte 24/24, alerte changement ≤15j, plafonnement à 3 utilisateurs e-Reporting CNPM), compléter les 7 sections + 9 Annexes A–I du PSMF, générer le Résumé PSMF (`ES-PV-03`) et vérifier l'inscription au Logbook sur 5 ans.
+  3. **ICSR, SLA & Export `ICH E2B(R3)` *(à exécuter à livraison Jalon 3.2)* :** Saisir un ICSR grave sur produit biologique (nom commercial + n° de lot obligatoires), vérifier les 4 critères `ICH-E2D`, l'anonymisation `Loi 18-07 / Loi 25-11`, la cotation `OMS-UMC` / `Méthode française` / `OMS-AEFI`, le compte à rebours SLA `15j` (ou `24h` EUL / `7j+8j` SUSAR CIOMS), puis exporter le XML `ICH E2B(R3)` (`ES-PV-01`) et la déclaration trimestrielle « Évènements zéro » (`ES-PV-02`).
+  4. **PGR, MMR/PPG, PBRER/PSUR & Signaux/PSE/DHPC *(à exécuter à livraison Jalon 3.2)* :** Créer un PGR (modèle CNPM parmi les 3 formats), un PPG (prescription ≤30j + registre grossesse +3 mois), un PBRER/PSUR (`ES-PV-04`, échéance DLP+70j/90j), un signal (`≤45j`), un PSE (`≤5j ouvrables`) et une DHPC bilingue AR+FR (`ES-PV-05`), puis vérifier le blocage de rétention légale (`PSMF +5 ans`, `docs PV +10 ans post-DE`, `ICSRs permanent`).
+* **Preuve Documentaire :** `SCR-OQ-PV-BPPV-01-PSMF.png`, `SCR-OQ-PV-BPPV-01-ICSR-E2BR3.png`, `SCR-OQ-PV-BPPV-01-PSUR-PSE.png`.
+* **Critères d'acceptation ALCOA+ :** Traçabilité complète dans l'Audit Trail SHA-256 ; respect strict des SLA légaux BPPV v2.0 et anonymisation Loi 25-11 ; rétention différenciée inviolable (`+5 ans`, `+10 ans`, `permanent`) ; double visa 21 CFR Part 11 pour toute soumission officielle CNPM/ANPP/MIPh.
+
+---
+
 ## 5. GESTION DES ANOMALIES, DÉVIATIONS & FICHES D'INCIDENT
 
 Tout écart constaté lors de l'exécution d'un test doit être consigné dans la fiche de déviation ci-dessous :
