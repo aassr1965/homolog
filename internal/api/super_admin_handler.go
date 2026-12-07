@@ -311,11 +311,20 @@ func (h *SuperAdminHandler) ProvisionUnit(w http.ResponseWriter, r *http.Request
 	}
 
 	// Envoi email de bienvenue optionnel si SMTP configuré (non-bloquant)
-	accessURL := "https://" + unit.Subdomain
-	if strings.TrimSpace(unit.CustomDomain) != "" {
+	accessURL := "https://" + repository.DefaultSaaSBaseDomain()
+	if host := strings.TrimSpace(r.Host); host != "" {
+		scheme := "http"
+		if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+			scheme = "https"
+		}
+		accessURL = scheme + "://" + host
+	}
+	if strings.TrimSpace(unit.SiloBaseURL) != "" {
+		accessURL = strings.TrimRight(strings.TrimSpace(unit.SiloBaseURL), "/")
+	} else if strings.TrimSpace(unit.CustomDomain) != "" {
 		accessURL = "https://" + strings.TrimSpace(unit.CustomDomain)
-	} else if strings.TrimSpace(unit.SiloBaseURL) != "" {
-		accessURL = strings.TrimSpace(unit.SiloBaseURL)
+	} else if strings.EqualFold(strings.TrimSpace(os.Getenv("SAAS_WILDCARD_SUBDOMAINS")), "true") && strings.TrimSpace(unit.Subdomain) != "" {
+		accessURL = "https://" + strings.TrimSpace(unit.Subdomain)
 	}
 	welcomeBody := fmt.Sprintf(
 		"Bonjour %s,\n\nVotre espace SANAD PHARMA pour l'unité « %s » a été activé par l'administrateur SaaS.\n\nURL d'accès : %s/app\nIdentifiant : %s\nMot de passe initial : %s\n\nPar mesure de sécurité GxP / 21 CFR Part 11, pensez à activer votre double authentification (2FA TOTP) dès votre première connexion.\n\nCordialement,\nÉquipe SANAD PHARMA",
@@ -1143,9 +1152,12 @@ func (h *SuperAdminHandler) buildAndPersistSiloKit(ctx context.Context, unit *do
 		return nil, err
 	}
 
-	domainName := unit.CustomDomain
+	domainName := strings.TrimSpace(unit.CustomDomain)
 	if domainName == "" {
-		domainName = unit.Subdomain
+		domainName = strings.TrimSpace(unit.Subdomain)
+	}
+	if domainName == "" || strings.HasSuffix(domainName, ".sanad.dz") || strings.HasSuffix(domainName, ".sanad.com") {
+		domainName = unit.Slug + "." + repository.DefaultSaaSBaseDomain()
 	}
 	if unit.SiloBaseURL != "" {
 		if parsed, pErr := url.Parse(unit.SiloBaseURL); pErr == nil && parsed.Host != "" {
