@@ -215,8 +215,8 @@ func (h *GateHandler) Middleware(next http.Handler) http.Handler {
 		if h.cfg != nil && h.cfg.GateEnabled() && !h.IsUnlocked(r) {
 			path := r.URL.Path
 
-			// Autoriser les endpoints du sas lui-même
-			if strings.HasPrefix(path, "/api/v1/gate/") {
+			// Autoriser les endpoints du sas lui-même et le connecteur interne Silo (protégé par SILO_CONTROL_TOKEN)
+			if strings.HasPrefix(path, "/api/v1/gate/") || strings.HasPrefix(path, "/api/v1/internal/silo/") {
 				next.ServeHTTP(w, r)
 				return
 			}
