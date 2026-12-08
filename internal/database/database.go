@@ -109,6 +109,7 @@ func (db *DB) RunMigrations(ctx context.Context) error {
 		"migrations/050_public_leads_plan_options.sql",
 		"migrations/051_public_leads_quotes.sql",
 		"migrations/052_global_regulatory_watch.sql",
+		"migrations/053_silo_auto_provisioning.sql",
 	}
 
 	for _, file := range migrationFiles {

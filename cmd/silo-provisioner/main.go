@@ -48,12 +48,42 @@ func main() {
 	log.Fatal(srv.ListenAndServe())
 }
 
+type composeRunnerFunc func(args ...string) ([]byte, error)
+
+var lifecycleComposeArgs = map[string][]string{
+	"status":  {"ps"},
+	"restart": {"restart"},
+	"stop":    {"stop"},
+	"start":   {"start"},
+	"upgrade": {"up", "-d"},
+	"logs":    {"logs", "--tail", "80", "--no-color"},
+}
+
+func defaultComposeRunner(args ...string) ([]byte, error) {
+	return exec.Command("docker", args...).CombinedOutput()
+}
+
 func newProvisionerMux(expectedToken, composeFile, envDir string) http.Handler {
+	return newProvisionerMuxWithRunner(expectedToken, composeFile, envDir, defaultComposeRunner)
+}
+
+func newProvisionerMuxWithRunner(expectedToken, composeFile, envDir string, runner composeRunnerFunc) http.Handler {
+	if runner == nil {
+		runner = defaultComposeRunner
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"ok","service":"silo-provisioner"}`))
 	})
+
+	runForSlug := func(envPath, slug string, extraArgs ...string) (string, []byte, error) {
+		project := "sanad_" + slug
+		args := []string{"compose", "--env-file", envPath, "-p", project, "-f", composeFile}
+		args = append(args, extraArgs...)
+		out, err := runner(args...)
+		return project, out, err
+	}
 
 	mux.HandleFunc("/provision-silo", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -89,9 +119,7 @@ func newProvisionerMux(expectedToken, composeFile, envDir string) http.Handler {
 			return
 		}
 
-		project := "sanad_" + slug
-		cmd := exec.Command("docker", "compose", "--env-file", envPath, "-p", project, "-f", composeFile, "up", "-d")
-		out, err := cmd.CombinedOutput()
+		project, out, err := runForSlug(envPath, slug, "up", "-d")
 		if err != nil {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusInternalServerError)
@@ -105,6 +133,58 @@ func newProvisionerMux(expectedToken, composeFile, envDir string) http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"status":  "deployed",
+			"project": project,
+			"output":  string(out),
+		})
+	})
+
+	mux.HandleFunc("/silo-action", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+			return
+		}
+		if !checkBearer(r.Header.Get("Authorization"), expectedToken) {
+			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+			return
+		}
+
+		var req struct {
+			Slug   string `json:"slug"`
+			Action string `json:"action"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, `{"error":"invalid json"}`, http.StatusBadRequest)
+			return
+		}
+		slug := strings.TrimSpace(req.Slug)
+		action := strings.ToLower(strings.TrimSpace(req.Action))
+		composeArgs, ok := lifecycleComposeArgs[action]
+		if !isValidSlug(slug) || !ok {
+			http.Error(w, `{"error":"invalid slug or unsupported action"}`, http.StatusBadRequest)
+			return
+		}
+
+		envPath := filepath.Join(envDir, ".env."+slug)
+		if _, err := os.Stat(envPath); err != nil {
+			http.Error(w, fmt.Sprintf(`{"error":"silo env not found for %s"}`, slug), http.StatusNotFound)
+			return
+		}
+
+		project, out, err := runForSlug(envPath, slug, composeArgs...)
+		if err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusInternalServerError)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"error":  err.Error(),
+				"output": string(out),
+			})
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"status":  "ok",
+			"action":  action,
 			"project": project,
 			"output":  string(out),
 		})

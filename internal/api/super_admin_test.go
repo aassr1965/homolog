@@ -311,6 +311,7 @@ func TestSiloControlPlaneAndConnector(t *testing.T) {
 	cpRouter.Post("/api/v1/super-admin/accounts/{id}/units", handler.ProvisionUnit)
 	cpRouter.Post("/api/v1/super-admin/units/{unitId}/silo-kit", handler.GenerateSiloKit)
 	cpRouter.Post("/api/v1/super-admin/units/{unitId}/silo-deploy", handler.DeploySiloViaProvisioner)
+	cpRouter.Post("/api/v1/super-admin/units/{unitId}/silo-lifecycle", handler.SiloLifecycleAction)
 	cpRouter.Post("/api/v1/super-admin/units/{unitId}/silo-ping", handler.PingSiloHealth)
 	cpRouter.Post("/api/v1/super-admin/units/{unitId}/silo-sync", handler.SyncSilo)
 
@@ -359,15 +360,15 @@ func TestSiloControlPlaneAndConnector(t *testing.T) {
 		t.Fatalf("PingSiloHealth attendu UP, obtenu %d: %s", recPing.Code, recPing.Body.String())
 	}
 
-	// 6. SyncSilo avec le SILO_CONTROL_TOKEN configuré sur siloSrv
-	syncBody, _ := json.Marshal(map[string]string{"silo_control_token": "test_silo_secret_token_1234567890"})
-	recSync := httptest.NewRecorder()
-	cpRouter.ServeHTTP(recSync, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/units/"+unit.ID.String()+"/silo-sync", bytes.NewReader(syncBody)))
-	if recSync.Code != http.StatusOK || !bytes.Contains(recSync.Body.Bytes(), []byte(`"synced"`)) {
-		t.Fatalf("SyncSilo attendu 200 synced, obtenu %d: %s", recSync.Code, recSync.Body.String())
+	// 6. SyncSilo sans ressaisie de token (déchiffrement automatique de silo_control_token_enc)
+	t.Setenv("SILO_CONTROL_TOKEN", kit.SiloToken)
+	recSyncAuto := httptest.NewRecorder()
+	cpRouter.ServeHTTP(recSyncAuto, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/units/"+unit.ID.String()+"/silo-sync", bytes.NewReader([]byte(`{}`))))
+	if recSyncAuto.Code != http.StatusOK || !bytes.Contains(recSyncAuto.Body.Bytes(), []byte(`"synced"`)) {
+		t.Fatalf("SyncSilo auto (sans token) attendu 200 synced, obtenu %d: %s", recSyncAuto.Code, recSyncAuto.Body.String())
 	}
 
-	// 7. DeploySiloViaProvisioner : 412 si non configuré, puis 200 avec mock Provisioner VPS
+	// 7. DeploySiloViaProvisioner : 412 si non configuré, puis 200 avec mock Provisioner VPS + wait_health + SiloLifecycleAction
 	recDep412 := httptest.NewRecorder()
 	cpRouter.ServeHTTP(recDep412, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/units/"+unit.ID.String()+"/silo-deploy", nil))
 	if recDep412.Code != http.StatusPreconditionFailed {
@@ -380,6 +381,10 @@ func TestSiloControlPlaneAndConnector(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/silo-action" {
+			_, _ = w.Write([]byte(`{"status":"ok","action":"status","project":"sanad_test","output":"Up 2 minutes"}`))
+			return
+		}
 		_, _ = w.Write([]byte(`{"status":"deployed","project":"sanad_test"}`))
 	}))
 	defer provSrv.Close()
@@ -387,9 +392,21 @@ func TestSiloControlPlaneAndConnector(t *testing.T) {
 	t.Setenv("SILO_PROVISIONER_TOKEN", "prov-secret")
 
 	recDep := httptest.NewRecorder()
-	cpRouter.ServeHTTP(recDep, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/units/"+unit.ID.String()+"/silo-deploy", nil))
-	if recDep.Code != http.StatusOK || !bytes.Contains(recDep.Body.Bytes(), []byte(`"deployed"`)) {
-		t.Fatalf("DeploySiloViaProvisioner attendu 200 deployed, obtenu %d: %s", recDep.Code, recDep.Body.String())
+	cpRouter.ServeHTTP(recDep, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/units/"+unit.ID.String()+"/silo-deploy", bytes.NewReader([]byte(`{"wait_health":true,"health_timeout_sec":5}`))))
+	if recDep.Code != http.StatusOK || !bytes.Contains(recDep.Body.Bytes(), []byte(`"deployed"`)) || !bytes.Contains(recDep.Body.Bytes(), []byte(`"UP"`)) {
+		t.Fatalf("DeploySiloViaProvisioner attendu 200 deployed+UP, obtenu %d: %s", recDep.Code, recDep.Body.String())
+	}
+
+	// 8. SiloLifecycleAction (status OK, action invalide -> 400)
+	recLife := httptest.NewRecorder()
+	cpRouter.ServeHTTP(recLife, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/units/"+unit.ID.String()+"/silo-lifecycle", bytes.NewReader([]byte(`{"action":"status"}`))))
+	if recLife.Code != http.StatusOK || !bytes.Contains(recLife.Body.Bytes(), []byte(`"Up 2 minutes"`)) {
+		t.Fatalf("SiloLifecycleAction status attendu 200, obtenu %d: %s", recLife.Code, recLife.Body.String())
+	}
+	recLifeBad := httptest.NewRecorder()
+	cpRouter.ServeHTTP(recLifeBad, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/units/"+unit.ID.String()+"/silo-lifecycle", bytes.NewReader([]byte(`{"action":"drop-db"}`))))
+	if recLifeBad.Code != http.StatusBadRequest {
+		t.Fatalf("SiloLifecycleAction invalide attendu 400, obtenu %d", recLifeBad.Code)
 	}
 }
 

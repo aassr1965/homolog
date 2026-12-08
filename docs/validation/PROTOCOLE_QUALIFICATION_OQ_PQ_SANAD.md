@@ -683,17 +683,17 @@ Sur la mire de connexion, une boîte interactive intitulée **« ⚡ Comptes de 
 
 ---
 
-### OQ-SILO-01 — Gestion des Silos Conteneurisés Dédiés (Control Plane ↔ Silo)
-* **Référence CDC :** Jalon 2.9bis (`048_saas_tenant_isolation_mode.sql`, `deploy/docker-compose.silo.yml`, `/api/v1/internal/silo/*`).
-* **Objectif :** Vérifier la création d'une unité en mode `dedicated_silo`, la génération du Kit `.env` + commande Docker, le contrôle de santé `/health`, la synchronisation de licence/options et le rejet `401` sans jeton `SILO_CONTROL_TOKEN`.
-* **Données d'entrée :** Unité `dedicated_silo` (`silo_base_url`), `SILO_CONTROL_TOKEN`.
+### OQ-SILO-01 — Gestion des Silos Conteneurisés Dédiés (Control Plane ↔ Silo, 1-Clic & Cycle de Vie)
+* **Référence CDC :** Jalon 2.9bis (`048_saas_tenant_isolation_mode.sql`, `053_silo_auto_provisioning.sql`, `deploy/docker-compose.silo.yml`, `cmd/silo-provisioner`, `/api/v1/internal/silo/*`, `/api/v1/super-admin/units/{unitId}/silo-lifecycle`).
+* **Objectif :** Vérifier la création d'une unité en mode `dedicated_silo`, la génération du Kit `.env` (avec stockage chiffré AES-256-GCM du jeton côté Control Plane), le déploiement & synchronisation 1-clic sans SSH (`provision-silo` ➔ `/health` ➔ `sync-policy` + `sync-watch`), le pilotage du cycle de vie Docker (`status`, `logs`, `restart`, `start`, `stop`, `upgrade`) et le rejet `401` sans jeton `SILO_CONTROL_TOKEN`.
+* **Données d'entrée :** Unité `dedicated_silo` (`silo_base_url`), `SILO_PROVISIONER_URL` + `SILO_PROVISIONER_TOKEN`, `SILO_CONTROL_TOKEN`.
 * **Étapes de test pas-à-pas (« Click-by-Click ») :**
   1. Depuis la Console Super-Admin (`#/super-admin`), provisionner une unité en choisissant **« 🛡️ Silo Docker Dédié (DB séparée) »** et son `silo_base_url`.
-  2. Dans **« 🏭 Unités, Domaines & Quotas »**, sélectionner l'unité et cliquer sur **« 🔑 Kit Silo (.env + Docker) »** ➔ Vérifier la génération unique du `.env.<slug>` et de la commande `docker compose`.
-  3. Cliquer sur **« 📡 Ping /health »** ➔ Vérifier la mise à jour du statut `🟢 UP` et de la version binaire.
-  4. Cliquer sur **« 🔄 Sync Licence & Métriques »** en fournissant le `SILO_CONTROL_TOKEN` ➔ Vérifier la mise à jour des compteurs distants et le rejet `401` si le jeton est absent ou invalide.
-  5. *(Optionnel avec mini-agent VPS)* Configurer `SILO_PROVISIONER_URL` + `SILO_PROVISIONER_TOKEN` et cliquer sur **« 🚀 Déployer Silo (1-clic VPS) »** ➔ Vérifier le démarrage du projet `sanad_<slug>` via `cmd/silo-provisioner` et la trace `SILO_DEPLOYED_AUTO`.
-* **Critères d'acceptation ALCOA+ :** Seul le hash SHA-256 du jeton Silo est stocké en base Control Plane ; comparaison en temps constant (`ConstantTimeCompare`) sur le Silo ; journalisation `SILO_KIT_GENERATED` dans l'Audit Trail.
+  2. Dans **« 🏭 Unités, Domaines & Quotas »**, sélectionner l'unité et cliquer sur **« 🚀 Déployer & Sync (1-clic) »** ➔ Vérifier le démarrage du projet `sanad_<slug>` via `cmd/silo-provisioner`, l'attente automatique de `/health` (`UP`), la synchronisation automatique de la licence/utilisateurs et de la veille juridique, ainsi que la trace `SILO_DEPLOYED_AUTO`.
+  3. Cliquer sur **« 📡 Ping /health »** et **« 🔄 Sync Licence & Métriques »** ➔ Vérifier la synchronisation directe **sans ressaisie manuelle du jeton** (déchiffrement `silo_control_token_enc`), la mise à jour des compteurs distants et le rejet `401` si le jeton est absent ou invalide côté Silo.
+  4. Tester les boutons **Cycle de vie Docker** : **« 📊 État »** (`status`), **« 📜 Logs »** (`logs`), **« 🔄 Redémarrer »** (`restart`), **« ⏹️ Stopper »** (`stop`), **« ▶️ Démarrer »** (`start`) et **« ⬆️ Mettre à jour »** (`upgrade`) ➔ Vérifier l'affichage de la sortie dans la modale déplaçable/redimensionnable et l'audit trail `SILO_LIFECYCLE_*`.
+  5. *(Mode manuel de secours)* Cliquer sur **« 🔑 Kit Silo (.env + Docker) »** ➔ Vérifier la génération du `.env.<slug>` et de la commande `docker compose`.
+* **Critères d'acceptation ALCOA+ :** Hash SHA-256 + copie chiffrée AES-256-GCM du jeton Silo côté Control Plane ; comparaison en temps constant (`ConstantTimeCompare`) sur le Silo ; validation stricte des slugs et actions sur `silo-provisioner` ; journalisation `SILO_KIT_GENERATED`, `SILO_DEPLOYED_AUTO` et `SILO_LIFECYCLE_*` dans l'Audit Trail.
 
 ### OQ-ONBOARD-01 — Demande d'Enregistrement Client (Plan & Options), Activation Super-Admin & Assistant 5 Étapes
 * **Référence CDC :** Jalon 2.9ter (`050_public_leads_plan_options.sql`, `web/portal.html`, `web/js/super_admin.js`, `web/js/onboarding.js`, `/api/v1/tenant/onboarding-status`).
