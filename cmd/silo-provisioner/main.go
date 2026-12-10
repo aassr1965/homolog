@@ -114,7 +114,11 @@ func newProvisionerMuxWithRunner(expectedToken, composeFile, envDir string, runn
 			return
 		}
 		envPath := filepath.Join(envDir, ".env."+slug)
-		if err := os.WriteFile(envPath, []byte(req.EnvContent), 0600); err != nil {
+		finalEnv := req.EnvContent
+		if existingBytes, readErr := os.ReadFile(envPath); readErr == nil {
+			finalEnv = preserveExistingEnvKeys(string(existingBytes), req.EnvContent, "POSTGRES_PASSWORD", "JWT_SECRET")
+		}
+		if err := os.WriteFile(envPath, []byte(finalEnv), 0600); err != nil {
 			http.Error(w, fmt.Sprintf(`{"error":"write env: %v"}`, err), http.StatusInternalServerError)
 			return
 		}
@@ -191,6 +195,36 @@ func newProvisionerMuxWithRunner(expectedToken, composeFile, envDir string, runn
 	})
 
 	return mux
+}
+
+func preserveExistingEnvKeys(existingContent, newContent string, keys ...string) string {
+	existingVals := make(map[string]string, len(keys))
+	keySet := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		keySet[k] = true
+	}
+	for _, line := range strings.Split(existingContent, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		if k, v, ok := strings.Cut(trimmed, "="); ok && keySet[k] && strings.TrimSpace(v) != "" {
+			existingVals[k] = v
+		}
+	}
+	if len(existingVals) == 0 {
+		return newContent
+	}
+	lines := strings.Split(newContent, "\n")
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if k, _, ok := strings.Cut(trimmed, "="); ok {
+			if prev, found := existingVals[k]; found {
+				lines[i] = k + "=" + prev
+			}
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 func checkBearer(authHeader, expected string) bool {
