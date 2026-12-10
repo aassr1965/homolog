@@ -1122,7 +1122,7 @@ function renderEFormTabHtml(app) {
                 ${!canEdit ? '<span style="font-size:10px; color:var(--text-muted); background:var(--bg-input); padding:2px 8px; border-radius:12px; border:1px solid var(--border-color);">👁️ Lecture seule (REF_VIEW)</span>' : ''}
             </div>
 
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:11px;">
+            <div class="mf-grid-2 gap-10" style="font-size:11px;">
                 <div>
                     <label style="display:block; color:var(--text-dim); margin-bottom:3px;">Raison Sociale / Dénomination :</label>
                     <input type="text" id="ef-corp-name" class="input-base" style="width:100%; font-size:11px; padding:6px;" value="${escapeHtml(fd.company_name || app.title || '')}" ${roAttr}>
@@ -1317,7 +1317,7 @@ function renderMIPHTabHtml(app) {
                 <div style="font-size:10px; color:var(--text-dim); margin-bottom:10px;">
                     L'accusé de réception physique confirme le dépôt officiel du dossier technique relié au Ministère.
                 </div>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:11px;">
+                <div class="mf-grid-2" style="font-size:11px;">
                     <div>
                         <label style="display:block; color:var(--text-dim); margin-bottom:2px;">N° Récépissé BO :</label>
                         <input type="text" id="miph-receipt-ref" class="input-base" style="width:100%; font-size:11px; padding:6px;" value="${escapeHtml(app.miph_receipt_ref || '')}" placeholder="REC-MIPH-BO-2026-XXXX" ${roAttr}>
@@ -1351,7 +1351,7 @@ function renderMIPHTabHtml(app) {
                 <div style="font-size:10px; color:var(--text-dim); margin-bottom:10px;">
                     À l'issue de l'inspection de conformité, enregistrez l'arrêté ministériel pour activer l'agrément et inscrire le titre dans le registre avec compte à rebours quinquennal.
                 </div>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:11px;">
+                <div class="mf-grid-2" style="font-size:11px;">
                     <div>
                         <label style="display:block; color:var(--text-dim); margin-bottom:2px;">N° Arrêté d'Agrément MIPH :</label>
                         <input type="text" id="miph-decision-ref" class="input-base" style="width:100%; font-size:11px; padding:6px;" value="${escapeHtml(app.decision_ref || '')}" placeholder="ARR-MIPH-AGR-2026-XXX" ${roAttr}>
@@ -1921,7 +1921,7 @@ async function openCorporateDocModal(appId, itemId, activeTab = 'upload') {
                     </div>
 
                     <!-- Métadonnées GED -->
-                    <div style="margin-top:14px; display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                    <div class="mf-grid-2" style="margin-top:14px;">
                         <div style="grid-column:1 / -1;">
                             <label style="display:block; font-size:11px; font-weight:600; color:var(--text-main); margin-bottom:3px;">
                                 Intitulé du document (FR) <span style="color:var(--accent-red);">*</span>
