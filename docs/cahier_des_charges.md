@@ -1356,16 +1356,18 @@ L'intégration des trames réglementaires certifiées de l'ANPP (issues des rép
    - *Filiation intégrale des lots :* N° lot Produit Fini (PF) ↔ N° lot Substance Active (SA) ↔ N° lot semi-fini.
    - *Traçabilité des sites agréés :* N° agrément d'ouverture MIPH (production, conditionnement, libération) et **N° et date de décision de validation du Laboratoire de Contrôle Qualité (LCQ) octroyée par l'ANPP**.
    - *Déclaration de conformité :* Respect des BPF et des prescriptions de l'**Arrêté du 10 mai 2021** (composition du dossier d'enregistrement).
-3. **Dossier de Libération de Lot (8 pièces obligatoires en PDF) :**
-   1. Certificat officiel de libération de lot visé par le PDT.
-   2. Bulletin d'analyse du produit fini libéré.
-   3. Bulletins d'analyse du fabricant de la substance active + bulletin de recontrôle interne.
-   4. Bulletins d'analyse du semi-fini (le cas échéant).
-   5. Tableau de correspondance exacte des lots (PF ↔ SA ↔ Semi-fini).
-   6. Copie de la décision d'enregistrement (DE) ou d'homologation (DH) en vigueur.
-   7. Agrément d'ouverture de l'établissement délivré par le MIPH.
-   8. Décision de validation du LCQ délivrée par l'ANPP.
-   *Mention spéciale obligatoire : déclaration formelle du **premier lot commercialisé** après octroi de la DE.*
+3. **Dossier de Libération de Lot (8 pièces réglementaires en PDF — distinction 1er lot vs routine) :**
+   - *Pièces spécifiques à chaque lot (routine & 1er lot) :*
+     1. Certificat officiel de libération de lot visé par le PDT.
+     2. Bulletin d'analyse du produit fini libéré.
+     3. Bulletins d'analyse du fabricant de la substance active + bulletin de recontrôle interne.
+     4. Bulletins d'analyse du semi-fini (le cas échéant).
+     5. Tableau de correspondance exacte des lots (PF ↔ SA ↔ Semi-fini).
+   - *Pièces permanentes de référence (exigibles au **1er lot commercialisé** après octroi de la DE/DH, puis uniquement en cas de renouvellement, modification/variation, transfert ou mise à jour) :*
+     6. Copie de la décision d'enregistrement (DE) ou d'homologation (DH) en vigueur.
+     7. Agrément d'ouverture de l'établissement délivré par le MIPH.
+     8. Décision de validation du LCQ délivrée par l'ANPP.
+   *Mention spéciale obligatoire : déclaration formelle du **premier lot commercialisé** après octroi de la DE/DH.*
 4. **Formulaires d'Importation sous Contrôle de Libération :**
    - *Produits Pharmaceutiques (Arrêté du 14 février 2021) :* DCI, dosage, N° DE/ATU, programme prévisionnel d'importation, N° dédouanement et facture, bulletins d'analyse, document harmonisé, plan d'échantillonnage, vignette.
    - *Dispositifs Médicaux (Arrêté du 14 février 2021 & Arrêté du 20 février 2025) :* Classe, N° DH ou accusé de dépôt ANPP (pour les DM en cours d'homologation), facture douanière, certification d'origine.
