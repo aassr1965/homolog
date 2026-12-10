@@ -2956,6 +2956,17 @@ html, body {
         overflow-x: auto;
     }
 
+    /* Boutons de navigation/inscription pleine largeur sur écran de connexion */
+    #btn-request-registration,
+    #btn-back-vitrine {
+        white-space: normal !important;
+        height: auto !important;
+        min-height: 36px;
+        flex-wrap: wrap;
+        text-align: center;
+        line-height: 1.35;
+    }
+
     /* Cartes automatiques avec data-label pour les tableaux secondaires (#doc-tbody) */
     #doc-tbody tr[data-card-mode="labeled"] td {
         width: 100% !important;
