@@ -671,6 +671,23 @@ Sur la mire de connexion, une boîte interactive intitulée **« ⚡ Comptes de 
 
 ---
 
+### OQ-SAAS-RESET-01 — Réinitialisation du Mot de Passe Admin Labo par le Super-Admin (Argon2id & Propagation Silo)
+* **Référence CDC :** Console Super-Admin Éditeur & Gestion des Accès (`/api/v1/super-admin/units/{unitId}/reset-admin-password`, `web/js/super_admin.js`, `internal/auth/password.go` Argon2id).
+* **Objectif :** Vérifier que le `super_admin_editeur` peut réinitialiser le mot de passe d'un administrateur de laboratoire (ou utilisateur ciblé) avec motif obligatoire, hachage **Argon2id**, révocation immédiate des sessions actives, propagation automatique vers un Silo Docker dédié (`dedicated_silo`) et journalisation immuable dans l'Audit Trail.
+* **Données d'entrée :** Compte `super_admin_editeur`, unité mutualisée (`shared_db`) et unité Silo dédié (`dedicated_silo`), compte cible `admin_lab`, nouveau mot de passe ≥ 8 caractères (ex. `NewArgon2Pass2026!`), motif `"Support client — perte d'accès Admin Labo"`.
+* **Étapes de test pas-à-pas (« Click-by-Click ») :**
+  1. Ouvrir une session active avec le compte `admin_lab` du laboratoire cible.
+  2. Se connecter en tant que `super_admin_editeur` ➔ Onglet **« 🏭 Unités, Domaines & Quotas »** ➔ Sélectionner l'unité cible.
+  3. Cliquer sur **`🔑 Réinit. MDP Admin`** ➔ Vérifier l'ouverture de la modale déplaçable/redimensionnable `modal-sa-reset-pwd` pré-remplie avec un mot de passe généré (`🎲 Générer`).
+  4. Tester les contrôles bloquants : saisir un mot de passe `< 8` caractères ou laisser le motif vide et cliquer sur **`✅ Réinitialiser`** ➔ Vérifier le blocage avec toast d'avertissement (HTTP `400`).
+  5. Renseigner un mot de passe valide (`NewArgon2Pass2026!`) et le motif obligatoire, puis cliquer sur **`✅ Réinitialiser`** ➔ Vérifier l'ouverture de la modale récapitulative **`🔑 Mot de Passe Réinitialisé`** avec le bouton **`📋 Copier les accès`** et, pour un Silo dédié, la mention `✅ Nouveau mot de passe propagé automatiquement vers le Silo dédié`.
+  6. Vérifier que la session `admin_lab` ouverte à l'étape 1 est immédiatement révoquée (`DELETE FROM sessions`), que la connexion avec l'ancien mot de passe échoue, et que la connexion avec le nouveau mot de passe réussit (y compris sur l'URL du Silo dédié).
+  7. Vérifier la présence de l'entrée **`SUPER_ADMIN_RESET_ADMIN_PASSWORD`** dans `audit_logs` (contenant `target_email`, `target_role`, `reason`, `silo_synced`, sans jamais exposer le mot de passe en clair) et le rejet HTTP `403` si un utilisateur non-`super_admin_editeur` appelle l'endpoint.
+* **Preuve Documentaire :** `SCR-OQ-SAAS-RESET-01-MODAL.png`, `SCR-OQ-SAAS-RESET-01-RESULT.png`.
+* **Critères d'acceptation ALCOA+ :** Hachage exclusif **Argon2id** (`$argon2id$v=19$...`) ; révocation atomique des sessions actives ; motif obligatoire tracé en Audit Trail sans fuite du secret ; propagation sécurisée vers le Silo dédié ; aucune boîte native (`alert`/`confirm`/`prompt`).
+
+---
+
 ### OQ-DT-GROUPE-01 — Feature Flags Optionnels & Bascule Multi-Unités DT Groupe
 * **Référence CDC :** Jalon 2.9 (`dt_groupe_unit_access`, `sessions.active_organization_id`, `RequireFeatureFlag`).
 * **Objectif :** Vérifier le verrouillage des modules optionnels non souscrits (`eqms_enabled`, `ai_assistant_enabled`, `fts_enabled`) et la bascule de session du `directeur_technique` entre plusieurs unités de son Groupe.
