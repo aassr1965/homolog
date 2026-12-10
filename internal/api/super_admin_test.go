@@ -314,6 +314,7 @@ func TestSiloControlPlaneAndConnector(t *testing.T) {
 	cpRouter.Post("/api/v1/super-admin/units/{unitId}/silo-lifecycle", handler.SiloLifecycleAction)
 	cpRouter.Post("/api/v1/super-admin/units/{unitId}/silo-ping", handler.PingSiloHealth)
 	cpRouter.Post("/api/v1/super-admin/units/{unitId}/silo-sync", handler.SyncSilo)
+	cpRouter.Post("/api/v1/super-admin/units/{unitId}/reset-admin-password", handler.ResetUnitAdminPassword)
 
 	accBody, _ := json.Marshal(map[string]any{
 		"group_name": "SILO TEST CORP", "plan_code": "suite_eqms", "billing_cycle": "annual", "amount_dzd": 1200000,
@@ -407,6 +408,47 @@ func TestSiloControlPlaneAndConnector(t *testing.T) {
 	cpRouter.ServeHTTP(recLifeBad, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/units/"+unit.ID.String()+"/silo-lifecycle", bytes.NewReader([]byte(`{"action":"drop-db"}`))))
 	if recLifeBad.Code != http.StatusBadRequest {
 		t.Fatalf("SiloLifecycleAction invalide attendu 400, obtenu %d", recLifeBad.Code)
+	}
+
+	// 9. ResetUnitAdminPassword : rejet 400 sans motif, puis 200 avec Argon2id + révocation sessions + sync Silo
+	recResetBad := httptest.NewRecorder()
+	cpRouter.ServeHTTP(recResetBad, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/units/"+unit.ID.String()+"/reset-admin-password", bytes.NewReader([]byte(`{"new_password":"NewPass2026!"}`))))
+	if recResetBad.Code != http.StatusBadRequest {
+		t.Fatalf("ResetUnitAdminPassword sans motif attendu 400, obtenu %d", recResetBad.Code)
+	}
+
+	var adminHash string
+	var targetAdminID uuid.UUID
+	_ = db.Pool.QueryRow(ctx, `SELECT id FROM users WHERE organization_id = $1 AND email = $2`, unit.ID, "adm@"+slug+".dz").Scan(&targetAdminID)
+	_, _ = db.Pool.Exec(ctx, `INSERT INTO sessions (user_id, token_hash, expires_at) VALUES ($1, $2, NOW() + interval '1 hour')`, targetAdminID, "sesshash-"+uuid.New().String()[:8])
+
+	// Mettre à jour SILO_CONTROL_TOKEN pour que siloSrv accepte le token fraîchement généré par DeploySiloViaProvisioner
+	var deployResp map[string]any
+	_ = json.Unmarshal(recDep.Body.Bytes(), &deployResp)
+	if tok, ok := deployResp["silo_control_token"].(string); ok && tok != "" {
+		t.Setenv("SILO_CONTROL_TOKEN", tok)
+	}
+
+	resetBody, _ := json.Marshal(map[string]string{
+		"new_password": "NewArgon2Pass2026!",
+		"reason":       "Support client perte accès admin",
+	})
+	recReset := httptest.NewRecorder()
+	cpRouter.ServeHTTP(recReset, httptest.NewRequest(http.MethodPost, "/api/v1/super-admin/units/"+unit.ID.String()+"/reset-admin-password", bytes.NewReader(resetBody)))
+	if recReset.Code != http.StatusOK || !bytes.Contains(recReset.Body.Bytes(), []byte(`"reset"`)) || !bytes.Contains(recReset.Body.Bytes(), []byte(`"silo_synced":true`)) {
+		t.Fatalf("ResetUnitAdminPassword attendu 200 reset+silo_synced, obtenu %d: %s", recReset.Code, recReset.Body.String())
+	}
+
+	if err := db.Pool.QueryRow(ctx, `SELECT password_hash FROM users WHERE id = $1`, targetAdminID).Scan(&adminHash); err != nil {
+		t.Fatalf("lecture hash mis à jour: %v", err)
+	}
+	if ok, vErr := auth.VerifyPassword("NewArgon2Pass2026!", adminHash); vErr != nil || !ok {
+		t.Fatalf("VerifyPassword Argon2id échoué après reset: ok=%v err=%v", ok, vErr)
+	}
+	var sessCount int
+	_ = db.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM sessions WHERE user_id = $1`, targetAdminID).Scan(&sessCount)
+	if sessCount != 0 {
+		t.Fatalf("sessions actives attendues à 0 après reset, obtenu %d", sessCount)
 	}
 }
 
