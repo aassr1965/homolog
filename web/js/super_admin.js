@@ -367,10 +367,19 @@ function inspectSuperAdminUnit(idx) {
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
                 <button class="btn-pill btn-primary" onclick="saveSuperAdminUnit('${escapeSA(u.id)}')">💾 Enregistrer</button>
                 <button class="btn-pill" onclick="generateSiloKitSA('${escapeSA(u.id)}')">🔑 Kit Silo (.env + Docker)</button>
-                ${isSilo ? `<button class="btn-pill btn-primary" onclick="deploySiloAutoSA('${escapeSA(u.id)}')">🚀 Déployer Silo (1-clic VPS)</button>` : ''}
+                <button class="btn-pill btn-primary" onclick="deploySiloAutoSA('${escapeSA(u.id)}')">🚀 Déployer &amp; Sync (1-clic)</button>
                 ${isSilo ? `<button class="btn-pill" onclick="pingSiloHealthSA('${escapeSA(u.id)}')">📡 Ping /health</button>` : ''}
-                ${isSilo ? `<button class="btn-pill" onclick="syncSiloPolicySA('${escapeSA(u.id)}')">🔄 Sync Licence & Métriques</button>` : ''}
+                ${isSilo ? `<button class="btn-pill" onclick="syncSiloPolicySA('${escapeSA(u.id)}')">🔄 Sync Licence &amp; Métriques</button>` : ''}
             </div>
+            ${isSilo ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px dashed var(--border-color);align-items:center;">
+                <span style="font-size:10px;color:var(--text-dim);font-weight:700;">Cycle de vie Docker :</span>
+                <button class="btn-pill" style="font-size:11px;padding:3px 8px;" onclick="siloLifecycleSA('${escapeSA(u.id)}','status')">📊 État</button>
+                <button class="btn-pill" style="font-size:11px;padding:3px 8px;" onclick="siloLifecycleSA('${escapeSA(u.id)}','logs')">📜 Logs</button>
+                <button class="btn-pill" style="font-size:11px;padding:3px 8px;" onclick="siloLifecycleSA('${escapeSA(u.id)}','restart')">🔄 Redémarrer</button>
+                <button class="btn-pill" style="font-size:11px;padding:3px 8px;" onclick="siloLifecycleSA('${escapeSA(u.id)}','start')">▶️ Démarrer</button>
+                <button class="btn-pill" style="font-size:11px;padding:3px 8px;" onclick="siloLifecycleSA('${escapeSA(u.id)}','stop')">⏹️ Stopper</button>
+                <button class="btn-pill" style="font-size:11px;padding:3px 8px;" onclick="siloLifecycleSA('${escapeSA(u.id)}','upgrade')">⬆️ Mettre à jour</button>
+            </div>` : ''}
         </div>
     `;
 }
@@ -436,19 +445,30 @@ function downloadSiloEnvSA(slug) {
 
 async function deploySiloAutoSA(unitId) {
     const ok = await showConfirmModal(
-        'Déployer le Silo en 1 clic ?',
-        'Cette action génère les secrets du silo et demande au mini-agent Provisioner VPS de démarrer les conteneurs Docker dédiés.'
+        'Déployer & synchroniser le Silo (1-clic) ?',
+        'Cette action génère les secrets du silo, démarre les conteneurs Docker via le Provisioner VPS, vérifie /health puis synchronise automatiquement la licence, les utilisateurs et la veille juridique.'
     );
     if (!ok) return;
-    const res = await fetch(`/api/v1/super-admin/units/${unitId}/silo-deploy`, { method: 'POST' });
+    showToast('Provisionnement du Silo en cours (Docker + /health + Sync)...', 'info');
+    const res = await fetch(`/api/v1/super-admin/units/${unitId}/silo-deploy`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ wait_health: true, auto_sync: true, health_timeout_sec: 20 })
+    });
     const data = await res.json().catch(() => ({}));
     if (res.ok) {
+        const stepsHtml = (data.steps || []).map(s => {
+            const icon = s.status === 'ok' ? '✅' : (s.status === 'warning' ? '⚠️' : 'ℹ️');
+            return `<div>${icon} <strong>${escapeSA(s.step)}</strong> : ${escapeSA(s.detail || s.status)}</div>`;
+        }).join('');
         showNotifyModal(
-            '🚀 Silo Déployé',
+            '🚀 Silo Déployé & Configuré',
             `<div style="font-size:12px;line-height:1.5;">
                 Projet Docker : <code>${escapeSA(data.project)}</code><br>
-                Domaine : <code>${escapeSA(data.domain)}</code><br><br>
-                <strong>SILO_CONTROL_TOKEN (affiché 1 seule fois) :</strong><br>
+                URL Silo : <code>${escapeSA(data.silo_base_url || ('https://' + data.domain))}</code><br>
+                Santé : <strong>${escapeSA(data.health_status || 'OK')}</strong> · Sync : <strong>${escapeSA(data.sync_status || 'OK')}</strong><br>
+                ${stepsHtml ? `<div style="margin:8px 0;padding:8px;border:1px solid var(--border-color);border-radius:6px;background:var(--bg-surface);">${stepsHtml}</div>` : ''}
+                <strong>SILO_CONTROL_TOKEN (sauvegardé chiffré côté Control Plane) :</strong><br>
                 <code style="word-break:break-all;">${escapeSA(data.silo_control_token)}</code>
             </div>`,
             '🚀',
@@ -457,6 +477,42 @@ async function deploySiloAutoSA(unitId) {
         await renderSuperAdminUnits();
     } else {
         showToast(data.error || 'Échec déploiement automatique (utilisez le Kit Silo manuel)', 'warning');
+    }
+}
+
+async function siloLifecycleSA(unitId, action) {
+    const destructive = ['restart', 'stop', 'upgrade'];
+    if (destructive.includes(action)) {
+        const labels = { restart: 'redémarrer', stop: 'stopper', upgrade: 'mettre à jour (redéployer l’image)' };
+        const ok = await showConfirmModal(
+            `Confirmer l’action « ${action} » ?`,
+            `Voulez-vous vraiment ${labels[action] || action} les conteneurs Docker de ce Silo ?`
+        );
+        if (!ok) return;
+    }
+    showToast(`Exécution "${action}" sur le Silo...`, 'info');
+    const res = await fetch(`/api/v1/super-admin/units/${unitId}/silo-lifecycle`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        showToast(data.error || `Échec action "${action}"`, 'error');
+        return;
+    }
+    if (action === 'status' || action === 'logs') {
+        ensureDynamicSAModal(
+            'modal-sa-silo-lifecycle',
+            `🐳 Silo ${escapeSA(data.project || '')} — ${escapeSA(action.toUpperCase())}`,
+            `<pre style="max-height:380px;overflow:auto;background:#0f172a;color:#e2e8f0;padding:10px;border-radius:6px;font-size:11px;line-height:1.4;white-space:pre-wrap;">${escapeSA(data.output || '(aucune sortie)')}</pre>`,
+            `<button class="btn-pill btn-primary" onclick="closeModal('modal-sa-silo-lifecycle')">Fermer</button>`
+        );
+    } else {
+        showToast(`Action "${action}" exécutée sur ${data.project || 'le Silo'}`, 'success');
+        if (action === 'start' || action === 'restart' || action === 'upgrade') {
+            await pingSiloHealthSA(unitId);
+        }
     }
 }
 
@@ -472,13 +528,23 @@ async function pingSiloHealthSA(unitId) {
 }
 
 async function syncSiloPolicySA(unitId) {
-    const token = await showPromptModal('Synchroniser le Silo', 'Saisissez le SILO_CONTROL_TOKEN du fichier .env du silo :', '', { placeholder: 'Jeton hexadécimal 48 caractères' });
-    if (!token) return;
-    const res = await fetch(`/api/v1/super-admin/units/${unitId}/silo-sync`, {
+    let res = await fetch(`/api/v1/super-admin/units/${unitId}/silo-sync`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ silo_control_token: token })
+        body: JSON.stringify({})
     });
+    if (res.status === 400) {
+        const errBody = await res.json().catch(() => ({}));
+        if ((errBody.error || '').includes('silo_control_token')) {
+            const token = await showPromptModal('Synchroniser le Silo', 'Saisissez le SILO_CONTROL_TOKEN du fichier .env du silo :', '', { placeholder: 'Jeton hexadécimal 48 caractères' });
+            if (!token) return;
+            res = await fetch(`/api/v1/super-admin/units/${unitId}/silo-sync`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ silo_control_token: token })
+            });
+        }
+    }
     if (res.ok) {
         const data = await res.json();
         showToast(`Silo synchronisé (${data.metrics?.active_users_count ?? 0} utilisateurs)`, 'success');

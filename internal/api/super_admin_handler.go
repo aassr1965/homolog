@@ -3,6 +3,8 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -1138,6 +1140,71 @@ func (h *SuperAdminHandler) GenerateSiloKit(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusOK, kit)
 }
 
+func siloTokenKey() []byte {
+	secret := strings.TrimSpace(os.Getenv("SILO_TOKEN_ENCRYPTION_KEY"))
+	if secret == "" {
+		secret = strings.TrimSpace(os.Getenv("JWT_SECRET"))
+	}
+	if secret == "" {
+		secret = "sanad-control-plane-silo-key-v1"
+	}
+	sum := sha256.Sum256([]byte(secret))
+	return sum[:]
+}
+
+func encryptSiloToken(plain string) string {
+	plain = strings.TrimSpace(plain)
+	if plain == "" {
+		return ""
+	}
+	block, err := aes.NewCipher(siloTokenKey())
+	if err != nil {
+		return ""
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return ""
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return ""
+	}
+	sealed := gcm.Seal(nonce, nonce, []byte(plain), nil)
+	return base64.StdEncoding.EncodeToString(sealed)
+}
+
+func decryptSiloToken(cipherB64 string) string {
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(cipherB64))
+	if err != nil || len(raw) == 0 {
+		return ""
+	}
+	block, err := aes.NewCipher(siloTokenKey())
+	if err != nil {
+		return ""
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil || len(raw) < gcm.NonceSize() {
+		return ""
+	}
+	nonce, ciphertext := raw[:gcm.NonceSize()], raw[gcm.NonceSize():]
+	plain, err := gcm.Open(nil, nonce, ciphertext, nil)
+	if err != nil {
+		return ""
+	}
+	return string(plain)
+}
+
+func (h *SuperAdminHandler) resolveSiloToken(ctx context.Context, unitID uuid.UUID, provided string) string {
+	if tok := strings.TrimSpace(provided); tok != "" {
+		return tok
+	}
+	enc, err := h.repo.GetSiloEncryptedToken(ctx, unitID)
+	if err != nil || enc == "" {
+		return ""
+	}
+	return decryptSiloToken(enc)
+}
+
 func (h *SuperAdminHandler) buildAndPersistSiloKit(ctx context.Context, unit *domain.SaaSUnit, user *auth.SessionUser, remoteAddr string) (*domain.SiloKitResponse, error) {
 	pgPass, err1 := generateRandomHex(16)
 	jwtSecret, err2 := generateRandomHex(32)
@@ -1148,7 +1215,7 @@ func (h *SuperAdminHandler) buildAndPersistSiloKit(ctx context.Context, unit *do
 
 	sum := sha256.Sum256([]byte(siloToken))
 	tokenHash := hex.EncodeToString(sum[:])
-	if err := h.repo.SaveSiloTokenHash(ctx, unit.ID, tokenHash); err != nil {
+	if err := h.repo.SaveSiloTokenCredentials(ctx, unit.ID, tokenHash, encryptSiloToken(siloToken)); err != nil {
 		return nil, err
 	}
 
@@ -1195,6 +1262,7 @@ ENABLE_PORTAL=false
 }
 
 // DeploySiloViaProvisioner déclenche le déploiement Docker du Silo en 1 clic via le mini-agent VPS (SILO_PROVISIONER_URL).
+// Si wait_health / auto_sync sont activés, attend que le Silo réponde sur /health puis pousse automatiquement licence, utilisateurs et veille juridique.
 func (h *SuperAdminHandler) DeploySiloViaProvisioner(w http.ResponseWriter, r *http.Request) {
 	provURL := strings.TrimRight(strings.TrimSpace(os.Getenv("SILO_PROVISIONER_URL")), "/")
 	provToken := strings.TrimSpace(os.Getenv("SILO_PROVISIONER_TOKEN"))
@@ -1215,11 +1283,26 @@ func (h *SuperAdminHandler) DeploySiloViaProvisioner(w http.ResponseWriter, r *h
 		return
 	}
 
+	var opts struct {
+		WaitHealth       bool `json:"wait_health"`
+		AutoSync         bool `json:"auto_sync"`
+		HealthTimeoutSec int  `json:"health_timeout_sec"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&opts)
+	}
+
 	kit, err := h.buildAndPersistSiloKit(r.Context(), unit, user, r.RemoteAddr)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+
+	targetSiloURL := strings.TrimRight(strings.TrimSpace(unit.SiloBaseURL), "/")
+	if targetSiloURL == "" {
+		targetSiloURL = "https://" + kit.Domain
+	}
+	_ = h.repo.EnsureDedicatedSiloConfig(r.Context(), unit.ID, targetSiloURL)
 
 	payload, _ := json.Marshal(map[string]string{
 		"slug":        unit.Slug,
@@ -1242,6 +1325,48 @@ func (h *SuperAdminHandler) DeploySiloViaProvisioner(w http.ResponseWriter, r *h
 		return
 	}
 
+	steps := []map[string]any{
+		{"step": "provision_docker", "status": "ok", "detail": fmt.Sprintf("Conteneurs démarrés (sanad_%s)", unit.Slug)},
+	}
+	healthStatus := "SKIPPED"
+	syncStatus := "SKIPPED"
+	var metrics *domain.SiloMetricsPayload
+	watchSynced := 0
+
+	if opts.WaitHealth || opts.AutoSync {
+		timeout := 18 * time.Second
+		if opts.HealthTimeoutSec > 0 && opts.HealthTimeoutSec <= 60 {
+			timeout = time.Duration(opts.HealthTimeoutSec) * time.Second
+		}
+		version, up := h.waitForSiloHealth(r.Context(), unit.ID, targetSiloURL, timeout)
+		if up {
+			healthStatus = "UP"
+			steps = append(steps, map[string]any{"step": "health_check", "status": "ok", "detail": fmt.Sprintf("Silo en ligne (v%s)", version)})
+		} else {
+			healthStatus = "PENDING"
+			steps = append(steps, map[string]any{"step": "health_check", "status": "warning", "detail": "Conteneurs démarrés, endpoint /health pas encore prêt (relancez Sync dans quelques secondes)"})
+		}
+
+		if opts.AutoSync && up {
+			if _, met, _, sErr := h.pushSiloPolicyAndMetrics(r.Context(), unit, targetSiloURL, kit.SiloToken); sErr != nil {
+				syncStatus = "ERROR"
+				steps = append(steps, map[string]any{"step": "sync_policy", "status": "warning", "detail": sErr.Error()})
+			} else {
+				syncStatus = "SYNCED"
+				metrics = met
+				steps = append(steps, map[string]any{"step": "sync_policy", "status": "ok", "detail": "Licence, quotas et utilisateurs synchronisés"})
+			}
+			if h.watchRepo != nil {
+				if syncedCount, wErr := h.pushWatchToSingleSilo(r.Context(), targetSiloURL, kit.SiloToken); wErr != nil {
+					steps = append(steps, map[string]any{"step": "sync_watch", "status": "warning", "detail": wErr.Error()})
+				} else {
+					watchSynced = syncedCount
+					steps = append(steps, map[string]any{"step": "sync_watch", "status": "ok", "detail": fmt.Sprintf("%d texte(s) de veille diffusé(s)", syncedCount)})
+				}
+			}
+		}
+	}
+
 	if h.audit != nil && user != nil {
 		_, _ = h.audit.Log(context.Background(), &audit.Entry{
 			OrganizationID: unit.ID,
@@ -1251,8 +1376,15 @@ func (h *SuperAdminHandler) DeploySiloViaProvisioner(w http.ResponseWriter, r *h
 			Action:         "SILO_DEPLOYED_AUTO",
 			EntityType:     "organization",
 			EntityID:       unit.ID.String(),
-			Details:        map[string]any{"slug": unit.Slug, "domain": kit.Domain},
-			IPAddress:      r.RemoteAddr,
+			Details: map[string]any{
+				"slug":          unit.Slug,
+				"domain":        kit.Domain,
+				"silo_base_url": targetSiloURL,
+				"health_status": healthStatus,
+				"sync_status":   syncStatus,
+				"watch_synced":  watchSynced,
+			},
+			IPAddress: r.RemoteAddr,
 		})
 	}
 
@@ -1260,8 +1392,127 @@ func (h *SuperAdminHandler) DeploySiloViaProvisioner(w http.ResponseWriter, r *h
 		"status":             "deployed",
 		"project":            "sanad_" + unit.Slug,
 		"domain":             kit.Domain,
+		"silo_base_url":      targetSiloURL,
 		"silo_control_token": kit.SiloToken,
+		"health_status":      healthStatus,
+		"sync_status":        syncStatus,
+		"metrics":            metrics,
+		"watch_synced":       watchSynced,
+		"steps":              steps,
 	})
+}
+
+func (h *SuperAdminHandler) waitForSiloHealth(ctx context.Context, unitID uuid.UUID, baseURL string, maxWait time.Duration) (string, bool) {
+	deadline := time.Now().Add(maxWait)
+	client := &http.Client{
+		Timeout: 3 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	for {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/health", nil)
+		resp, err := client.Do(req)
+		if err == nil && resp.StatusCode < 400 {
+			var hp struct {
+				Version string `json:"version"`
+			}
+			_ = json.NewDecoder(resp.Body).Decode(&hp)
+			resp.Body.Close()
+			_ = h.repo.UpdateSiloHealth(ctx, unitID, "UP", hp.Version)
+			return hp.Version, true
+		}
+		if resp != nil {
+			resp.Body.Close()
+		}
+		if time.Now().After(deadline) {
+			return "", false
+		}
+		select {
+		case <-ctx.Done():
+			return "", false
+		case <-time.After(1500 * time.Millisecond):
+		}
+	}
+}
+
+// SiloLifecycleAction pilote le cycle de vie Docker d'un Silo (status, restart, stop, start, upgrade, logs) via le Provisioner VPS.
+func (h *SuperAdminHandler) SiloLifecycleAction(w http.ResponseWriter, r *http.Request) {
+	provURL := strings.TrimRight(strings.TrimSpace(os.Getenv("SILO_PROVISIONER_URL")), "/")
+	provToken := strings.TrimSpace(os.Getenv("SILO_PROVISIONER_TOKEN"))
+	if provURL == "" || provToken == "" {
+		writeJSONError(w, http.StatusPreconditionFailed, "Mini-agent Provisioner non configuré (SILO_PROVISIONER_URL / SILO_PROVISIONER_TOKEN).")
+		return
+	}
+
+	unitID, err := uuid.Parse(chi.URLParam(r, "unitId"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant unité invalide")
+		return
+	}
+	unit, err := h.repo.GetUnitByID(r.Context(), unitID)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "Unité introuvable")
+		return
+	}
+
+	var req struct {
+		Action string `json:"action"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Payload JSON invalide")
+		return
+	}
+	action := strings.ToLower(strings.TrimSpace(req.Action))
+	switch action {
+	case "status", "restart", "stop", "start", "upgrade", "logs":
+	default:
+		writeJSONError(w, http.StatusBadRequest, "Action non supportée (status, restart, stop, start, upgrade, logs)")
+		return
+	}
+
+	payload, _ := json.Marshal(map[string]string{
+		"slug":   unit.Slug,
+		"action": action,
+	})
+	provReq, _ := http.NewRequestWithContext(r.Context(), http.MethodPost, provURL+"/silo-action", bytes.NewReader(payload))
+	provReq.Header.Set("Content-Type", "application/json")
+	provReq.Header.Set("Authorization", "Bearer "+provToken)
+
+	client := &http.Client{Timeout: 120 * time.Second}
+	resp, err := client.Do(provReq)
+	if err != nil {
+		writeJSONError(w, http.StatusBadGateway, fmt.Sprintf("Échec appel Provisioner VPS: %v", err))
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 16384))
+	if resp.StatusCode >= 400 {
+		writeJSONError(w, resp.StatusCode, fmt.Sprintf("Provisioner VPS a refusé (%d): %s", resp.StatusCode, strings.TrimSpace(string(body))))
+		return
+	}
+
+	var out map[string]any
+	if err := json.Unmarshal(body, &out); err != nil {
+		out = map[string]any{"status": "ok", "action": action, "output": string(body)}
+	}
+
+	user := GetSessionUser(r.Context())
+	if h.audit != nil && user != nil && action != "status" && action != "logs" {
+		_, _ = h.audit.Log(context.Background(), &audit.Entry{
+			OrganizationID: unit.ID,
+			UserID:         &user.UserID,
+			UserEmail:      user.Email,
+			UserRole:       user.Role,
+			Action:         "SILO_LIFECYCLE_" + strings.ToUpper(action),
+			EntityType:     "organization",
+			EntityID:       unit.ID.String(),
+			Details:        map[string]any{"slug": unit.Slug, "action": action},
+			IPAddress:      r.RemoteAddr,
+		})
+	}
+
+	writeJSON(w, http.StatusOK, out)
 }
 
 func domainSiloKit(id uuid.UUID, slug, domainName, envContent, dockerCmd, token string) domain.SiloKitResponse {
@@ -1340,19 +1591,34 @@ func (h *SuperAdminHandler) SyncSilo(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		SiloControlToken string `json:"silo_control_token"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&req)
-	token := strings.TrimSpace(req.SiloControlToken)
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&req)
+	}
+	token := h.resolveSiloToken(r.Context(), unitID, req.SiloControlToken)
 	if token == "" {
 		writeJSONError(w, http.StatusBadRequest, "silo_control_token requis pour authentifier l'appel vers le Silo")
 		return
 	}
 
-	status, features, sub, err := h.repo.GetTenantStatusAndFeatures(r.Context(), unitID)
-	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+	policy, metrics, statusCode, syncErr := h.pushSiloPolicyAndMetrics(r.Context(), unit, baseURL, token)
+	if syncErr != nil {
+		writeJSONError(w, statusCode, syncErr.Error())
 		return
 	}
-	syncUsers, _ := h.repo.ListUnitUsersForSiloSync(r.Context(), unitID)
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":  "synced",
+		"policy":  policy,
+		"metrics": metrics,
+	})
+}
+
+func (h *SuperAdminHandler) pushSiloPolicyAndMetrics(ctx context.Context, unit *domain.SaaSUnit, baseURL, token string) (*domain.SiloSyncPolicyPayload, *domain.SiloMetricsPayload, int, error) {
+	status, features, sub, err := h.repo.GetTenantStatusAndFeatures(ctx, unit.ID)
+	if err != nil {
+		return nil, nil, http.StatusInternalServerError, err
+	}
+	syncUsers, _ := h.repo.ListUnitUsersForSiloSync(ctx, unit.ID)
 	policy := domain.SiloSyncPolicyPayload{
 		Status:             string(status),
 		EQMSEnabled:        features.EQMSEnabled,
@@ -1367,42 +1633,63 @@ func (h *SuperAdminHandler) SyncSilo(w http.ResponseWriter, r *http.Request) {
 
 	client := &http.Client{Timeout: 8 * time.Second}
 	bodyBytes, _ := json.Marshal(policy)
-	syncReq, _ := http.NewRequestWithContext(r.Context(), http.MethodPost, baseURL+"/api/v1/internal/silo/sync-policy", bytes.NewReader(bodyBytes))
+	syncReq, _ := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/api/v1/internal/silo/sync-policy", bytes.NewReader(bodyBytes))
 	syncReq.Header.Set("Content-Type", "application/json")
 	syncReq.Header.Set("Authorization", "Bearer "+token)
 
 	syncResp, err := client.Do(syncReq)
 	if err != nil {
-		_ = h.repo.UpdateSiloHealth(r.Context(), unitID, "DOWN", "")
-		writeJSONError(w, http.StatusBadGateway, fmt.Sprintf("Échec communication Silo (sync-policy): %v", err))
-		return
+		_ = h.repo.UpdateSiloHealth(ctx, unit.ID, "DOWN", "")
+		return nil, nil, http.StatusBadGateway, fmt.Errorf("Échec communication Silo (sync-policy): %v", err)
 	}
 	defer syncResp.Body.Close()
 	if syncResp.StatusCode >= 400 {
 		errBody, _ := io.ReadAll(io.LimitReader(syncResp.Body, 512))
-		writeJSONError(w, syncResp.StatusCode, fmt.Sprintf("Le Silo a refusé la synchronisation (%d): %s", syncResp.StatusCode, strings.TrimSpace(string(errBody))))
-		return
+		return nil, nil, syncResp.StatusCode, fmt.Errorf("Le Silo a refusé la synchronisation (%d): %s", syncResp.StatusCode, strings.TrimSpace(string(errBody)))
 	}
 
-	metReq, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, baseURL+"/api/v1/internal/silo/metrics", nil)
+	metReq, _ := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/api/v1/internal/silo/metrics", nil)
 	metReq.Header.Set("Authorization", "Bearer "+token)
 	metResp, err := client.Do(metReq)
 	if err != nil {
-		writeJSONError(w, http.StatusBadGateway, fmt.Sprintf("Politique poussée mais échec lecture métriques: %v", err))
-		return
+		return &policy, nil, http.StatusBadGateway, fmt.Errorf("Politique poussée mais échec lecture métriques: %v", err)
 	}
 	defer metResp.Body.Close()
 
 	var metrics domain.SiloMetricsPayload
 	if err := json.NewDecoder(metResp.Body).Decode(&metrics); err == nil {
-		_ = h.repo.UpdateSiloMetrics(r.Context(), unitID, metrics.ActiveUsersCount, metrics.StorageUsedBytes, metrics.Version)
+		_ = h.repo.UpdateSiloMetrics(ctx, unit.ID, metrics.ActiveUsersCount, metrics.StorageUsedBytes, metrics.Version)
 	}
+	return &policy, &metrics, http.StatusOK, nil
+}
 
-	writeJSON(w, http.StatusOK, map[string]any{
-		"status":  "synced",
-		"policy":  policy,
-		"metrics": metrics,
-	})
+func (h *SuperAdminHandler) pushWatchToSingleSilo(ctx context.Context, baseURL, token string) (int, error) {
+	items, err := h.watchRepo.ExportGlobalWatchSyncItems(ctx, base64.StdEncoding.EncodeToString)
+	if err != nil {
+		return 0, err
+	}
+	pkg := SiloWatchPackage{
+		FormatVersion: "1.0",
+		ExportedAt:    time.Now().UTC(),
+		ItemsCount:    len(items),
+		PackageSHA256: computeWatchPackageSHA256(items),
+		Items:         items,
+	}
+	bodyBytes, _ := json.Marshal(pkg)
+	client := &http.Client{Timeout: 20 * time.Second}
+	syncReq, _ := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/api/v1/internal/silo/sync-watch", bytes.NewReader(bodyBytes))
+	syncReq.Header.Set("Content-Type", "application/json")
+	syncReq.Header.Set("Authorization", "Bearer "+token)
+	resp, err := client.Do(syncReq)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return 0, fmt.Errorf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(errBody)))
+	}
+	return len(items), nil
 }
 
 // RequireSiloControlToken protège les endpoints internes /api/v1/internal/silo/* via SILO_CONTROL_TOKEN en temps constant.
@@ -1803,6 +2090,9 @@ func (h *SuperAdminHandler) BroadcastWatchToSilos(w http.ResponseWriter, r *http
 		token := strings.TrimSpace(req.Tokens[u.ID.String()])
 		if token == "" {
 			token = fallbackToken
+		}
+		if token == "" {
+			token = h.resolveSiloToken(r.Context(), u.ID, "")
 		}
 		resItem := siloResult{UnitID: u.ID, UnitName: u.LegalName, SiloURL: baseURL}
 		if token == "" {
