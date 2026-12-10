@@ -722,6 +722,7 @@ func main() {
 					sr.Post("/units/{unitId}/silo-lifecycle", superAdminHandler.SiloLifecycleAction)
 					sr.Post("/units/{unitId}/silo-ping", superAdminHandler.PingSiloHealth)
 					sr.Post("/units/{unitId}/silo-sync", superAdminHandler.SyncSilo)
+					sr.Post("/units/{unitId}/reset-admin-password", superAdminHandler.ResetUnitAdminPassword)
 					sr.Get("/invoices", superAdminHandler.ListInvoices)
 					sr.Post("/invoices", superAdminHandler.CreateInvoice)
 					sr.Post("/invoices/{id}/review", superAdminHandler.ReviewInvoiceProof)

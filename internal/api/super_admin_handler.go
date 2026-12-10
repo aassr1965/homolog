@@ -1613,6 +1613,105 @@ func (h *SuperAdminHandler) SyncSilo(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// ResetUnitAdminPassword réinitialise le mot de passe (Argon2id) d'un administrateur de laboratoire (ou utilisateur ciblé),
+// révoque ses sessions actives, journalise l'opération et propage automatiquement vers le Silo dédié si applicable.
+func (h *SuperAdminHandler) ResetUnitAdminPassword(w http.ResponseWriter, r *http.Request) {
+	unitID, err := uuid.Parse(chi.URLParam(r, "unitId"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant unité invalide")
+		return
+	}
+	unit, err := h.repo.GetUnitByID(r.Context(), unitID)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "Unité introuvable")
+		return
+	}
+
+	var req struct {
+		Email            string `json:"email"`
+		NewPassword      string `json:"new_password"`
+		Reason           string `json:"reason"`
+		SiloControlToken string `json:"silo_control_token"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Payload JSON invalide")
+		return
+	}
+	if len(strings.TrimSpace(req.NewPassword)) < 8 {
+		writeJSONError(w, http.StatusBadRequest, "Le nouveau mot de passe doit contenir au moins 8 caractères")
+		return
+	}
+	reason := strings.TrimSpace(req.Reason)
+	if reason == "" {
+		writeJSONError(w, http.StatusBadRequest, "Le motif réglementaire/support est obligatoire")
+		return
+	}
+
+	targetUserID, targetEmail, targetRole, err := h.repo.FindUnitAdminForReset(r.Context(), unitID, req.Email)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "Aucun compte administrateur/utilisateur trouvé pour cette unité")
+		return
+	}
+
+	hash, err := auth.HashPassword(req.NewPassword, nil)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Erreur hachage Argon2id du mot de passe")
+		return
+	}
+	if err := h.repo.ResetUserPasswordAndRevokeSessions(r.Context(), unitID, targetUserID, hash); err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	siloSynced := false
+	siloSyncWarning := ""
+	if unit.IsolationMode == "dedicated_silo" && strings.TrimSpace(unit.SiloBaseURL) != "" {
+		baseURL, urlErr := validateSiloBaseURL(unit.SiloBaseURL)
+		if urlErr != nil {
+			siloSyncWarning = urlErr.Error()
+		} else {
+			tok := h.resolveSiloToken(r.Context(), unitID, req.SiloControlToken)
+			if tok == "" {
+				siloSyncWarning = "Jeton Silo indisponible : lancez une synchronisation manuelle pour propager le mot de passe au Silo."
+			} else if _, _, _, sErr := h.pushSiloPolicyAndMetrics(r.Context(), unit, baseURL, tok); sErr != nil {
+				siloSyncWarning = sErr.Error()
+			} else {
+				siloSynced = true
+			}
+		}
+	}
+
+	saUser := GetSessionUser(r.Context())
+	if h.audit != nil && saUser != nil {
+		_, _ = h.audit.Log(context.Background(), &audit.Entry{
+			OrganizationID: unit.ID,
+			UserID:         &saUser.UserID,
+			UserEmail:      saUser.Email,
+			UserRole:       saUser.Role,
+			Action:         "SUPER_ADMIN_RESET_ADMIN_PASSWORD",
+			EntityType:     "user",
+			EntityID:       targetUserID.String(),
+			Details: map[string]any{
+				"target_email": targetEmail,
+				"target_role":  targetRole,
+				"reason":       reason,
+				"silo_synced":  siloSynced,
+			},
+			IPAddress: r.RemoteAddr,
+		})
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":            "reset",
+		"unit_id":           unit.ID,
+		"target_user_id":    targetUserID,
+		"target_email":      targetEmail,
+		"target_role":       targetRole,
+		"silo_synced":       siloSynced,
+		"silo_sync_warning": siloSyncWarning,
+	})
+}
+
 func (h *SuperAdminHandler) pushSiloPolicyAndMetrics(ctx context.Context, unit *domain.SaaSUnit, baseURL, token string) (*domain.SiloSyncPolicyPayload, *domain.SiloMetricsPayload, int, error) {
 	status, features, sub, err := h.repo.GetTenantStatusAndFeatures(ctx, unit.ID)
 	if err != nil {
