@@ -528,6 +528,9 @@ gantt
   - Intégration obligatoire du N° d'agrément d'ouverture MIPH et de la **Décision de validation du Laboratoire de Contrôle Qualité (LCQ) octroyée par l'ANPP**.
 - [x] **Dossier Électronique de Libération de Lot (`dce_composition_dossier_liberation.docx`) :**
   - Gabarit officiel ANPP embarqué listant les 8 pièces PDF indispensables avec mention du premier lot commercialisé.
+- [ ] **Reste à réaliser — Checklist intelligente 1er lot vs Routine & Référentiel LCQ :**
+  - Distinction automatique dans `import_lot_releases` et l'UI entre le **1er lot commercialisé** après octroi/mise à jour de la DE/DH (exigeant les pièces permanentes : copie DE/DH, agrément d'ouverture MIPH, décision de validation LCQ) et les **lots de routine** (limités aux pièces propres au lot : certificat PDT, CoA PF/SA/semi-fini, filiation des lots).
+  - Mémorisation du **N° et de la date de décision de validation LCQ** (exigée en amont lors des analyses sur site pré-enregistrement) au niveau du site CQ/établissement pour pré-remplissage automatique des certificats `ES-DCE-01`.
 - [x] **Module de Réception des Produits Importés sous Contrôle Libératoire :**
   - Fiches d'importation conformes aux arrêtés du 14/02/2021 (PP) et 20/02/2025 (DM) (`dce_reception_pp_importes.docx`, `dce_reception_dm_importes.docx`), archivées automatiquement en GED (`02_02_Certificats_BPF_ISO`).
 - [x] **Générateur Natif des Canevas Officiels de Déclaration Journalière (.xlsx & .docx) :**

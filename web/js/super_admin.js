@@ -366,6 +366,7 @@ function inspectSuperAdminUnit(idx) {
             </label>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
                 <button class="btn-pill btn-primary" onclick="saveSuperAdminUnit('${escapeSA(u.id)}')">💾 Enregistrer</button>
+                <button class="btn-pill" onclick="openResetAdminPasswordModalSA('${escapeSA(u.id)}','${escapeSA(u.legal_name)}','${escapeSA(u.isolation_mode || 'shared_db')}')">🔑 Réinit. MDP Admin</button>
                 <button class="btn-pill" onclick="generateSiloKitSA('${escapeSA(u.id)}')">🔑 Kit Silo (.env + Docker)</button>
                 <button class="btn-pill btn-primary" onclick="deploySiloAutoSA('${escapeSA(u.id)}')">🚀 Déployer &amp; Sync (1-clic)</button>
                 ${isSilo ? `<button class="btn-pill" onclick="pingSiloHealthSA('${escapeSA(u.id)}')">📡 Ping /health</button>` : ''}
@@ -525,6 +526,73 @@ async function pingSiloHealthSA(unitId) {
         showToast(`Silo injoignable (${data.status || 'DOWN'})`, 'warning');
     }
     await renderSuperAdminUnits();
+}
+
+function openResetAdminPasswordModalSA(unitId, legalName, isolationMode) {
+    const tempPwd = generateTempPasswordSA();
+    const isSilo = isolationMode === 'dedicated_silo';
+    ensureDynamicSAModal(
+        'modal-sa-reset-pwd',
+        `🔑 Réinitialiser Mot de Passe Admin — ${escapeSA(legalName)}`,
+        `<div style="display:flex;flex-direction:column;gap:10px;font-size:12px;">
+            <div style="font-size:11px;color:var(--text-dim);">
+                Hachage <strong>Argon2id</strong> + révocation immédiate des sessions actives${isSilo ? ' + propagation automatique vers le Silo dédié' : ''}.
+            </div>
+            <label>Email utilisateur cible <span style="color:var(--text-dim);font-weight:400;">(optionnel — laisser vide pour l'Admin Labo principal)</span> :
+                <input id="sa-reset-email" type="email" placeholder="admin@labo.dz (optionnel)" style="width:100%;padding:6px;margin-top:4px;">
+            </label>
+            <label>Nouveau mot de passe * (≥ 8 caractères) :
+                <div style="display:flex;gap:6px;margin-top:4px;">
+                    <input id="sa-reset-pwd" type="text" value="${escapeSA(tempPwd)}" style="flex:1;padding:6px;font-family:monospace;">
+                    <button type="button" class="btn-pill" onclick="document.getElementById('sa-reset-pwd').value=generateTempPasswordSA()">🎲 Générer</button>
+                </div>
+            </label>
+            <label>Motif réglementaire / support * :
+                <input id="sa-reset-reason" type="text" placeholder="Ex: Demande client — perte d'accès Admin Labo" style="width:100%;padding:6px;margin-top:4px;">
+            </label>
+        </div>`,
+        `<button class="btn-pill" onclick="closeModal('modal-sa-reset-pwd')">Annuler</button>
+         <button class="btn-pill btn-primary" onclick="submitResetAdminPasswordSA('${escapeSA(unitId)}')">✅ Réinitialiser</button>`
+    );
+}
+
+async function submitResetAdminPasswordSA(unitId) {
+    const email = (document.getElementById('sa-reset-email')?.value || '').trim();
+    const newPassword = (document.getElementById('sa-reset-pwd')?.value || '').trim();
+    const reason = (document.getElementById('sa-reset-reason')?.value || '').trim();
+    if (newPassword.length < 8) {
+        showToast('Le mot de passe doit contenir au moins 8 caractères', 'warning');
+        return;
+    }
+    if (!reason) {
+        showToast('Le motif réglementaire/support est obligatoire', 'warning');
+        return;
+    }
+
+    const res = await fetch(`/api/v1/super-admin/units/${unitId}/reset-admin-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, new_password: newPassword, reason })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        showToast(data.error || 'Échec réinitialisation mot de passe', 'error');
+        return;
+    }
+    closeModal('modal-sa-reset-pwd');
+    const summaryText = `Email : ${data.target_email}\nNouveau mot de passe : ${newPassword}\nRôle : ${data.target_role}`;
+    showNotifyModal(
+        '🔑 Mot de Passe Réinitialisé',
+        `<div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
+            <div>Compte mis à jour (<strong>Argon2id</strong>) et sessions révoquées : <code>${escapeSA(data.target_email)}</code> (${escapeSA(data.target_role)})</div>
+            ${data.silo_synced ? '<div style="color:#10b981;">✅ Nouveau mot de passe propagé automatiquement vers le Silo dédié.</div>' : ''}
+            ${data.silo_sync_warning ? `<div style="color:#f59e0b;">⚠️ Propagation Silo : ${escapeSA(data.silo_sync_warning)}</div>` : ''}
+            <textarea id="sa-creds-summary" rows="3" readonly style="width:100%;font-family:monospace;font-size:11px;padding:8px;background:var(--bg-surface);color:var(--text-main);border:1px solid var(--border-color);border-radius:4px;">${escapeSA(summaryText)}</textarea>
+            <div><button class="btn-pill" onclick="copySACredentialsText()">📋 Copier les accès</button></div>
+        </div>`,
+        '🔑',
+        'Fermer'
+    );
 }
 
 async function syncSiloPolicySA(unitId) {
