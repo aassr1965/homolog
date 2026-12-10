@@ -737,6 +737,60 @@ func (r *SaaSRepository) ListUnitUsersForSiloSync(ctx context.Context, orgID uui
 	return users, rows.Err()
 }
 
+// FindUnitAdminForReset localise l'utilisateur cible d'une unité (hors super_admin_editeur) pour réinitialisation du mot de passe.
+func (r *SaaSRepository) FindUnitAdminForReset(ctx context.Context, unitID uuid.UUID, targetEmail string) (uuid.UUID, string, string, error) {
+	var (
+		userID uuid.UUID
+		email  string
+		role   string
+	)
+	cleanEmail := strings.ToLower(strings.TrimSpace(targetEmail))
+	var err error
+	if cleanEmail != "" {
+		err = r.pool.QueryRow(ctx, `
+			SELECT id, email, role
+			FROM users
+			WHERE organization_id = $1 AND LOWER(email) = $2 AND role <> 'super_admin_editeur'
+			LIMIT 1
+		`, unitID, cleanEmail).Scan(&userID, &email, &role)
+	} else {
+		err = r.pool.QueryRow(ctx, `
+			SELECT id, email, role
+			FROM users
+			WHERE organization_id = $1 AND role <> 'super_admin_editeur'
+			ORDER BY is_active DESC, (role = 'admin_lab') DESC, (role = 'directeur_technique') DESC, created_at ASC
+			LIMIT 1
+		`, unitID).Scan(&userID, &email, &role)
+	}
+	return userID, email, role, err
+}
+
+// ResetUserPasswordAndRevokeSessions met à jour le hash Argon2id de l'utilisateur et révoque ses sessions actives.
+func (r *SaaSRepository) ResetUserPasswordAndRevokeSessions(ctx context.Context, unitID, userID uuid.UUID, passwordHash string) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	tag, err := tx.Exec(ctx, `
+		UPDATE users
+		SET password_hash = $3, updated_at = NOW()
+		WHERE id = $1 AND organization_id = $2
+	`, userID, unitID, passwordHash)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("utilisateur introuvable dans cette unité")
+	}
+
+	if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, userID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
 // GetTenantStatusAndFeatures retourne l'état effectif de l'abonnement et les feature flags résolus pour une organisation.
 func (r *SaaSRepository) GetTenantStatusAndFeatures(ctx context.Context, orgID uuid.UUID) (domain.SubscriptionStatus, domain.TenantFeatures, *domain.Subscription, error) {
 	var (
