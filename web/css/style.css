@@ -2955,6 +2955,32 @@ html, body {
         max-width: 100%;
         overflow-x: auto;
     }
+
+    /* Cartes automatiques avec data-label pour les tableaux secondaires (#doc-tbody) */
+    #doc-tbody tr[data-card-mode="labeled"] td {
+        width: 100% !important;
+        order: initial !important;
+        margin-left: 0 !important;
+        font-weight: 400 !important;
+        font-size: 12px !important;
+        line-height: 1.4 !important;
+    }
+    #doc-tbody tr[data-card-mode="labeled"] td[data-label]:not([data-label=""]):not(:has(button))::before {
+        content: attr(data-label) " : ";
+        font-size: 10px;
+        font-weight: 700;
+        color: var(--text-dim);
+        text-transform: uppercase;
+        letter-spacing: 0.2px;
+        margin-right: 4px;
+    }
+    #doc-tbody tr[data-card-mode="labeled"] td:has(button) {
+        padding-top: 6px !important;
+        border-top: 1px dashed var(--border-color) !important;
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 6px !important;
+    }
 }
 
 
