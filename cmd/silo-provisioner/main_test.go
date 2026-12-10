@@ -2,8 +2,12 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -34,5 +38,65 @@ func TestProvisionerAuthAndValidation(t *testing.T) {
 	h.ServeHTTP(recBad, reqBad)
 	if recBad.Code != http.StatusBadRequest {
 		t.Fatalf("attendu 400 slug invalide, obtenu %d", recBad.Code)
+	}
+}
+
+func TestProvisionerLifecycleActions(t *testing.T) {
+	envDir := t.TempDir()
+	var captured []string
+	runner := func(args ...string) ([]byte, error) {
+		captured = append(captured, strings.Join(args, " "))
+		return []byte("ok-mock"), nil
+	}
+	h := newProvisionerMuxWithRunner("secret-tok-123", "/tmp/compose.yml", envDir, runner)
+
+	// 404 tant que le .env.<slug> n'existe pas
+	reqMissing := httptest.NewRequest(http.MethodPost, "/silo-action", bytes.NewReader([]byte(`{"slug":"saidal","action":"status"}`)))
+	reqMissing.Header.Set("Authorization", "Bearer secret-tok-123")
+	recMissing := httptest.NewRecorder()
+	h.ServeHTTP(recMissing, reqMissing)
+	if recMissing.Code != http.StatusNotFound {
+		t.Fatalf("attendu 404 sans .env, obtenu %d", recMissing.Code)
+	}
+
+	// Provisionnement crée le .env et lance up -d
+	reqProv := httptest.NewRequest(http.MethodPost, "/provision-silo", bytes.NewReader([]byte(`{"slug":"saidal","env_content":"TENANT_SLUG=saidal\n"}`)))
+	reqProv.Header.Set("Authorization", "Bearer secret-tok-123")
+	recProv := httptest.NewRecorder()
+	h.ServeHTTP(recProv, reqProv)
+	if recProv.Code != http.StatusOK {
+		t.Fatalf("attendu 200 provision-silo, obtenu %d: %s", recProv.Code, recProv.Body.String())
+	}
+	if _, err := os.Stat(filepath.Join(envDir, ".env.saidal")); err != nil {
+		t.Fatalf(".env.saidal non créé: %v", err)
+	}
+
+	// Actions de cycle de vie valides
+	for _, action := range []string{"status", "restart", "stop", "start", "upgrade", "logs"} {
+		req := httptest.NewRequest(http.MethodPost, "/silo-action", bytes.NewReader([]byte(`{"slug":"saidal","action":"`+action+`"}`)))
+		req.Header.Set("Authorization", "Bearer secret-tok-123")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("action %s attendu 200, obtenu %d: %s", action, rec.Code, rec.Body.String())
+		}
+		var res map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &res)
+		if res["action"] != action || res["project"] != "sanad_saidal" {
+			t.Fatalf("réponse inattendue pour %s: %v", action, res)
+		}
+	}
+
+	// Action invalide -> 400
+	reqBadAct := httptest.NewRequest(http.MethodPost, "/silo-action", bytes.NewReader([]byte(`{"slug":"saidal","action":"rm -rf"}`)))
+	reqBadAct.Header.Set("Authorization", "Bearer secret-tok-123")
+	recBadAct := httptest.NewRecorder()
+	h.ServeHTTP(recBadAct, reqBadAct)
+	if recBadAct.Code != http.StatusBadRequest {
+		t.Fatalf("action invalide attendu 400, obtenu %d", recBadAct.Code)
+	}
+
+	if len(captured) != 7 {
+		t.Fatalf("attendu 7 appels runner (1 provision + 6 actions), obtenu %d", len(captured))
 	}
 }

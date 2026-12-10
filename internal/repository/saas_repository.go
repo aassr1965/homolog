@@ -578,7 +578,36 @@ func (r *SaaSRepository) UpdateUnitOverrides(ctx context.Context, unitID uuid.UU
 
 // SaveSiloTokenHash enregistre le hash SHA-256 du jeton d'appairage Control Plane <-> Silo.
 func (r *SaaSRepository) SaveSiloTokenHash(ctx context.Context, unitID uuid.UUID, tokenHash string) error {
-	_, err := r.pool.Exec(ctx, `UPDATE organizations SET silo_token_hash = $2 WHERE id = $1`, unitID, tokenHash)
+	return r.SaveSiloTokenCredentials(ctx, unitID, tokenHash, "")
+}
+
+// SaveSiloTokenCredentials enregistre le hash SHA-256 et la copie chiffrée AES-GCM du jeton Silo.
+func (r *SaaSRepository) SaveSiloTokenCredentials(ctx context.Context, unitID uuid.UUID, tokenHash, encryptedToken string) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE organizations
+		SET silo_token_hash = $2,
+		    silo_control_token_enc = NULLIF($3, '')
+		WHERE id = $1
+	`, unitID, tokenHash, encryptedToken)
+	return err
+}
+
+// GetSiloEncryptedToken retourne le jeton Silo chiffré stocké pour une unité (ou chaîne vide).
+func (r *SaaSRepository) GetSiloEncryptedToken(ctx context.Context, unitID uuid.UUID) (string, error) {
+	var enc string
+	err := r.pool.QueryRow(ctx, `SELECT COALESCE(silo_control_token_enc, '') FROM organizations WHERE id = $1`, unitID).Scan(&enc)
+	return enc, err
+}
+
+// EnsureDedicatedSiloConfig bascule l'unité en mode dedicated_silo avec son URL par défaut si non définie.
+func (r *SaaSRepository) EnsureDedicatedSiloConfig(ctx context.Context, unitID uuid.UUID, siloBaseURL string) error {
+	cleanURL := strings.TrimRight(strings.TrimSpace(siloBaseURL), "/")
+	_, err := r.pool.Exec(ctx, `
+		UPDATE organizations
+		SET isolation_mode = 'dedicated_silo',
+		    silo_base_url = COALESCE(NULLIF(silo_base_url, ''), NULLIF($2, ''))
+		WHERE id = $1
+	`, unitID, cleanURL)
 	return err
 }
 
