@@ -20,8 +20,9 @@ cookies*.txt
 !.env.example
 
 # Documentation confidentielle et stratégique
-docs/
+docs/*
 !docs/validation/
+docs/validation/*.pdf
 
 # Fichiers système et éditeurs
 .DS_Store
