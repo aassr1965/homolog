@@ -1987,6 +1987,10 @@
                 max-width: 100%;
                 box-sizing: border-box;
             }
+            .modal-header > div {
+                flex-wrap: wrap !important;
+                max-width: 100%;
+            }
             .modal-header::before {
                 content: "";
                 position: absolute;
