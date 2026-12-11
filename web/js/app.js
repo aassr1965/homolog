@@ -525,6 +525,9 @@ window.escapeHTML = escapeHtml;
                 } else if (domain === 'dm') {
                     icon = "💉";
                     text = isArabic ? "المستلزمات الطبية (20-324)" : "Dispositifs Médicaux (Décret 20-324)";
+                } else if (domain === 'pv') {
+                    icon = "🩺";
+                    text = isArabic ? "اليقظة الصيدلانية (BPPV v2.0)" : "Pharmacovigilance (BPPV v2.0 · CNPM)";
                 } else if (domain === 'ged') {
                     icon = "📁";
                     text = isArabic ? "التوثيق الصيدلاني BPF" : "GED Pharmaceutique & BPF";
@@ -601,6 +604,14 @@ window.escapeHTML = escapeHtml;
                     initDMDashboard();
                 } else {
                     loadRefSection('devices');
+                }
+            } else if (domain === 'pv') {
+                document.getElementById("bc-root").innerText = "PHARMACOVIGILANCE";
+                document.getElementById("bc-sec").innerText = "BPPV_v2.0";
+                document.getElementById("bc-prod").innerText = "Arrêté_10_09_2025";
+                document.getElementById("bc-mod").innerText = "CNPM / ICH E2B(R3)";
+                if (typeof initPVDashboard === 'function') {
+                    initPVDashboard();
                 }
             } else if (domain === 'ged') {
                 document.getElementById("bc-root").innerText = "COFFRE-FORT";
@@ -771,6 +782,10 @@ window.escapeHTML = escapeHtml;
                         </div>
                     `;
                 }
+            } else if (domain === 'pv') {
+                if (typeof updatePVToolbar === 'function') {
+                    updatePVToolbar();
+                }
             } else if (domain === 'ged') {
                 tb.innerHTML = `
                     <button class="btn-pill" data-perm="DOC_DRAFT_MAKER" style="background:var(--accent-blue); color:white; border:none;" onclick="openNewGEDDocModal()">➕ Déposer Document</button>
@@ -919,6 +934,11 @@ window.escapeHTML = escapeHtml;
                     <div class="tree-node" style="padding-left:24px;" onclick="filterDMRegStatus('EN_COURS')"><span>⏳ En Cours de Régularisation</span></div>
                     <div class="tree-node" style="padding-left:24px;" onclick="filterDMRegStatus('REGULARISE')"><span>✅ Régularisés & Homologués</span></div>
                 `;
+            } else if (domain === 'pv') {
+                if (typeof renderPVTree === 'function') {
+                    renderPVTree();
+                }
+                return;
             } else if (domain === 'ged') {
                 renderGEDTree();
             } else if (domain === 'admin') {

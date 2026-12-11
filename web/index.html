@@ -409,6 +409,10 @@
                 <span class="act-icon">💉</span>
                 <span class="act-label" id="lbl-act-dm">Dispositifs DM</span>
             </button>
+            <button class="act-btn" id="act-pv" data-perm="REF_VIEW" onclick="switchDomainModule('pv')" title="Pharmacovigilance Complète BPPV v2.0 (Arrêté 10/09/2025 · CNPM)">
+                <span class="act-icon">🩺</span>
+                <span class="act-label" id="lbl-act-pv">Vigilance PV</span>
+            </button>
             <button class="act-btn" id="act-ged" data-perm="DOC_READ" onclick="switchDomainModule('ged')" title="GED BPF & Assurance Qualité (01_ à 05_)">
                 <span class="act-icon">📁</span>
                 <span class="act-label" id="lbl-act-ged">GED BPF</span>
@@ -569,6 +573,10 @@
         <button class="mob-nav-btn" id="mobnav-dm" data-perm="DOSSIER_VIEW" onclick="switchDomainModule('dm')" title="Dispositifs Médicaux">
             <span class="mob-nav-icon">💉</span>
             <span class="mob-nav-label">DM</span>
+        </button>
+        <button class="mob-nav-btn" id="mobnav-pv" data-perm="REF_VIEW" onclick="switchDomainModule('pv')" title="Pharmacovigilance BPPV v2.0">
+            <span class="mob-nav-icon">🩺</span>
+            <span class="mob-nav-label">PV</span>
         </button>
         <button class="mob-nav-btn" id="mobnav-ged" data-perm="DOC_READ" onclick="switchDomainModule('ged')" title="GED BPF">
             <span class="mob-nav-icon">📁</span>
@@ -5614,8 +5622,9 @@
     <script src="/js/referential.js?v=2026.11.23.8"></script>
     <script src="/js/corporate.js?v=2026.11.23.8"></script>
     <script src="/js/variations.js?v=2026.11.23.8"></script>
-    <script src="/js/dm.js?v=2026.11.29.1"></script>
+    <script src="/js/dm.js?v=2026.12.11.2"></script>
     <script src="/js/dm_qms.js?v=2026.11.29.1"></script>
+    <script src="/js/pv.js?v=2026.12.11.1"></script>
     <script src="/js/ged.js?v=2026.11.30.4"></script>
     <script src="/js/dossiers.js?v=2026.11.23.8"></script>
     <script src="/js/workflow.js?v=2026.11.18.11"></script>

@@ -75,6 +75,7 @@ func main() {
 	var dmModHandler *api.DMModificationHandler
 	var corpHandler *api.CorporateHandler
 	var recallHandler *api.RecallHandler
+	var pvHandler *api.PVHandler
 	var superAdminHandler *api.SuperAdminHandler
 	var inspectionHandler *api.InspectionHandler
 	var anppDraftHandler *api.ANPPDraftHandler
@@ -187,6 +188,7 @@ func main() {
 		corpRepo := repository.NewCorporateRepository(db.Pool)
 		corpHandler = api.NewCorporateHandler(corpRepo, auditService)
 		recallHandler = api.NewRecallHandler(db.Pool, auditService, gedRepo, storageProvider)
+		pvHandler = api.NewPVHandler(db.Pool, auditService)
 		inspectionHandler = api.NewInspectionHandler(db.Pool, auditService, gedRepo, storageProvider)
 		anppDraftHandler = api.NewANPPDraftHandler(db.Pool, auditService)
 		anppTemplateHandler = api.NewANPPTemplateHandler(db.Pool, auditService)
@@ -806,6 +808,24 @@ func main() {
 				protected.With(api.RequirePermission(auditService, domain.PermRefEdit)).Post("/api/v1/recalls", recallHandler.CreateRecall)
 				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocApprovePDT)).Post("/api/v1/recalls/{id}/notify-anpp", recallHandler.NotifyANPP)
 				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocApprovePDT)).Post("/api/v1/recalls/{id}/close", recallHandler.CloseRecall)
+			}
+
+			// Module Pharmacovigilance Complète (BPPV v2.0 — Arrêté du 10/09/2025 — Jalon 3.2)
+			if pvHandler != nil {
+				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/pv/dashboard", pvHandler.GetPVDashboard)
+				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/pv/qppv", pvHandler.GetQPPVProfile)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocApprovePDT)).Put("/api/v1/pv/qppv", pvHandler.UpsertQPPVProfile)
+				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/pv/psmf", pvHandler.GetPSMF)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocApprovePDT)).Put("/api/v1/pv/psmf", pvHandler.UpsertPSMF)
+				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/pv/psmf/summary", pvHandler.RenderPSMFSummary)
+				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/pv/icsr", pvHandler.ListICSRs)
+				protected.With(api.RequirePermission(auditService, domain.PermRefEdit)).Post("/api/v1/pv/icsr", pvHandler.CreateICSR)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocApprovePDT)).Post("/api/v1/pv/icsr/{id}/submit", pvHandler.SubmitICSR)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocApprovePDT)).Post("/api/v1/pv/icsr/{id}/nullify", pvHandler.NullifyICSR)
+				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/pv/icsr/{id}/e2b-xml", pvHandler.ExportICSRE2BXML)
+				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/pv/zero-reports", pvHandler.ListZeroReports)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocApprovePDT)).Post("/api/v1/pv/zero-reports", pvHandler.CreateZeroReport)
+				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/pv/zero-reports/{id}/print", pvHandler.RenderZeroReport)
 			}
 
 			// Inspections Réglementaires (LD-DVIV04/V01), CAPA & Statuts DE/DH
