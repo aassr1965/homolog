@@ -18,7 +18,31 @@ import (
 	"homolog/internal/audit"
 	"homolog/internal/auth"
 	"homolog/internal/database"
+	"homolog/internal/domain"
 )
+
+func TestGenerateICHE2BR3XMLQuotesEscaping(t *testing.T) {
+	c := &domain.PVICSRCase{
+		WorldwideCaseID:        `DZ-SANAD-2026-"TEST"`,
+		DayZero:                time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC),
+		PatientCodeAnon:        `DZ-PAT-'01'`,
+		PatientSex:             "F",
+		SuspectBrandName:       `SANAD-MAB "Bio"`,
+		SuspectINNDCI:          `Rituximab <100mg>`,
+		SuspectBatchNumber:     `LOT-01`,
+		ReactionTerm:           `Sensation de "brûlure" & d'œdème`,
+		MedDRAVersion:          "27.1",
+		MedDRAPTCode:           "10002198",
+		IsSerious:              true,
+		NarrativeChronological: `Patient décrit une "brûlure" après perfusion.`,
+		OMSUMCScore:            "Probable",
+	}
+	xmlStr := GenerateICHE2BR3XML(c, `Labo "Alger" & Cie`)
+	var parsed any
+	if err := xml.Unmarshal([]byte(xmlStr), &parsed); err != nil {
+		t.Fatalf("E2B(R3) XML with quotes must remain well-formed: %v", err)
+	}
+}
 
 func TestComputePVSLABPPVv2(t *testing.T) {
 	j0 := time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)

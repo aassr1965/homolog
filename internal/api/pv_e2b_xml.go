@@ -83,7 +83,8 @@ func ComputePVSLAStatus(c *domain.PVICSRCase, now time.Time) string {
 func xmlEsc(s string) string {
 	var buf bytes.Buffer
 	_ = xml.EscapeText(&buf, []byte(s))
-	return buf.String()
+	res := strings.ReplaceAll(buf.String(), `"`, "&quot;")
+	return strings.ReplaceAll(res, `'`, "&apos;")
 }
 
 // GenerateICHE2BR3XML produit un document XML conforme ICH E2B(R3) / ISO 27953-2
