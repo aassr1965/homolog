@@ -784,6 +784,22 @@ Sur la mire de connexion, une boîte interactive intitulée **« ⚡ Comptes de 
 
 ---
 
+### OQ-DCE-02 — Atelier DCE : Calculateur Fr-DCE02-F/V01, Référentiel LCQ, Checklist 1er Lot vs Routine & Bordereau ES-REG-05
+* **Référence CDC :** Jalon 2.11 (`055_jalon_2_11_dce_completion.sql`, `internal/api/dce_sampling.go`, `internal/api/lot_release_handler.go`, `/api/v1/lot-releases/{lcq-settings,checklist-preview,sampling-calc,{id}/es-reg-05}`, `web/js/dm.js` `#modal-dce-workbench`).
+* **Objectif :** Vérifier la mémorisation du référentiel de validation LCQ sur l'établissement, le calcul d'échantillonnage officiel ANPP `Fr-DCE02-F/V01` pour les 8 voies galéniques, la bascule automatique **1er lot commercialisé** vs **lot de routine** (pièces permanentes DE/DH, agrément MIPH, décision LCQ requises uniquement au 1er lot ou après modification), la détection automatique d'excursion thermique chaîne du froid (`+2°C/+8°C`), et l'édition du bordereau officiel imprimable **ES-REG-05**.
+* **Données d'entrée :** Compte `directeur_technique` ou `admin_lab`, N° Décision LCQ `"DEC-ANPP-LCQ-2026-088"` (`2026-04-15`), référence DE `"DE-2026-INS-01"`, spécialité thermosensible voie `parenterale` (`volume_ml = 5`, `lot_size = 5000`), scellé `"SC-LNCPP-9901"`, datalogger `"DL-TEMP-4421"`, relevé `1.8 °C` à `9.5 °C`, récépissé bureau d'ordre `"BO-LNCPP-2026-771"`.
+* **Étapes de test pas-à-pas (« Click-by-Click ») :**
+  1. Ouvrir la section **Dispositifs Médicaux / DCE** puis cliquer sur le bouton **« 🧪 Atelier DCE »** dans la barre d'en-tête ➔ Vérifier l'ouverture de la modale `#modal-dce-workbench` déplaçable, redimensionnable et conforme Mobile-First (`.mf-grid-2` / `.mf-grid-3`).
+  2. **Bloc 1 (Référentiel LCQ ANPP) :** Saisir `"DEC-ANPP-LCQ-2026-088"` et `"2026-04-15"`, cliquer sur **« 💾 Enregistrer LCQ »** ➔ Vérifier le toast vert de confirmation et la trace `LCQ_VALIDATION_UPDATED` en Audit Trail.
+  3. **Bloc 2 (Checklist 1er Lot vs Routine) :** Saisir `"DE-2026-INS-01"` puis cliquer sur **« 🔍 Analyser Checklist »** ➔ Vérifier le badge **« 1er Lot Commercialisé »** et l'exigence obligatoire des pièces permanentes `DCE-06` (copie DE/DH), `DCE-07` (agrément MIPH) et `DCE-08` (décision LCQ).
+  4. **Bloc 3 (Calculateur Fr-DCE02-F/V01) :** Sélectionner **Voie Parentérale & Irrigation**, cocher **Unidose**, saisir `5000` (taille lot) et `5` mL, puis cliquer sur **« 🧮 Calculer Fr-DCE02-F/V01 »** ➔ Vérifier l'affichage des 4 essais normatifs (`Ph. Eur. 2.6.1` ≥ 20 unidoses, `Ph. Eur. 2.9.19` 100 récipients pour `< 25 mL`, `Ph. Eur. 2.6.14` 03 échantillons, toxicité anormale 05 récipients).
+  5. **Bloc 4 (Enregistrement Lot & ES-REG-05) :** Renseigner le nom commercial, le n° de lot, cocher **Chaîne du froid (+2°C/+8°C)**, saisir le scellé, le datalogger, `T° min = 1.8`, `T° max = 9.5`, le récépissé LNCPP, puis cliquer sur **« ✅ Enregistrer Lot & Ouvrir ES-REG-05 »** ➔ Vérifier l'ouverture du bordereau imprimable **ES-REG-05** mentionnant le N° LCQ pré-rempli, le scellé, le datalogger et l'alerte rouge **`⚠️ EXCURSION THERMIQUE SIGNALÉE`**.
+  6. Revenir dans le **Bloc 2** et relancer **« 🔍 Analyser Checklist »** pour la même référence `"DE-2026-INS-01"` ➔ Vérifier le basculement automatique en mode **« Lot de Routine »** (pièces permanentes `DCE-06/07/08` marquées non requises).
+* **Preuve Documentaire :** `SCR-OQ-DCE-02-WORKBENCH.png`, `SCR-OQ-DCE-02-ESREG05.png`.
+* **Critères d'acceptation ALCOA+ :** Exactitude des quantités normatives `Fr-DCE02-F/V01` sur les 8 voies galéniques ; pré-remplissage automatique du référentiel LCQ ; détection déterministe de toute excursion thermique hors `[+2°C ; +8°C]` ; traçabilité complète en Audit Trail ; zéro boîte de dialogue native (`alert`/`confirm`/`prompt`).
+
+---
+
 ## 5. GESTION DES ANOMALIES, DÉVIATIONS & FICHES D'INCIDENT
 
 Tout écart constaté lors de l'exécution d'un test doit être consigné dans la fiche de déviation ci-dessous :

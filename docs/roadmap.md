@@ -516,21 +516,21 @@ gantt
 - [ ] Déploiement sans redémarrage des nouveaux modèles de checklists CTD ou fiches de variations émises par l'ANPP.
 - [ ] Vue comparative (Diff) entre le modèle de dossier actuel et le nouveau modèle avant application validée par l'administrateur.
 
-### Jalon 2.11 : Module de Contrôle Analytique & Libération de Lot DCE (Direction du Contrôle et de l'Expertise)
-- [ ] **Calculateur d'Échantillonnage Statistique Homologué (Norme Fr-DCE02-F/V01) :**
-  - Moteur de calcul automatisé des quantités de prélèvements requises selon l'édition officielle du 01/06/2025 (10 pages) pour les 8 voies galéniques : Ophtalmique, Locale, Rectale, Nasale, Parentérale & Irrigation, Orale liquide, Orale solide (dissolution Ph. Eur. 2.9.3, désagrégation, dureté, friabilité), et Inhalation.
-- [ ] **Traçabilité Logistique & Chaîne du Froid des Échantillons LNCPP (Bordereau ES-REG-05) :**
+### Jalon 2.11 : Module de Contrôle Analytique & Libération de Lot DCE (Direction du Contrôle et de l'Expertise) — *[Terminé : Migration 055, Calculateur Fr-DCE02-F/V01, ES-REG-05 & Checklist 1er lot / LCQ]*
+- [x] **Calculateur d'Échantillonnage Statistique Homologué (Norme Fr-DCE02-F/V01) :**
+  - Moteur de calcul automatisé des quantités de prélèvements requises selon l'édition officielle du 01/06/2025 (10 pages) pour les 8 voies galéniques : Ophtalmique, Locale, Rectale, Nasale, Parentérale & Irrigation, Orale liquide, Orale solide (dissolution Ph. Eur. 2.9.3, désagrégation, dureté, friabilité), et Inhalation (`POST /api/v1/lot-releases/sampling-calc`).
+- [x] **Traçabilité Logistique & Chaîne du Froid des Échantillons LNCPP (Bordereau ES-REG-05) :**
   - Gestion et scellement des numéros uniques de scellés inviolables apposés sur chaque colis d'échantillons.
-  - Intégration et scellement des relevés de température issus des dataloggers de transport pour produits thermosensibles (+2°C à +8°C et température dirigée +15°C à +25°C).
-  - Enregistrement et rapprochement de l'émargement physique du bureau d'ordre du Laboratoire National de Contrôle (LNCPP / DCE).
+  - Intégration et scellement des relevés de température issus des dataloggers de transport pour produits thermosensibles (+2°C à +8°C et température dirigée +15°C à +25°C) avec détection automatique d'excursion thermique.
+  - Enregistrement et rapprochement de l'émargement physique du bureau d'ordre du Laboratoire National de Contrôle (LNCPP / DCE) et génération du bordereau imprimable `GET /api/v1/lot-releases/{id}/es-reg-05`.
 - [x] **Générateur du Certificat Officiel de Libération de Lot du Pharmacien Directeur Technique :**
   - Attestation légale conforme BPF et à l'Arrêté du 10 mai 2021 avec traçabilité et filiation stricte : **N° lot Produit Fini (PF) ↔ N° lot Substance Active (SA) ↔ N° lot Semi-fini** (`dce_certificat_liberation_pp.docx`, `dce_canevas_certificat_liberation.docx`).
   - Intégration obligatoire du N° d'agrément d'ouverture MIPH et de la **Décision de validation du Laboratoire de Contrôle Qualité (LCQ) octroyée par l'ANPP**.
 - [x] **Dossier Électronique de Libération de Lot (`dce_composition_dossier_liberation.docx`) :**
   - Gabarit officiel ANPP embarqué listant les 8 pièces PDF indispensables avec mention du premier lot commercialisé.
-- [ ] **Reste à réaliser — Checklist intelligente 1er lot vs Routine & Référentiel LCQ :**
-  - Distinction automatique dans `import_lot_releases` et l'UI entre le **1er lot commercialisé** après octroi/mise à jour de la DE/DH (exigeant les pièces permanentes : copie DE/DH, agrément d'ouverture MIPH, décision de validation LCQ) et les **lots de routine** (limités aux pièces propres au lot : certificat PDT, CoA PF/SA/semi-fini, filiation des lots).
-  - Mémorisation du **N° et de la date de décision de validation LCQ** (exigée en amont lors des analyses sur site pré-enregistrement) au niveau du site CQ/établissement pour pré-remplissage automatique des certificats `ES-DCE-01`.
+- [x] **Checklist intelligente 1er lot vs Routine & Référentiel LCQ :**
+  - Distinction automatique dans `import_lot_releases`, `GET /api/v1/lot-releases/checklist-preview` et l'Atelier DCE (`web/js/dm.js`) entre le **1er lot commercialisé** après octroi/mise à jour de la DE/DH (exigeant les pièces permanentes : copie DE/DH, agrément d'ouverture MIPH, décision de validation LCQ) et les **lots de routine** (limités aux pièces propres au lot : certificat PDT, CoA PF/SA/semi-fini, filiation des lots).
+  - Mémorisation du **N° et de la date de décision de validation LCQ** (exigée en amont lors des analyses sur site pré-enregistrement) sur `organizations` (`GET/PUT /api/v1/lot-releases/lcq-settings`) pour pré-remplissage automatique des certificats `ES-DCE-01` et bordereaux `ES-REG-05`.
 - [x] **Module de Réception des Produits Importés sous Contrôle Libératoire :**
   - Fiches d'importation conformes aux arrêtés du 14/02/2021 (PP) et 20/02/2025 (DM) (`dce_reception_pp_importes.docx`, `dce_reception_dm_importes.docx`), archivées automatiquement en GED (`02_02_Certificats_BPF_ISO`).
 - [x] **Générateur Natif des Canevas Officiels de Déclaration Journalière (.xlsx & .docx) :**
