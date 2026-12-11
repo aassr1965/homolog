@@ -20,7 +20,7 @@ cookies*.txt
 !.env.example
 
 # Documentation confidentielle et stratégique
-docs/
+docs/*
 !docs/validation/
 
 # Fichiers système et éditeurs
