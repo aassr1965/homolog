@@ -1567,7 +1567,7 @@ window.escapeHTML = escapeHtml;
             document.getElementById("notify-btn-ok").innerText = btnText;
             const notifyOverlay = document.getElementById("modal-notify");
             if (notifyOverlay) {
-                notifyOverlay.style.zIndex = "2400";
+                notifyOverlay.style.zIndex = "200040";
                 notifyOverlay.classList.add("open");
             }
         }
@@ -1579,7 +1579,7 @@ window.escapeHTML = escapeHtml;
                     resolve(isPrompt ? null : false);
                     return;
                 }
-                overlay.style.zIndex = "2500";
+                overlay.style.zIndex = "200050";
                 const titleEl = document.getElementById("udialog-title");
                 const iconEl = document.getElementById("udialog-icon");
                 const msgEl = document.getElementById("udialog-message");
