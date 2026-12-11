@@ -207,7 +207,7 @@ func TestJalon211DCECompletionEndpoints(t *testing.T) {
 		t.Fatalf("unexpected chk1: %+v", chk1)
 	}
 
-	// 3. Création d'un lot avec chaîne du froid en excursion (+9.5°C > +8°C) et sans LCQ explicite (auto-rempli)
+	// 3. Création d'un lot avec chaîne du froid en excursion (+9.5°C > +8°C), sans LCQ explicite ni flag 1er lot (auto-détectés)
 	tMin, tMax := 1.8, 9.5
 	lotReq := domain.CreateImportLotReleaseRequest{
 		ProductKind:              "pp",
@@ -215,7 +215,7 @@ func TestJalon211DCECompletionEndpoints(t *testing.T) {
 		LotNumber:                "LOT-2026-COLD-01",
 		HomologationOrDERef:      testDERef,
 		QCSite:                   "LCQ Alger Centre",
-		IsFirstMarketedLot:       true,
+		IsFirstMarketedLot:       false,
 		GalenicRoute:             "parenterale",
 		LotSize:                  5000,
 		CalculatedSamplesSummary: "[Fr-DCE02-F/V01] Voie Parentérale — >= 20 unidoses + 100 récipients",
@@ -241,6 +241,9 @@ func TestJalon211DCECompletionEndpoints(t *testing.T) {
 		_, _ = db.Pool.Exec(ctx, `DELETE FROM import_lot_releases WHERE id = $1`, created.ID)
 	}()
 
+	if !created.IsFirstMarketedLot {
+		t.Fatalf("expected auto-detected IsFirstMarketedLot=true for first lot of DE ref")
+	}
 	if !created.TempExcursion {
 		t.Fatalf("expected TempExcursion=true for +1.8..+9.5°C on cold chain")
 	}
@@ -273,7 +276,7 @@ func TestJalon211DCECompletionEndpoints(t *testing.T) {
 		t.Fatalf("GET es-reg-05 = %d (%s)", w.Code, w.Body.String())
 	}
 	htmlBody := w.Body.String()
-	for _, needle := range []string{"ES-REG-05", "SC-LNCPP-9901", "DL-TEMP-4421", "DEC-ANPP-LCQ-2026-088", "EXCURSION THERMIQUE SIGNALÉE"} {
+	for _, needle := range []string{"ES-REG-05", "1er Lot Commercialisé", "SC-LNCPP-9901", "DL-TEMP-4421", "DEC-ANPP-LCQ-2026-088", "EXCURSION THERMIQUE SIGNALÉE"} {
 		if !strings.Contains(htmlBody, needle) {
 			t.Errorf("ES-REG-05 HTML missing %q", needle)
 		}

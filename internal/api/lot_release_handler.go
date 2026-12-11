@@ -172,6 +172,17 @@ func (h *LotReleaseHandler) CreateLotRelease(w http.ResponseWriter, r *http.Requ
 	if lcqNum == "" && lcqDate == nil {
 		_ = h.pool.QueryRow(r.Context(), `SELECT COALESCE(lcq_validation_number, ''), lcq_validation_date FROM organizations WHERE id = $1`, user.OrganizationID).Scan(&lcqNum, &lcqDate)
 	}
+	// Détection automatique du 1er lot commercialisé pour cette DE/DH si aucun lot antérieur n'existe
+	isFirstMarketedLot := req.IsFirstMarketedLot
+	if !isFirstMarketedLot && strings.TrimSpace(req.HomologationOrDERef) != "" {
+		var priorCount int
+		if err := h.pool.QueryRow(r.Context(), `
+			SELECT COUNT(*) FROM import_lot_releases
+			WHERE organization_id = $1 AND LOWER(COALESCE(homologation_or_de_ref, '')) = LOWER($2)
+		`, user.OrganizationID, strings.TrimSpace(req.HomologationOrDERef)).Scan(&priorCount); err == nil && priorCount == 0 {
+			isFirstMarketedLot = true
+		}
+	}
 	tempExcursion := req.TempExcursion
 	if req.ColdChainRequired && !tempExcursion {
 		if (req.TempMinC != nil && *req.TempMinC < 2.0) || (req.TempMaxC != nil && *req.TempMaxC > 8.0) {
@@ -209,7 +220,7 @@ func (h *LotReleaseHandler) CreateLotRelease(w http.ResponseWriter, r *http.Requ
 		strings.TrimSpace(req.ReleaseSite), strings.TrimSpace(req.CustomsDeclNumber), strings.TrimSpace(req.InvoiceNumber),
 		req.OriginCertAttached, req.TechFormAttached, req.SamplingPlanAttached,
 		req.IsRelianceLab, strings.TrimSpace(req.RelianceLabAuthority), strings.TrimSpace(req.RelianceLabReference),
-		req.IsFirstMarketedLot, lcqNum, lcqDate,
+		isFirstMarketedLot, lcqNum, lcqDate,
 		strings.TrimSpace(req.GalenicRoute), req.LotSize, strings.TrimSpace(req.CalculatedSamplesSummary),
 		req.ColdChainRequired, strings.TrimSpace(req.SealNumber), strings.TrimSpace(req.DataloggerRef),
 		req.TempMinC, req.TempMaxC, tempExcursion, strings.TrimSpace(req.LNCPPReceiptRef),
@@ -242,6 +253,7 @@ func (h *LotReleaseHandler) CreateLotRelease(w http.ResponseWriter, r *http.Requ
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"id":                    id.String(),
 		"message":               "Bordereau de libération de lot enregistré",
+		"is_first_marketed_lot": isFirstMarketedLot,
 		"temp_excursion":        tempExcursion,
 		"lcq_validation_number": lcqNum,
 	})
