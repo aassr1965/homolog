@@ -28,6 +28,54 @@ function escapeHtml(str) {
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
 }
+
+// Helper centralisé Mobile-First & Table-to-Cards automatique (#doc-table)
+window.SanadUI = {
+    isMobile: () => window.matchMedia('(max-width: 768px)').matches,
+    isTabletOrBelow: () => window.matchMedia('(max-width: 991.98px)').matches,
+    isCompactLaptop: () => window.matchMedia('(max-width: 1199.98px)').matches,
+    isWideDesktop: () => window.matchMedia('(min-width: 1400px)').matches,
+    syncTableLabels: function (tbody) {
+        const body = tbody || document.getElementById('doc-tbody');
+        const head = document.getElementById('table-head') || document.querySelector('#doc-table thead');
+        if (!body || !head) return;
+        const headers = Array.from(head.querySelectorAll('th')).map(th => (th.textContent || '').replace(/\s+/g, ' ').trim());
+        if (headers.length === 0) return;
+
+        body.querySelectorAll('tr:not(.section-accordion-header)').forEach(tr => {
+            const cells = Array.from(tr.children).filter(el => el.tagName === 'TD');
+            if (cells.length === 0 || cells.some(td => td.hasAttribute('colspan'))) return;
+            const isCTDChecklist = !!tr.querySelector('.badge-req-e, .badge-req-f, .badge-req-p, .badge-req-na');
+            if (!isCTDChecklist) {
+                tr.setAttribute('data-card-mode', 'labeled');
+            } else {
+                tr.removeAttribute('data-card-mode');
+            }
+            cells.forEach((td, idx) => {
+                if (!td.hasAttribute('data-label') && headers[idx]) {
+                    td.setAttribute('data-label', headers[idx]);
+                }
+            });
+        });
+    }
+};
+
+document.addEventListener('DOMContentLoaded', function () {
+    const container = document.querySelector('.table-container') || document.getElementById('doc-tbody');
+    if (container && typeof MutationObserver === 'function') {
+        let scheduled = false;
+        const obs = new MutationObserver(() => {
+            if (scheduled) return;
+            scheduled = true;
+            requestAnimationFrame(() => {
+                scheduled = false;
+                window.SanadUI.syncTableLabels();
+            });
+        });
+        obs.observe(container, { childList: true, subtree: true });
+        window.SanadUI.syncTableLabels();
+    }
+});
 window.escapeHtml = escapeHtml;
 window.escapeHTML = escapeHtml;
 
@@ -177,7 +225,7 @@ window.escapeHTML = escapeHtml;
             if (!preview) return;
             
             // Sur desktop et grand laptop >= 1200px (ancré dans le flux, sans superposition)
-            if (window.innerWidth >= 1200) {
+            if (!window.SanadUI.isCompactLaptop()) {
                 const hidden = (typeof force === 'boolean') ? !force : !preview.classList.contains('hidden');
                 preview.classList.toggle('hidden', hidden);
                 if (backdrop) backdrop.classList.remove('active');
@@ -1256,7 +1304,7 @@ window.escapeHTML = escapeHtml;
         // Initialiseur générique de modales redimensionnables et déplaçables (Façon Fenêtre OS)
         function initModalWindowResizer(dialogOrId, headerId, options) {
             const dialog = typeof dialogOrId === 'string' ? document.getElementById(dialogOrId) : dialogOrId;
-            if (!dialog || window.innerWidth <= 768) return;
+            if (!dialog || window.SanadUI.isMobile()) return;
             if (dialog._resizerInitialized) return;
             dialog._resizerInitialized = true;
 

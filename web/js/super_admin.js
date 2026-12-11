@@ -167,7 +167,7 @@ async function renderSuperAdminDashboard() {
             preview.innerHTML = `
                 <div style="display:flex;flex-direction:column;gap:12px;">
                     <h3 style="margin:0;font-size:14px;">📊 Synthèse Parc Cloud SaaS</h3>
-                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                    <div class="mf-grid-2">
                         <div class="kpi-mini" style="padding:10px;border:1px solid var(--border-color);border-radius:6px;">
                             <div style="font-size:10px;color:var(--text-dim);">Comptes Groupes</div>
                             <div style="font-size:18px;font-weight:800;">${k.total_accounts}</div>
@@ -828,7 +828,7 @@ function openIssueLeadQuoteModal(idx) {
             <div style="padding:8px;border-radius:6px;background:var(--bg-surface);border:1px solid var(--border-color);font-size:11px;">
                 Forfait demandé : <code>${escapeSA(l.requested_plan || 'suite_eqms')}</code> (${escapeSA(l.requested_billing_cycle || 'annual')}) • Mode : <code>${escapeSA(l.deployment_mode || 'saas')}</code>
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="mf-grid-2">
                 <label>Montant HT (DZD) * <input id="sa-q-dzd" type="number" min="1" value="${defaultDZD}" style="width:100%;padding:6px;"></label>
                 <label>Validité (jours) <input id="sa-q-days" type="number" min="1" value="${l.quote_valid_days || 30}" style="width:100%;padding:6px;"></label>
             </div>
@@ -917,11 +917,11 @@ function openCreateAccountModal(prefill) {
         `<div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
             <label>Nom du Groupe / Laboratoire * <input id="sa-new-name" type="text" value="${escapeSA(p.group_name || '')}" class="form-control" style="width:100%;padding:6px;"></label>
             <label>Référence Contrat <input id="sa-new-ref" type="text" placeholder="CTR-2026-001" style="width:100%;padding:6px;"></label>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="mf-grid-2">
                 <label>Email Facturation <input id="sa-new-email" type="email" value="${escapeSA(p.billing_email || '')}" style="width:100%;padding:6px;"></label>
                 <label>Téléphone <input id="sa-new-phone" type="text" value="${escapeSA(p.billing_phone || '')}" style="width:100%;padding:6px;"></label>
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="mf-grid-2">
                 <label>Forfait
                     <select id="sa-new-plan" onchange="syncCreateAccountPlanOptionsSA(this.value)" style="width:100%;padding:6px;">
                         <option value="core_rim" ${plan === 'core_rim' ? 'selected' : ''}>Socle Réglementaire (core_rim)</option>
@@ -938,7 +938,7 @@ function openCreateAccountModal(prefill) {
                     </select>
                 </label>
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;border:1px solid var(--border-color);border-radius:6px;">
+            <div class="mf-grid-2 gap-6" style="padding:8px;border:1px solid var(--border-color);border-radius:6px;">
                 <label><input id="sa-new-eqms" type="checkbox" ${eqmsChecked ? 'checked' : ''}> SMQ ISO 13485 (eQMS)</label>
                 <label><input id="sa-new-fts" type="checkbox" ${ftsChecked ? 'checked' : ''}> Recherche FTS FR/AR</label>
                 <label><input id="sa-new-ai" type="checkbox" ${aiChecked ? 'checked' : ''}> Assistant IA</label>
@@ -1004,7 +1004,7 @@ function openEditSubscriptionModal(idx) {
         'modal-sa-edit-sub',
         `⚙️ Abonnement — ${escapeSA(a.group_name)}`,
         `<div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="mf-grid-2">
                 <label>Forfait
                     <select id="sa-sub-plan" style="width:100%;padding:6px;">
                         ${['core_rim', 'suite_eqms', 'groupe_multi'].map(p => `<option value="${p}" ${sub.plan_code === p ? 'selected' : ''}>${p}</option>`).join('')}
@@ -1016,15 +1016,15 @@ function openEditSubscriptionModal(idx) {
                     </select>
                 </label>
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="mf-grid-2">
                 <label>Prolonger de (mois) <input id="sa-sub-extend" type="number" value="0" min="0" style="width:100%;padding:6px;"></label>
                 <label>Montant DZD <input id="sa-sub-dzd" type="number" value="${sub.amount_dzd || 0}" style="width:100%;padding:6px;"></label>
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="mf-grid-2">
                 <label>Unités Max <input id="sa-sub-units" type="number" value="${sub.max_units || 1}" style="width:100%;padding:6px;"></label>
                 <label>Utilisateurs Max <input id="sa-sub-users" type="number" value="${sub.max_users || 15}" style="width:100%;padding:6px;"></label>
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px;">
+            <div class="mf-grid-2 gap-6" style="margin-top:4px;">
                 <label><input id="sa-sub-eqms" type="checkbox" ${sub.eqms_enabled ? 'checked' : ''}> SMQ ISO 13485 (eQMS)</label>
                 <label><input id="sa-sub-ai" type="checkbox" ${sub.ai_assistant_enabled ? 'checked' : ''}> Assistant IA</label>
                 <label><input id="sa-sub-fts" type="checkbox" ${sub.fts_enabled ? 'checked' : ''}> Recherche FTS FR/AR</label>
@@ -1091,11 +1091,11 @@ function openProvisionUnitModal(accountId, groupName, prefill) {
         `🏭 Provisionner une Unité — ${escapeSA(groupName)}`,
         `<div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
             <label>Raison Sociale Unité * <input id="sa-u-legal" type="text" value="${escapeSA(p.group_name || groupName || '')}" placeholder="Ex: BIOGALENIC Usine Alger" style="width:100%;padding:6px;"></label>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="mf-grid-2">
                 <label>Slug * <input id="sa-u-slug" type="text" value="${escapeSA(slugGuess)}" placeholder="biogalenic-alger" style="width:100%;padding:6px;"></label>
                 <label>N° Agrément MIPH <input id="sa-u-miph" type="text" placeholder="Optionnel (si en cours)" style="width:100%;padding:6px;"></label>
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="mf-grid-2">
                 <label>Type d'hébergement
                     <select id="sa-u-iso" style="width:100%;padding:6px;">
                         <option value="shared_db" ${!isSilo ? 'selected' : ''}>🗄️ Mutualisé (DB partagée)</option>
@@ -1104,13 +1104,13 @@ function openProvisionUnitModal(accountId, groupName, prefill) {
                 </label>
                 <label>URL Silo (si Silo Dédié) <input id="sa-u-silo-url" type="text" placeholder="https://<slug>.<domaine>" style="width:100%;padding:6px;"></label>
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="mf-grid-2">
                 <label>Sous-domaine <input id="sa-u-sub" type="text" value="${escapeSA(slugGuess ? slugGuess + '.' + getSaaSBaseDomainSA() : '')}" placeholder="<slug>.<domaine>" style="width:100%;padding:6px;"></label>
                 <label>Domaine perso (optionnel) <input id="sa-u-custom" type="text" placeholder="reglementaire.labo.dz" style="width:100%;padding:6px;"></label>
             </div>
             <hr style="border:none;border-top:1px solid var(--border-color);margin:4px 0;">
             <div style="font-weight:700;">Premier Administrateur Laboratoire :</div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="mf-grid-2">
                 <label>Prénom <input id="sa-u-fn" type="text" value="${escapeSA(fn)}" style="width:100%;padding:6px;"></label>
                 <label>Nom <input id="sa-u-ln" type="text" value="${escapeSA(ln)}" style="width:100%;padding:6px;"></label>
             </div>
@@ -1578,15 +1578,15 @@ function openGlobalWatchFormModal(idx) {
         `<form id="form-sa-global-watch" style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
             <label>Intitulé (Français) * <input id="sa-gw-title" type="text" required value="${escapeSA(it.title_fr || '')}" style="width:100%;padding:6px;margin-top:2px;"></label>
             <label>Intitulé (Arabe) <input id="sa-gw-title-ar" type="text" dir="rtl" value="${escapeSA(it.title_ar || '')}" style="width:100%;padding:6px;margin-top:2px;"></label>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="mf-grid-2">
                 <label>Référence Officielle * <input id="sa-gw-ref" type="text" required value="${escapeSA(it.legal_reference || '')}" style="width:100%;padding:6px;margin-top:2px;"></label>
                 <label>N° JORADP / Bulletin <input id="sa-gw-joradp" type="text" value="${escapeSA(it.joradp_number || '')}" style="width:100%;padding:6px;margin-top:2px;"></label>
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="mf-grid-2">
                 <label>Date Publication * <input id="sa-gw-pub" type="date" required value="${escapeSA(pubVal)}" style="width:100%;padding:6px;margin-top:2px;"></label>
                 <label>Date Effet <input id="sa-gw-eff" type="date" value="${escapeSA(effVal)}" style="width:100%;padding:6px;margin-top:2px;"></label>
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="mf-grid-2">
                 <label>Catégorie
                     <select id="sa-gw-cat" style="width:100%;padding:6px;margin-top:2px;">
                         <option value="enregistrement_amm" ${it.category === 'enregistrement_amm' ? 'selected' : ''}>Enregistrement &amp; AMM</option>

@@ -274,7 +274,7 @@ async function renderVariationPreview(varID) {
                     </div>
                 </div>
                 ${it.escalation_reason ? `<div style="font-size:10.5px; color:#dc2626; margin-top:4px; font-style:italic; background:#fff1f2; padding:4px; border-radius:3px;">${escapeHTML(it.escalation_reason)}</div>` : ''}
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px; font-size:10.5px;">
+                <div class="mf-grid-2" style="margin-top:6px; font-size:10.5px;">
                     <div style="background:var(--bg-app); padding:4px 6px; border-radius:4px;">
                         <span style="color:var(--text-dim); font-size:9.5px;">Approuvé :</span>
                         <div style="color:var(--text-main);">${escapeHTML(it.current_state || 'Non renseigné')}</div>

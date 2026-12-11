@@ -80,10 +80,11 @@ jobs:
 
       - name: "Archivage du rapport de couverture de code"
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: code-coverage-report
           path: coverage.txt
-          retention-days: 7
+          retention-days: 2
 
   # ============================================================================
   # 3. Compilation Multi-Plateforme (Binaires Autonomes)
@@ -130,11 +131,13 @@ jobs:
           cat SHA256SUMS.txt
 
       - name: "Publication des artéfacts de compilation"
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: homolog-standalone-binaries
           path: dist/*
-          retention-days: 14
+          retention-days: 3
 
   # ============================================================================
   # 4. Validation du Conteneur Docker (Multi-Stage Build)

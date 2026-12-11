@@ -700,7 +700,7 @@ function addQuestionRowToLetterModal() {
             ${count > 1 ? `<button type="button" class="btn-pill" style="font-size:10px; padding:2px 6px; color:var(--accent-red);" onclick="this.closest('.question-input-row').remove()">✕ Supprimer</button>` : ''}
         </div>
         <textarea class="q-text" rows="3" required placeholder="Libellé exact ou extrait officiel de la question/réserve notifiée par l'ANPP..." style="width:100%; padding:8px; font-size:12px; background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border-color); border-radius:4px; resize:vertical; min-height:64px; font-family:inherit; line-height:1.4;"></textarea>
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <div class="mf-grid-2">
             <div>
                 <label style="font-size:10px; font-weight:600;">Module Cible :</label>
                 <select class="q-module" style="width:100%; padding:6px; font-size:11px; background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border-color); border-radius:4px;">

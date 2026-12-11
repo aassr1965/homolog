@@ -403,7 +403,7 @@ function openEditPrivateWatchModal(itemId) {
         `<div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">
             <label>Intitulé (Français) * <input id="pw-title" type="text" value="${escapeHTML(it.title_fr || '')}" style="width:100%;padding:6px;margin-top:2px;"></label>
             <label>Référence * <input id="pw-ref" type="text" value="${escapeHTML(it.legal_reference || '')}" style="width:100%;padding:6px;margin-top:2px;"></label>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="mf-grid-2">
                 <label>Date Publication * <input id="pw-pub" type="date" value="${escapeHTML(pubVal)}" style="width:100%;padding:6px;margin-top:2px;"></label>
                 <label>Date Effet <input id="pw-eff" type="date" value="${escapeHTML(effVal)}" style="width:100%;padding:6px;margin-top:2px;"></label>
             </div>
