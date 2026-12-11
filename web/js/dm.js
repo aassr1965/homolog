@@ -987,6 +987,7 @@ async function saveDCELCQSettings() {
     }
 }
 
+let lastDCEDetectedFirstLot = null;
 async function runDCEChecklistPreview() {
     const deRef = (document.getElementById('dce-chk-deref')?.value || '').trim();
     const forceFirst = !!document.getElementById('dce-chk-force-first')?.checked;
@@ -997,6 +998,7 @@ async function runDCEChecklistPreview() {
         showToast(data.error || 'Erreur calcul checklist', 'error');
         return;
     }
+    lastDCEDetectedFirstLot = !!data.is_first_marketed_lot;
     const rows = (data.items || []).map(it => {
         const badge = it.required
             ? '<span style="color:#059669;font-weight:700;">✅ Exigible</span>'
@@ -1060,7 +1062,7 @@ async function submitQuickESREG05Lot() {
         commercial_name: name,
         lot_number: lot,
         homologation_or_de_ref: (document.getElementById('dce-chk-deref')?.value || '').trim(),
-        is_first_marketed_lot: !!document.getElementById('dce-chk-force-first')?.checked,
+        is_first_marketed_lot: Boolean(document.getElementById('dce-chk-force-first')?.checked || lastDCEDetectedFirstLot),
         galenic_route: document.getElementById('dce-calc-route')?.value || 'orale_solide',
         lot_size: parseInt(document.getElementById('dce-calc-size')?.value || '1000', 10) || 1000,
         calculated_samples_summary: lastDCESamplingSummary,
