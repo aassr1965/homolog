@@ -111,6 +111,7 @@ func (db *DB) RunMigrations(ctx context.Context) error {
 		"migrations/052_global_regulatory_watch.sql",
 		"migrations/053_silo_auto_provisioning.sql",
 		"migrations/054_ged_encryption_keys.sql",
+		"migrations/055_jalon_2_11_dce_completion.sql",
 	}
 
 	for _, file := range migrationFiles {
