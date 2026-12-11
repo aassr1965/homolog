@@ -754,6 +754,21 @@ Sur la mire de connexion, une boîte interactive intitulée **« ⚡ Comptes de 
 
 ---
 
+### OQ-UI-MOBILE-01 — Ergonomie Mobile-First, Grilles Responsives & Accessibilité Tactile
+* **Référence CDC :** Interface Responsive Mobile-First (`web/css/style.css` : `100dvh`, `env(safe-area-inset-bottom)`, `.mf-grid-2`, `.mf-grid-3`, `.mf-kpi-grid`, `.table-scroll-x`, `data-card-mode="labeled"`, `web/js/app.js` `SanadUI`, et modules `super_admin.js`, `corporate.js`, `deficiencies.js`, `regulatory_watch.js`, `variations.js`).
+* **Objectif :** Vérifier que l'interface applicative s'adapte proprement aux écrans smartphones (`360×800`, `390×844`) et tablettes (`768×1024`) sans débordement horizontal, avec passage automatique des grilles en 1 colonne, cartes automatiques libellées (`data-label`) sur les tableaux secondaires, zones tactiles ≥ 38 px, champs `16px` anti-zoom iOS et modales *Bottom Sheet* respectant la barre gestuelle (`safe-area`).
+* **Données d'entrée :** Navigateur en mode mobile (`360×800` et `390×844`) et tablette (`768×1024`), comptes `super_admin_editeur` et `directeur_technique`.
+* **Étapes de test pas-à-pas (« Click-by-Click ») :**
+  1. Ouvrir l'application en viewport `360×800` ➔ Vérifier l'affichage de `.mobile-bottom-nav` en bas sans masquer le contenu (`.workspace` en `100dvh`) et l'absence de défilement horizontal (`scrollWidth <= innerWidth`).
+  2. Ouvrir une modale contenant une grille `.mf-grid-2` (ex. **« + Nouveau Compte Groupe »**, **« 🏭 Provisionner une Unité »**, **« ✏️ Modifier Texte Privé »**, **« Nouvelle Réserve ANPP »**, **« Corporate MIPH »**) ➔ Vérifier que les champs s'empilent proprement en **1 colonne** sur `360×800`, puis passent en **2 colonnes** à `768×1024`.
+  3. Ouvrir un tableau secondaire dans `#doc-table` (ex. **Super-Admin Unités/Factures**, **Veille Juridique**, **Audit Trail**) sur `360×800` ➔ Vérifier que `SanadUI.syncTableLabels()` génère automatiquement les attributs `data-label` et `data-card-mode="labeled"` et que chaque ligne s'affiche en carte avec `LIBELLÉ : valeur` + barre d'actions en pied de carte.
+  4. Toucher un champ `<input>` ou `<select>` dans une modale ou le volet de prévisualisation ➔ Vérifier que la taille calculée est `16px` (pas de zoom automatique iOS) et que les boutons `.btn-pill` offrent une hauteur tactile ≥ `38px`.
+  5. Vérifier l'ouverture du tiroir d'arborescence (`toggleMobileTree`), du volet `.pane-preview.slide-open` et des modales *Bottom Sheet* (`max-height: 88dvh`).
+* **Preuve Documentaire :** `SCR-OQ-UI-MOBILE-01-360.png`, `SCR-OQ-UI-MOBILE-01-768.png`.
+* **Critères d'acceptation ALCOA+ :** Zéro débordement horizontal sur `360px` / `390px` ; aucune perte d'information ou champ tronqué dans les formulaires réglementaires et Super-Admin ; modales déplaçables/redimensionnables préservées sur desktop (`> 768px`) et adaptées en *Bottom Sheet* sur mobile.
+
+---
+
 ## 5. GESTION DES ANOMALIES, DÉVIATIONS & FICHES D'INCIDENT
 
 Tout écart constaté lors de l'exécution d'un test doit être consigné dans la fiche de déviation ci-dessous :
