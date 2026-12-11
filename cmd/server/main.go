@@ -790,7 +790,12 @@ func main() {
 			if lotReleaseHandler != nil {
 				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/lot-releases", lotReleaseHandler.ListLotReleases)
 				protected.With(api.RequirePermission(auditService, domain.PermRefEdit)).Post("/api/v1/lot-releases", lotReleaseHandler.CreateLotRelease)
+				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/lot-releases/lcq-settings", lotReleaseHandler.GetLCQSettings)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocApprovePDT, domain.PermUserManage)).Put("/api/v1/lot-releases/lcq-settings", lotReleaseHandler.UpdateLCQSettings)
+				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/lot-releases/checklist-preview", lotReleaseHandler.GetLotChecklistPreview)
+				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Post("/api/v1/lot-releases/sampling-calc", lotReleaseHandler.CalculateDCESampling)
 				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/lot-releases/{id}/official-form", lotReleaseHandler.DownloadOfficialLotReleaseDOCX)
+				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/lot-releases/{id}/es-reg-05", lotReleaseHandler.RenderESREG05HTML)
 				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/lot-releases/dce-forms/{formType}", lotReleaseHandler.DownloadDCEForm)
 				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/dvtiv/pdt-qppv-form", lotReleaseHandler.DownloadDVTIVPDTQPPVForm)
 			}

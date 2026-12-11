@@ -152,6 +152,7 @@ function renderDMDevicesTable() {
                 <button class="btn-pill ${dmFilterClass === 'IIa' ? 'active' : ''}" onclick="filterDMClass('IIa')">Classe IIa</button>
                 <button class="btn-pill ${dmFilterClass === 'IIb' ? 'active' : ''}" onclick="filterDMClass('IIb')">Classe IIb</button>
                 <button class="btn-pill ${dmFilterClass === 'III' ? 'active' : ''}" onclick="filterDMClass('III')">Classe III</button>
+                <button class="btn-pill btn-primary" onclick="openDCEWorkbenchModal()" title="Calculateur Fr-DCE02-F/V01, Référentiel LCQ, Checklist 1er Lot vs Routine & Bordereau ES-REG-05">🧪 Atelier DCE</button>
             </div>
         </div>
 
@@ -796,6 +797,293 @@ function downloadDCEOfficialForm(formType) {
         `/api/v1/lot-releases/dce-forms/${encodeURIComponent(formType)}`,
         `ANPP-DCE-${formType}.${ext}`
     );
+}
+
+// ============================================================================
+// Jalon 2.11 : Atelier DCE — Calculateur Fr-DCE02-F/V01, LCQ, 1er Lot & ES-REG-05
+// ============================================================================
+function ensureDCEWorkbenchModalShell(bodyHtml, footerHtml) {
+    let overlay = document.getElementById('modal-dce-workbench');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'modal-dce-workbench';
+        overlay.className = 'modal-overlay';
+        overlay.innerHTML = `
+            <div class="modal modal-lg" id="modal-dce-workbench-dialog" style="max-width:780px; width:96%;">
+                <div class="modal-header" id="modal-dce-workbench-header">
+                    <span style="font-weight:700; font-size:14px;">🧪 Atelier DCE — Fr-DCE02-F/V01, LCQ, 1er Lot &amp; ES-REG-05</span>
+                    <button type="button" class="btn-pill" onclick="closeModal('modal-dce-workbench')" aria-label="Fermer">✕</button>
+                </div>
+                <div class="modal-body" id="modal-dce-workbench-body" style="max-height:74dvh; overflow-y:auto;"></div>
+                <div class="modal-footer" id="modal-dce-workbench-footer"></div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+    }
+    const bEl = document.getElementById('modal-dce-workbench-body');
+    const fEl = document.getElementById('modal-dce-workbench-footer');
+    if (bEl) bEl.innerHTML = bodyHtml;
+    if (fEl) fEl.innerHTML = footerHtml;
+    if (typeof openModal === 'function') {
+        openModal('modal-dce-workbench');
+    } else {
+        overlay.classList.add('open');
+    }
+    if (typeof initModalWindowResizer === 'function') {
+        initModalWindowResizer('modal-dce-workbench-dialog', 'modal-dce-workbench-header');
+    }
+}
+
+async function openDCEWorkbenchModal() {
+    let lcq = { lcq_validation_number: '', lcq_validation_date: '' };
+    let lots = [];
+    try {
+        const [lcqRes, lotsRes] = await Promise.all([
+            fetch('/api/v1/lot-releases/lcq-settings'),
+            fetch('/api/v1/lot-releases')
+        ]);
+        if (lcqRes.ok) lcq = await lcqRes.json();
+        if (lotsRes.ok) {
+            const ld = await lotsRes.json();
+            lots = ld.lot_releases || [];
+        }
+    } catch (_) {}
+
+    const lotsRows = lots.slice(0, 8).map(l => `
+        <div style="padding:8px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-app); display:flex; flex-direction:column; gap:4px;">
+            <div style="display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap; align-items:center;">
+                <strong>${escapeHTML(l.commercial_name)} — Lot ${escapeHTML(l.lot_number)}</strong>
+                <span class="status-tag" style="font-size:10px; background:${l.is_first_marketed_lot ? '#0284c7' : '#64748b'}; color:#fff;">${l.is_first_marketed_lot ? '1er Lot Commercialisé' : 'Routine'}</span>
+            </div>
+            <div style="font-size:11px; color:var(--text-dim);">
+                DE/DH : <code>${escapeHTML(l.homologation_or_de_ref || '—')}</code> · Scellé : <code>${escapeHTML(l.seal_number || '—')}</code> · ${l.cold_chain_required ? (l.temp_excursion ? '⚠️ Excursion +2/+8°C' : '❄️ Chaîne froid OK') : '🌡️ Ambiant'}
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:2px;">
+                <a class="btn-pill" href="/api/v1/lot-releases/${encodeURIComponent(l.id)}/es-reg-05" target="_blank" style="text-decoration:none;">🖨️ ES-REG-05</a>
+                <a class="btn-pill" href="/api/v1/lot-releases/${encodeURIComponent(l.id)}/official-form" style="text-decoration:none;">📥 .docx DCE</a>
+            </div>
+        </div>
+    `).join('') || '<div style="font-size:11px; color:var(--text-dim);">Aucun lot enregistré.</div>';
+
+    const bodyHtml = `
+        <div style="display:flex; flex-direction:column; gap:14px; font-size:12px;">
+            <!-- 1. Référentiel LCQ -->
+            <div style="padding:10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-surface);">
+                <div style="font-weight:700; margin-bottom:6px;">🔬 1. Référentiel Validation LCQ ANPP (Pré-remplissage ES-DCE-01)</div>
+                <div class="mf-grid-2">
+                    <label>N° Décision Validation LCQ :
+                        <input id="dce-lcq-num" type="text" value="${escapeHTML(lcq.lcq_validation_number || '')}" placeholder="Ex: DEC-LCQ-ANPP-2025-114" style="width:100%; padding:6px; margin-top:4px;">
+                    </label>
+                    <label>Date Décision LCQ :
+                        <input id="dce-lcq-date" type="date" value="${escapeHTML(lcq.lcq_validation_date || '')}" style="width:100%; padding:6px; margin-top:4px;">
+                    </label>
+                </div>
+                <div style="margin-top:8px;">
+                    <button type="button" class="btn-pill btn-primary" onclick="saveDCELCQSettings()">💾 Enregistrer Référentiel LCQ</button>
+                </div>
+            </div>
+
+            <!-- 2. Checklist intelligente 1er lot vs Routine -->
+            <div style="padding:10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-surface);">
+                <div style="font-weight:700; margin-bottom:6px;">📋 2. Checklist Intelligente (1er Lot Commercialisé vs Routine)</div>
+                <div class="mf-grid-2">
+                    <label>Référence DE / DH :
+                        <input id="dce-chk-deref" type="text" placeholder="Ex: DE-2025-1102" style="width:100%; padding:6px; margin-top:4px;">
+                    </label>
+                    <label style="display:flex; align-items:center; gap:6px; padding-top:18px;">
+                        <input id="dce-chk-force-first" type="checkbox"> Forcer 1er lot / renouvellement / variation
+                    </label>
+                </div>
+                <div style="margin-top:8px;">
+                    <button type="button" class="btn-pill" onclick="runDCEChecklistPreview()">🔍 Vérifier les pièces exigibles</button>
+                </div>
+                <div id="dce-chk-result" style="margin-top:8px;"></div>
+            </div>
+
+            <!-- 3. Calculateur Fr-DCE02-F/V01 -->
+            <div style="padding:10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-surface);">
+                <div style="font-weight:700; margin-bottom:6px;">🧪 3. Calculateur d'Échantillonnage Officiel ANPP (Fr-DCE02-F/V01)</div>
+                <div class="mf-grid-3">
+                    <label>Voie galénique :
+                        <select id="dce-calc-route" style="width:100%; padding:6px; margin-top:4px;">
+                            <option value="orale_solide">Voie Orale Solide (Comprimés, gélules)</option>
+                            <option value="orale_liquide">Voie Orale Liquide (Sirops, suspensions)</option>
+                            <option value="parenterale">Voie Parentérale &amp; Irrigation</option>
+                            <option value="ophtalmique">Voie Ophtalmique</option>
+                            <option value="locale">Voie Locale (Crèmes, pommades, gels)</option>
+                            <option value="rectale">Voie Rectale (Suppositoires)</option>
+                            <option value="nasale">Voie Nasale</option>
+                            <option value="inhalation">Voie Inhalation</option>
+                        </select>
+                    </label>
+                    <label>Taille du lot (unités) :
+                        <input id="dce-calc-size" type="number" value="1000" min="1" style="width:100%; padding:6px; margin-top:4px;">
+                    </label>
+                    <label>Volume unitaire (mL, si parentérale) :
+                        <input id="dce-calc-vol" type="number" step="0.1" value="10" style="width:100%; padding:6px; margin-top:4px;">
+                    </label>
+                </div>
+                <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:8px;">
+                    <label style="display:flex; align-items:center; gap:4px;"><input id="dce-calc-single" type="checkbox"> Unidose</label>
+                    <label style="display:flex; align-items:center; gap:4px;"><input id="dce-calc-sterile" type="checkbox"> Déclarée stérile</label>
+                    <label style="display:flex; align-items:center; gap:4px;"><input id="dce-calc-sa2" type="checkbox"> SA &lt; 2% (rectale)</label>
+                </div>
+                <div style="margin-top:8px;">
+                    <button type="button" class="btn-pill btn-primary" onclick="runDCESamplingCalc()">📐 Calculer prélèvements Fr-DCE02</button>
+                </div>
+                <div id="dce-calc-result" style="margin-top:8px;"></div>
+            </div>
+
+            <!-- 4. Enregistrement rapide Lot + Chaîne du Froid LNCPP (ES-REG-05) -->
+            <div style="padding:10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-surface);">
+                <div style="font-weight:700; margin-bottom:6px;">❄️ 4. Bordereau Échantillons, Scellés &amp; Chaîne du Froid LNCPP (ES-REG-05)</div>
+                <div class="mf-grid-2">
+                    <label>Spécialité / DM * : <input id="dce-es-name" type="text" placeholder="Ex: Insuline Glargine 100 UI/mL" style="width:100%; padding:6px; margin-top:4px;"></label>
+                    <label>N° de Lot * : <input id="dce-es-lot" type="text" placeholder="Ex: LOT-2026-042" style="width:100%; padding:6px; margin-top:4px;"></label>
+                </div>
+                <div class="mf-grid-3" style="margin-top:6px;">
+                    <label>N° Scellé Inviolable : <input id="dce-es-seal" type="text" placeholder="SCL-DZ-88412" style="width:100%; padding:6px; margin-top:4px;"></label>
+                    <label>Réf. Datalogger : <input id="dce-es-logger" type="text" placeholder="DL-TEST0-09" style="width:100%; padding:6px; margin-top:4px;"></label>
+                    <label>Récépissé LNCPP : <input id="dce-es-lncpp" type="text" placeholder="BO-LNCPP-2026-..." style="width:100%; padding:6px; margin-top:4px;"></label>
+                </div>
+                <div class="mf-grid-3" style="margin-top:6px;">
+                    <label>T° Min (°C) : <input id="dce-es-tmin" type="number" step="0.1" value="3.2" style="width:100%; padding:6px; margin-top:4px;"></label>
+                    <label>T° Max (°C) : <input id="dce-es-tmax" type="number" step="0.1" value="6.8" style="width:100%; padding:6px; margin-top:4px;"></label>
+                    <label style="display:flex; align-items:center; gap:6px; padding-top:18px;"><input id="dce-es-cold" type="checkbox" checked> Chaîne du froid (+2°C/+8°C)</label>
+                </div>
+                <div style="margin-top:8px;">
+                    <button type="button" class="btn-pill btn-primary" onclick="submitQuickESREG05Lot()">📦 Enregistrer &amp; Ouvrir ES-REG-05</button>
+                </div>
+            </div>
+
+            <!-- 5. Lots récents -->
+            <div style="padding:10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-surface);">
+                <div style="font-weight:700; margin-bottom:6px;">📑 Lots récents (${lots.length})</div>
+                <div style="display:flex; flex-direction:column; gap:6px;">${lotsRows}</div>
+            </div>
+        </div>
+    `;
+
+    ensureDCEWorkbenchModalShell(
+        bodyHtml,
+        `<button class="btn-pill btn-primary" onclick="closeModal('modal-dce-workbench')">Fermer</button>`
+    );
+}
+window.openDCEWorkbenchModal = openDCEWorkbenchModal;
+
+async function saveDCELCQSettings() {
+    const num = (document.getElementById('dce-lcq-num')?.value || '').trim();
+    const dt = (document.getElementById('dce-lcq-date')?.value || '').trim();
+    const res = await fetch('/api/v1/lot-releases/lcq-settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lcq_validation_number: num, lcq_validation_date: dt })
+    });
+    if (res.ok) {
+        showToast('✅ Référentiel LCQ enregistré (pré-remplissage automatique activé)', 'success');
+    } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Erreur enregistrement LCQ', 'error');
+    }
+}
+
+async function runDCEChecklistPreview() {
+    const deRef = (document.getElementById('dce-chk-deref')?.value || '').trim();
+    const forceFirst = !!document.getElementById('dce-chk-force-first')?.checked;
+    const res = await fetch(`/api/v1/lot-releases/checklist-preview?homologation_or_de_ref=${encodeURIComponent(deRef)}&is_first_lot=${forceFirst}`);
+    const data = await res.json().catch(() => ({}));
+    const target = document.getElementById('dce-chk-result');
+    if (!res.ok || !target) {
+        showToast(data.error || 'Erreur calcul checklist', 'error');
+        return;
+    }
+    const rows = (data.items || []).map(it => {
+        const badge = it.required
+            ? '<span style="color:#059669;font-weight:700;">✅ Exigible</span>'
+            : '<span style="color:#64748b;">➖ Non requis en routine</span>';
+        return `<div style="padding:4px 0; border-bottom:1px dashed var(--border-color); display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <span><strong>${escapeHTML(it.code)}</strong> — ${escapeHTML(it.label)}</span>
+            <span>${badge}</span>
+        </div>`;
+    }).join('');
+    target.innerHTML = `
+        <div style="padding:8px; border-radius:6px; background:var(--bg-app); border:1px solid var(--border-color);">
+            <div style="font-weight:700; margin-bottom:4px;">Mode détecté : ${data.is_first_marketed_lot ? '🔵 1er Lot Commercialisé (8 pièces)' : '🟢 Lot de Routine (pièces permanentes dispensées)'} (${data.prior_lots_count} lot(s) antérieur(s))</div>
+            ${rows}
+        </div>
+    `;
+}
+
+let lastDCESamplingSummary = '';
+async function runDCESamplingCalc() {
+    const payload = {
+        galenic_route: document.getElementById('dce-calc-route')?.value || 'orale_solide',
+        lot_size: parseInt(document.getElementById('dce-calc-size')?.value || '1000', 10) || 1000,
+        volume_ml: parseFloat(document.getElementById('dce-calc-vol')?.value || '0') || 0,
+        is_single_dose: !!document.getElementById('dce-calc-single')?.checked,
+        is_sterile: !!document.getElementById('dce-calc-sterile')?.checked,
+        active_below_2pc: !!document.getElementById('dce-calc-sa2')?.checked
+    };
+    const res = await fetch('/api/v1/lot-releases/sampling-calc', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => ({}));
+    const target = document.getElementById('dce-calc-result');
+    if (!res.ok || !target) {
+        showToast(data.error || 'Erreur calcul Fr-DCE02', 'error');
+        return;
+    }
+    lastDCESamplingSummary = data.summary_for_es_reg_05 || '';
+    const rows = (data.controls || []).map(c => `<li><strong>${escapeHTML(c.test_name)}</strong> : ${escapeHTML(c.min_quantity)} <small style="color:var(--text-dim);">(${escapeHTML(c.norm_ref)})</small></li>`).join('');
+    target.innerHTML = `
+        <div style="padding:8px; border-radius:6px; background:var(--bg-app); border:1px solid var(--border-color);">
+            <div style="font-weight:700; color:var(--accent-blue);">${escapeHTML(data.galenic_label)} — ${escapeHTML(data.standard_ref)}</div>
+            <ul style="margin:6px 0 6px 18px; padding:0;">${rows}</ul>
+            <div style="font-weight:700; font-size:11.5px;">Total recommandé : ${escapeHTML(data.recommended_total)}</div>
+        </div>
+    `;
+}
+
+async function submitQuickESREG05Lot() {
+    const name = (document.getElementById('dce-es-name')?.value || '').trim();
+    const lot = (document.getElementById('dce-es-lot')?.value || '').trim();
+    if (!name || !lot) {
+        showToast('Spécialité/DM et N° de Lot obligatoires', 'warning');
+        return;
+    }
+    const tMinVal = parseFloat(document.getElementById('dce-es-tmin')?.value);
+    const tMaxVal = parseFloat(document.getElementById('dce-es-tmax')?.value);
+    const payload = {
+        product_kind: 'pp',
+        commercial_name: name,
+        lot_number: lot,
+        homologation_or_de_ref: (document.getElementById('dce-chk-deref')?.value || '').trim(),
+        is_first_marketed_lot: !!document.getElementById('dce-chk-force-first')?.checked,
+        galenic_route: document.getElementById('dce-calc-route')?.value || 'orale_solide',
+        lot_size: parseInt(document.getElementById('dce-calc-size')?.value || '1000', 10) || 1000,
+        calculated_samples_summary: lastDCESamplingSummary,
+        cold_chain_required: !!document.getElementById('dce-es-cold')?.checked,
+        seal_number: (document.getElementById('dce-es-seal')?.value || '').trim(),
+        datalogger_ref: (document.getElementById('dce-es-logger')?.value || '').trim(),
+        temp_min_c: Number.isFinite(tMinVal) ? tMinVal : null,
+        temp_max_c: Number.isFinite(tMaxVal) ? tMaxVal : null,
+        lncpp_receipt_ref: (document.getElementById('dce-es-lncpp')?.value || '').trim()
+    };
+    const res = await fetch('/api/v1/lot-releases', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        showToast(data.error || 'Erreur enregistrement lot ES-REG-05', 'error');
+        return;
+    }
+    showToast('✅ Lot enregistré avec traçabilité ES-REG-05', 'success');
+    window.open(`/api/v1/lot-releases/${encodeURIComponent(data.id)}/es-reg-05`, '_blank');
+    await openDCEWorkbenchModal();
 }
 
 function openDMLotReleaseModal(deviceId) {
