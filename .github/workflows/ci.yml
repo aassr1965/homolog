@@ -83,7 +83,7 @@ jobs:
         with:
           name: code-coverage-report
           path: coverage.txt
-          retention-days: 7
+          retention-days: 3
 
   # ============================================================================
   # 3. Compilation Multi-Plateforme (Binaires Autonomes)
@@ -134,7 +134,7 @@ jobs:
         with:
           name: homolog-standalone-binaries
           path: dist/*
-          retention-days: 14
+          retention-days: 7
 
   # ============================================================================
   # 4. Validation du Conteneur Docker (Multi-Stage Build)
