@@ -61,11 +61,19 @@ window.SanadUI = {
 };
 
 document.addEventListener('DOMContentLoaded', function () {
-    const tbody = document.getElementById('doc-tbody');
-    if (tbody && typeof MutationObserver === 'function') {
-        const obs = new MutationObserver(() => window.SanadUI.syncTableLabels(tbody));
-        obs.observe(tbody, { childList: true });
-        window.SanadUI.syncTableLabels(tbody);
+    const container = document.querySelector('.table-container') || document.getElementById('doc-tbody');
+    if (container && typeof MutationObserver === 'function') {
+        let scheduled = false;
+        const obs = new MutationObserver(() => {
+            if (scheduled) return;
+            scheduled = true;
+            requestAnimationFrame(() => {
+                scheduled = false;
+                window.SanadUI.syncTableLabels();
+            });
+        });
+        obs.observe(container, { childList: true, subtree: true });
+        window.SanadUI.syncTableLabels();
     }
 });
 window.escapeHtml = escapeHtml;
