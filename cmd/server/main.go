@@ -266,7 +266,7 @@ func main() {
 			w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 			w.Header().Set("X-XSS-Protection", "0")
 			w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
-			w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(self), payment=()")
+			w.Header().Set("Permissions-Policy", "camera=(self), microphone=(), geolocation=(self), payment=()")
 			if (cfg != nil && cfg.GateEnabled()) || !api.PortalEnabled(cfg) || strings.HasPrefix(r.URL.Path, "/app") || strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/verify/") {
 				w.Header().Set("X-Robots-Tag", "noindex, nofollow, noarchive")
 			} else {
