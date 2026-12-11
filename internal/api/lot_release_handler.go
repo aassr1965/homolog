@@ -58,6 +58,10 @@ func (h *LotReleaseHandler) ListLotReleases(w http.ResponseWriter, r *http.Reque
 		       import_program_attached, production_site, qc_site, release_site,
 		       customs_decl_number, invoice_number, origin_cert_attached, tech_form_attached,
 		       sampling_plan_attached, is_reliance_lab, COALESCE(reliance_lab_authority, ''), COALESCE(reliance_lab_reference, ''),
+		       is_first_marketed_lot, COALESCE(lcq_validation_number, ''), lcq_validation_date,
+		       COALESCE(galenic_route, ''), lot_size, COALESCE(calculated_samples_summary, ''),
+		       cold_chain_required, COALESCE(seal_number, ''), COALESCE(datalogger_ref, ''),
+		       temp_min_c, temp_max_c, temp_excursion, COALESCE(lncpp_receipt_ref, ''), lncpp_received_at,
 		       status, created_by, signed_by_pdt_id, signed_at, created_at, updated_at
 		FROM import_lot_releases
 		WHERE organization_id = $1
@@ -86,6 +90,10 @@ func (h *LotReleaseHandler) ListLotReleases(w http.ResponseWriter, r *http.Reque
 			&it.ImportProgramAttached, &it.ProductionSite, &it.QCSite, &it.ReleaseSite,
 			&it.CustomsDeclNumber, &it.InvoiceNumber, &it.OriginCertAttached, &it.TechFormAttached,
 			&it.SamplingPlanAttached, &it.IsRelianceLab, &it.RelianceLabAuthority, &it.RelianceLabReference,
+			&it.IsFirstMarketedLot, &it.LCQValidationNumber, &it.LCQValidationDate,
+			&it.GalenicRoute, &it.LotSize, &it.CalculatedSamplesSummary,
+			&it.ColdChainRequired, &it.SealNumber, &it.DataloggerRef,
+			&it.TempMinC, &it.TempMaxC, &it.TempExcursion, &it.LNCPPReceiptRef, &it.LNCPPReceivedAt,
 			&it.Status, &it.CreatedBy, &it.SignedByPDTID, &it.SignedAt, &it.CreatedAt, &it.UpdatedAt,
 		); err == nil {
 			items = append(items, it)
@@ -153,6 +161,35 @@ func (h *LotReleaseHandler) CreateLotRelease(w http.ResponseWriter, r *http.Requ
 		}
 	}
 
+	var lcqDate *time.Time
+	lcqNum := strings.TrimSpace(req.LCQValidationNumber)
+	if strings.TrimSpace(req.LCQValidationDate) != "" {
+		if t, err := time.Parse("2006-01-02", strings.TrimSpace(req.LCQValidationDate)); err == nil {
+			lcqDate = &t
+		}
+	}
+	// Pré-remplissage automatique depuis le référentiel LCQ de l'organisation si non saisi
+	if lcqNum == "" && lcqDate == nil {
+		_ = h.pool.QueryRow(r.Context(), `SELECT COALESCE(lcq_validation_number, ''), lcq_validation_date FROM organizations WHERE id = $1`, user.OrganizationID).Scan(&lcqNum, &lcqDate)
+	}
+	// Détection automatique du 1er lot commercialisé pour cette DE/DH si aucun lot antérieur n'existe
+	isFirstMarketedLot := req.IsFirstMarketedLot
+	if !isFirstMarketedLot && strings.TrimSpace(req.HomologationOrDERef) != "" {
+		var priorCount int
+		if err := h.pool.QueryRow(r.Context(), `
+			SELECT COUNT(*) FROM import_lot_releases
+			WHERE organization_id = $1 AND LOWER(COALESCE(homologation_or_de_ref, '')) = LOWER($2)
+		`, user.OrganizationID, strings.TrimSpace(req.HomologationOrDERef)).Scan(&priorCount); err == nil && priorCount == 0 {
+			isFirstMarketedLot = true
+		}
+	}
+	tempExcursion := req.TempExcursion
+	if req.ColdChainRequired && !tempExcursion {
+		if (req.TempMinC != nil && *req.TempMinC < 2.0) || (req.TempMaxC != nil && *req.TempMaxC > 8.0) {
+			tempExcursion = true
+		}
+	}
+
 	id := uuid.New()
 	_, err := h.pool.Exec(r.Context(), `
 		INSERT INTO import_lot_releases (
@@ -162,11 +199,17 @@ func (h *LotReleaseHandler) CreateLotRelease(w http.ResponseWriter, r *http.Requ
 			import_program_attached, production_site, qc_site, release_site,
 			customs_decl_number, invoice_number, origin_cert_attached, tech_form_attached,
 			sampling_plan_attached, is_reliance_lab, reliance_lab_authority, reliance_lab_reference,
+			is_first_marketed_lot, lcq_validation_number, lcq_validation_date,
+			galenic_route, lot_size, calculated_samples_summary,
+			cold_chain_required, seal_number, datalogger_ref, temp_min_c, temp_max_c, temp_excursion, lncpp_receipt_ref,
 			pdt_override_reason, pdt_override_by, status, created_by
 		) VALUES (
 			$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
 			$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,
-			$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,'brouillon',$31
+			$21,$22,$23,$24,$25,$26,$27,$28,
+			$29,NULLIF($30,''),$31,NULLIF($32,''),$33,NULLIF($34,''),
+			$35,NULLIF($36,''),NULLIF($37,''),$38,$39,$40,NULLIF($41,''),
+			$42,$43,'brouillon',$44
 		)
 	`, id, user.OrganizationID, kind, req.MedicalDeviceID, req.MedicineID,
 		strings.TrimSpace(req.CommercialName), strings.TrimSpace(req.Designation), strings.TrimSpace(req.FormAspect),
@@ -177,6 +220,10 @@ func (h *LotReleaseHandler) CreateLotRelease(w http.ResponseWriter, r *http.Requ
 		strings.TrimSpace(req.ReleaseSite), strings.TrimSpace(req.CustomsDeclNumber), strings.TrimSpace(req.InvoiceNumber),
 		req.OriginCertAttached, req.TechFormAttached, req.SamplingPlanAttached,
 		req.IsRelianceLab, strings.TrimSpace(req.RelianceLabAuthority), strings.TrimSpace(req.RelianceLabReference),
+		isFirstMarketedLot, lcqNum, lcqDate,
+		strings.TrimSpace(req.GalenicRoute), req.LotSize, strings.TrimSpace(req.CalculatedSamplesSummary),
+		req.ColdChainRequired, strings.TrimSpace(req.SealNumber), strings.TrimSpace(req.DataloggerRef),
+		req.TempMinC, req.TempMaxC, tempExcursion, strings.TrimSpace(req.LNCPPReceiptRef),
 		overrideReason, overrideBy, user.UserID,
 	)
 	if err != nil {
@@ -204,8 +251,11 @@ func (h *LotReleaseHandler) CreateLotRelease(w http.ResponseWriter, r *http.Requ
 	}
 
 	writeJSON(w, http.StatusCreated, map[string]any{
-		"id":      id.String(),
-		"message": "Bordereau de libération de lot enregistré",
+		"id":                    id.String(),
+		"message":               "Bordereau de libération de lot enregistré",
+		"is_first_marketed_lot": isFirstMarketedLot,
+		"temp_excursion":        tempExcursion,
+		"lcq_validation_number": lcqNum,
 	})
 }
 
