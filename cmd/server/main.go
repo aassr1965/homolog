@@ -76,6 +76,7 @@ func main() {
 	var corpHandler *api.CorporateHandler
 	var recallHandler *api.RecallHandler
 	var pvHandler *api.PVHandler
+	var scannerHandler *api.ScannerHandler
 	var superAdminHandler *api.SuperAdminHandler
 	var inspectionHandler *api.InspectionHandler
 	var anppDraftHandler *api.ANPPDraftHandler
@@ -189,6 +190,7 @@ func main() {
 		corpHandler = api.NewCorporateHandler(corpRepo, auditService)
 		recallHandler = api.NewRecallHandler(db.Pool, auditService, gedRepo, storageProvider)
 		pvHandler = api.NewPVHandler(db.Pool, auditService)
+		scannerHandler = api.NewScannerHandler(db.Pool, auditService)
 		inspectionHandler = api.NewInspectionHandler(db.Pool, auditService, gedRepo, storageProvider)
 		anppDraftHandler = api.NewANPPDraftHandler(db.Pool, auditService)
 		anppTemplateHandler = api.NewANPPTemplateHandler(db.Pool, auditService)
@@ -835,6 +837,17 @@ func main() {
 				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/pv/signals", pvHandler.ListSignalsAndEvents)
 				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocApprovePDT)).Post("/api/v1/pv/signals", pvHandler.CreateSignalOrEvent)
 				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/pv/signals/{id}/dhpc-print", pvHandler.RenderDHPCHTML)
+			}
+
+			// Module Numérisation Directe, Capture Caméra, eSCL, Hot Folder & OCR BPF (Jalon 3.6)
+			if scannerHandler != nil {
+				protected.With(api.RequirePermission(auditService, domain.PermDocRead)).Get("/api/v1/scanner/config", scannerHandler.GetScannerConfig)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermUserManage, domain.PermDocApprovePDT)).Put("/api/v1/scanner/config", scannerHandler.UpdateScannerConfig)
+				protected.With(api.RequirePermission(auditService, domain.PermDocRead)).Post("/api/v1/scanner/assemble-pdf", scannerHandler.AssembleScanPDF)
+				protected.With(api.RequirePermission(auditService, domain.PermDocRead)).Post("/api/v1/scanner/escl/probe", scannerHandler.ProbeESCLScanner)
+				protected.With(api.RequirePermission(auditService, domain.PermDocRead)).Get("/api/v1/scanner/hot-folder", scannerHandler.ListHotFolderFiles)
+				protected.With(api.RequirePermission(auditService, domain.PermDocRead)).Get("/api/v1/scanner/hot-folder/fetch", scannerHandler.FetchHotFolderFile)
+				protected.With(api.RequirePermission(auditService, domain.PermDocRead)).Get("/api/v1/scanner/logs", scannerHandler.ListScanLogs)
 			}
 
 			// Inspections Réglementaires (LD-DVIV04/V01), CAPA & Statuts DE/DH
