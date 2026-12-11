@@ -70,7 +70,7 @@ function renderAdminTree() {
             <div class="tree-node ${currentAdminSection === 'policies' ? 'selected' : ''}" onclick="loadAdminSection('policies')">
                 <span class="chevron">🛡️</span>
                 <span>Règles SoD & Zero-Trust</span>
-                <span class="count-badge req">4 Politiques</span>
+                <span class="count-badge req">5 Politiques</span>
             </div>
         `;
     }
@@ -701,8 +701,8 @@ function renderAdminPoliciesView() {
 
     tbody.innerHTML = `
         <tr>
-            <td colspan="7" style="padding:20px;">
-                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap:15px; width:100%; box-sizing:border-box;">
+            <td colspan="7" style="padding:16px; white-space:normal; overflow-wrap:anywhere;">
+                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap:15px; width:100%; box-sizing:border-box; white-space:normal;">
                     
                     <!-- Carte 1 : SoD Maker != Approver -->
                     <div style="background:var(--bg-surface); border:1px solid var(--border-color); border-radius:6px; padding:15px; display:flex; flex-direction:column; gap:8px; min-width:0; overflow:hidden; box-sizing:border-box;">
@@ -720,7 +720,7 @@ function renderAdminPoliciesView() {
                     </div>
 
                     <!-- Carte 2 : Exclusivité Visa PDT 1.A.7 -->
-                    <div style="background:var(--bg-surface); border:1px solid var(--border-color); border-radius:6px; padding:15px; display:flex; flex-direction:column; gap:8px;">
+                    <div style="background:var(--bg-surface); border:1px solid var(--border-color); border-radius:6px; padding:15px; display:flex; flex-direction:column; gap:8px; min-width:0; overflow:hidden; box-sizing:border-box;">
                         <div style="display:flex; align-items:center; gap:8px;">
                             <span style="font-size:20px;">💊</span>
                             <span style="font-weight:700; font-size:13px; color:var(--text-main);">2. Exclusivité Visa PDT (1.A.7)</span>
@@ -735,7 +735,7 @@ function renderAdminPoliciesView() {
                     </div>
 
                     <!-- Carte 3 : Zero-Trust IT Isolation -->
-                    <div style="background:var(--bg-surface); border:1px solid var(--border-color); border-radius:6px; padding:15px; display:flex; flex-direction:column; gap:8px;">
+                    <div style="background:var(--bg-surface); border:1px solid var(--border-color); border-radius:6px; padding:15px; display:flex; flex-direction:column; gap:8px; min-width:0; overflow:hidden; box-sizing:border-box;">
                         <div style="display:flex; align-items:center; gap:8px;">
                             <span style="font-size:20px;">🛡️</span>
                             <span style="font-weight:700; font-size:13px; color:var(--text-main);">3. Isolation Zero-Trust Cloud &amp; IT</span>
@@ -749,7 +749,7 @@ function renderAdminPoliciesView() {
                     </div>
 
                     <!-- Carte 4 : Audit Trail Inviolable -->
-                    <div style="background:var(--bg-surface); border:1px solid var(--border-color); border-radius:6px; padding:15px; display:flex; flex-direction:column; gap:8px;">
+                    <div style="background:var(--bg-surface); border:1px solid var(--border-color); border-radius:6px; padding:15px; display:flex; flex-direction:column; gap:8px; min-width:0; overflow:hidden; box-sizing:border-box;">
                         <div style="display:flex; align-items:center; gap:8px;">
                             <span style="font-size:20px;">⛓️</span>
                             <span style="font-weight:700; font-size:13px; color:var(--text-main);">4. Audit Trail Scellé (21 CFR Part 11)</span>
