@@ -800,6 +800,20 @@ Sur la mire de connexion, une boîte interactive intitulée **« ⚡ Comptes de 
 
 ---
 
+### OQ-SCAN-01 — Studio Universel de Numérisation, Capture Caméra WebRTC, Hot Folder, eSCL & OCR BPF / ALCOA+
+* **Référence CDC :** Jalon 3.6 (`058_scanner_ocr_config.sql`, `internal/api/scanner_handler.go`, `/api/v1/scanner/*`, `web/js/scanner.js`, `Dockerfile` Tesseract FR/AR/EN).
+* **Objectif :** Vérifier la présence universelle des boutons **`📷 Capturer`** et **`📠 Numériser`** à côté de chaque champ d'upload (`<input type="file">`) dans l'IHM (GED, CTD, Redevances BV1/BV2, Corporate MIPH, DM, DCE, Pharmacovigilance), l'assemblage multi-pages en PDF A4 scellé SHA-256, l'ingestion depuis un dossier surveillé (*Hot Folder*) avec archivage post-ingestion (`processed/`), la sonde scanner réseau `eSCL/AirScan` et la détection automatique du classement réglementaire (`1.A.4`, `1.A.5`, `DM.A`, `04_01`, `01_01`).
+* **Données d'entrée :** Compte `directeur_technique` ou `admin_lab`, une image de quittance `BV1` (caméra ou photo), un fichier PDF de test dans le dossier surveillé (*Hot Folder*).
+* **Étapes de test pas-à-pas (« Click-by-Click ») :**
+  1. Ouvrir une modale de dépôt de document (ex. **GED BPF ➔ ➕ Déposer Document**, ou une pièce **CTD / Corporate / DM**) ➔ Vérifier l'affichage automatique des boutons **`📷 Capturer`** et **`📠 Numériser`** juste sous le champ fichier.
+  2. Cliquer sur **`📷 Capturer`** ➔ Vérifier l'ouverture de la modale Mobile-First déplaçable/redimensionnable `#modal-sanad-scanner` avec ses 4 onglets (*Caméra*, *Hot Folder*, *eSCL / USB*, *Paramètres & OCR*) et le badge d'état OCR serveur.
+  3. Capturer ou ajouter 2 pages (profil *Quittances & Tampons ANPP N&B*), tester la rotation `↻`, nommer `Quittance_BV1_ANPP.pdf`, puis cliquer sur **« ✅ Assembler PDF Scellé SHA-256 & Injecter »** ➔ Vérifier le toast vert indiquant le scellement SHA-256 + suggestion de classement `1.A.4`, l'injection automatique du PDF dans le champ fichier parent, et la trace `DOCUMENT_SCANNED_ALCOA` en Audit Trail.
+  4. Ouvrir l'onglet **⚙️ Paramètres & OCR**, renseigner un chemin *Hot Folder* (`move_processed`) et enregistrer (`SCANNER_CONFIG_UPDATED`). Basculer sur **📁 Hot Folder / Copieur**, cliquer sur **« 📥 Importer & Injecter »** sur un scan présent ➔ Vérifier l'injection du fichier dans le formulaire et son déplacement automatique dans `processed/`.
+* **Preuve Documentaire :** `SCR-OQ-SCAN-01-STUDIO.png`, `SCR-OQ-SCAN-01-HOTFOLDER.png`.
+* **Critères d'acceptation ALCOA+ :** Calcul déterministe de l'empreinte SHA-256 dès l'ingestion ; journalisation dans `scan_ingestion_logs` et `audit_logs` ; protection anti-path-traversal sur le Hot Folder ; modale conforme Mobile-First (`.mf-grid-2` / `.mf-grid-3`, `88dvh`, zéro boîte native).
+
+---
+
 ## 5. GESTION DES ANOMALIES, DÉVIATIONS & FICHES D'INCIDENT
 
 Tout écart constaté lors de l'exécution d'un test doit être consigné dans la fiche de déviation ci-dessous :
