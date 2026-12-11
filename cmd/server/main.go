@@ -37,12 +37,14 @@ func main() {
 	log.Printf("[Config] Port d'écoute : %d", cfg.Port)
 
 	// 1. Initialisation du stockage de fichiers (CAS dédupliqué SHA-256)
-	storageProvider, err := storage.NewLocalCASStorage(cfg.StoragePath)
+	localStorage, err := storage.NewLocalCASStorage(cfg.StoragePath)
 	if err != nil {
 		log.Fatalf("[FATAL] Échec d'initialisation du stockage : %v", err)
 	}
+	var storageProvider storage.StorageProvider = localStorage
+	var encStorage *storage.EncryptedCASStorage
+	var encKeyResolver *storage.DBEnvelopeKeyResolver
 	log.Printf("[Stockage] Répertoire CAS local actif : %s", cfg.StoragePath)
-	_ = storageProvider // sera injecté dans les services GED
 
 	// 2. Connexion à PostgreSQL
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -77,6 +79,7 @@ func main() {
 	var inspectionHandler *api.InspectionHandler
 	var anppDraftHandler *api.ANPPDraftHandler
 	var anppTemplateHandler *api.ANPPTemplateHandler
+	var encryptionHandler *api.EncryptionHandler
 
 	db, err = database.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -84,6 +87,25 @@ func main() {
 		log.Println("[INFO] Le serveur démarre en attente de la base de données (Setup / Diagnostics).")
 	} else {
 		defer db.Close()
+
+		// Jalon 2.12 : Chiffrement applicatif AES-256-GCM au repos (Enveloppe KEK/DEK par tenant)
+		if !strings.EqualFold(strings.TrimSpace(os.Getenv("STORAGE_ENCRYPTION_ENABLED")), "false") {
+			rawMasterKey := strings.TrimSpace(os.Getenv("STORAGE_MASTER_KEY"))
+			if rawMasterKey == "" {
+				rawMasterKey = strings.TrimSpace(os.Getenv("JWT_SECRET"))
+			}
+			if rawMasterKey == "" {
+				rawMasterKey = "sanad-default-dev-storage-master-key-2026"
+			}
+			if masterKeyBytes, mkErr := storage.ParseMasterKey(rawMasterKey); mkErr == nil {
+				if resolver, rErr := storage.NewDBEnvelopeKeyResolver(db.Pool, masterKeyBytes); rErr == nil {
+					encKeyResolver = resolver
+					encStorage = storage.NewEncryptedCASStorage(localStorage, resolver)
+					storageProvider = encStorage
+					log.Printf("[Stockage] Chiffrement AES-256-GCM au repos ACTIF (Enveloppe KEK/DEK, fp=%s)", resolver.MasterKeyFingerprint())
+				}
+			}
+		}
 
 		skipDemoSeed := strings.TrimSpace(os.Getenv("SILO_CONTROL_TOKEN")) != "" || strings.EqualFold(strings.TrimSpace(os.Getenv("SEED_DEMO_DATA")), "false")
 		if skipDemoSeed {
@@ -183,6 +205,7 @@ func main() {
 		}
 
 		superAdminHandler = api.NewSuperAdminHandler(db.Pool, storageProvider, auditService)
+		encryptionHandler = api.NewEncryptionHandler(db.Pool, encStorage, encKeyResolver, auditService, string(cfg.DeploymentMode))
 
 		// Indexation rétroactive FTS (Jalon 2.8) des documents GED existants
 		go func() {
@@ -423,6 +446,15 @@ func main() {
 				protected.With(api.RequirePermission(auditService, domain.PermUserManage)).Get("/api/v1/admin/permissions", adminHandler.ListPermissions)
 				protected.With(api.RequirePermission(auditService, domain.PermUserManage)).Get("/api/v1/admin/organization", adminHandler.GetOrganizationSettings)
 				protected.With(api.RequirePermission(auditService, domain.PermUserManage)).Put("/api/v1/admin/organization/settings", adminHandler.UpdateOrganizationSettings)
+			}
+
+			// Jalon 2.12 : Chiffrement GED AES-256-GCM, Rotation DEK & Séquestre Shamir 2/3
+			if encryptionHandler != nil {
+				protected.With(api.RequireAnyPermission(auditService, domain.PermUserManage, domain.PermDocApprovePDT)).Get("/api/v1/admin/security/encryption-status", encryptionHandler.GetEncryptionStatus)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermUserManage, domain.PermDocApprovePDT)).Post("/api/v1/admin/security/rotate-key", encryptionHandler.RotateKey)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermUserManage, domain.PermDocApprovePDT)).Post("/api/v1/admin/security/encrypt-existing", encryptionHandler.EncryptExistingFiles)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermUserManage, domain.PermDocApprovePDT)).Post("/api/v1/admin/security/shamir/generate", encryptionHandler.GenerateShamirShares)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermUserManage, domain.PermDocApprovePDT)).Post("/api/v1/admin/security/shamir/verify", encryptionHandler.VerifyShamirShares)
 			}
 
 			// Settings Réglementaires, Institutionnels & Barèmes Découplés par Tenant (Jalon 2.3)

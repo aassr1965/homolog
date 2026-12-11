@@ -1565,7 +1565,11 @@ window.escapeHTML = escapeHtml;
             document.getElementById("notify-icon").innerText = icon;
             document.getElementById("notify-body").innerHTML = contentHtml;
             document.getElementById("notify-btn-ok").innerText = btnText;
-            document.getElementById("modal-notify").classList.add("open");
+            const notifyOverlay = document.getElementById("modal-notify");
+            if (notifyOverlay) {
+                notifyOverlay.style.zIndex = "200040";
+                notifyOverlay.classList.add("open");
+            }
         }
 
         function _openUniversalDialog({ title, message, icon = "❓", confirmText = "Confirmer", cancelText = "Annuler", danger = false, isPrompt = false, defaultValue = "", placeholder = "" }) {
@@ -1575,6 +1579,7 @@ window.escapeHTML = escapeHtml;
                     resolve(isPrompt ? null : false);
                     return;
                 }
+                overlay.style.zIndex = "200050";
                 const titleEl = document.getElementById("udialog-title");
                 const iconEl = document.getElementById("udialog-icon");
                 const msgEl = document.getElementById("udialog-message");

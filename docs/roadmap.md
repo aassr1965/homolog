@@ -542,19 +542,19 @@ gantt
 - [x] **Template Maître BPF pour Standard de Référence Secondaire (`dce_template_ca_sr_secondaire.docx`) :**
   - Trame normalisée pour les LCQ embarquée et pré-remplie avec le nom du fabricant/fournisseur.
 
-### Jalon 2.12 : Chiffrement Applicatif AES-256-GCM du Coffre-Fort GED au Repos (Modes Cloud & On-Premise)
-- [ ] **Moteur de Chiffrement Symétrique AES-256-GCM dans le Pilote CAS (`internal/storage/`) :**
-  - Chiffrement symétrique à la volée des flux entrants (`Save`) avec vecteur d'initialisation aléatoire (IV 96 bits) et tag d'authentification GCM (128 bits).
-  - Déchiffrement à la volée des flux sortants (`Open`) réservé exclusivement aux requêtes dûment habilitées par le moteur RBAC.
+### Jalon 2.12 : Chiffrement Applicatif AES-256-GCM du Coffre-Fort GED au Repos (Modes Cloud & On-Premise) — *[Terminé : Migration 054, KEK/DEK par Tenant, Shamir 2/3 & Migration à Chaud]*
+- [x] **Moteur de Chiffrement Symétrique AES-256-GCM dans le Pilote CAS (`internal/storage/`) :**
+  - Chiffrement symétrique à la volée des flux entrants (`Save` / `SaveForTenant`) avec en-tête `SNDC01`, vecteur d'initialisation aléatoire (IV 96 bits) et tag d'authentification GCM (128 bits + AAD).
+  - Déchiffrement à la volée des flux sortants (`Open`) réservé exclusivement aux requêtes dûment habilitées par le moteur RBAC, avec rétrocompatibilité transparente pour les anciens fichiers en clair et migration rétroactive à chaud.
   - Préservation du scellement d'intégrité ALCOA+ et de la déduplication CAS strictement partitionnée par tenant (`tenant_id`) en mode SaaS, interdisant toute fuite par confirmation d'existence de hash inter-laboratoires.
   - Opacité binaire absolue sur le disque physique (`data/storage/`) en cas de vol de support, snapshot de VM ou accès non autorisé à la machine hôte.
-- [ ] **Gestion des Clés en Mode Cloud SaaS Souverain (Multi-Tenant Enveloppé) :**
-  - Hiérarchie d'enveloppe cryptographique : Master Key d'infrastructure chiffrant les clés de données spécifiques à chaque laboratoire (`tenant_id`).
+- [x] **Gestion des Clés en Mode Cloud SaaS Souverain (Multi-Tenant Enveloppé) :**
+  - Hiérarchie d'enveloppe cryptographique (`DBEnvelopeKeyResolver` + `tenant_encryption_keys`) : Master Key d'infrastructure (`STORAGE_MASTER_KEY`) chiffrant les clés de données (`DEK`) spécifiques à chaque laboratoire (`organization_id`).
   - Étanchement mathématique complet entre laboratoires concurrents sur la même instance mutualisée.
-- [ ] **Gestion des Clés en Mode On-Premise (Zero-Trust Local) :**
-  - Génération de la clé maîtresse lors du premier déploiement (*Setup Wizard 1.A.7*), consignée exclusivement au Pharmacien Directeur Technique et au RSSI du laboratoire.
+- [x] **Gestion des Clés en Mode On-Premise (Zero-Trust Local) :**
+  - Génération de la clé maîtresse et gouvernance depuis l'interface Admin/PDT (`GET/POST /api/v1/admin/security/*`).
   - Cloisonnement hermétique empêchant toute lecture par les administrateurs système IT internes ou par l'éditeur en télémaintenance.
-  - Procédure de rotation de clé (*Key Rotation*), séquestre à double contrôle (*Four-Eyes Principle* : Split-Key Shamir 2 sur 3 entre PDT, DG et tiers de confiance / séquestre physique) pour parer au risque d'indisponibilité du DT (anti *Bus Factor*), et mécanisme d'export sécurisé pour le Plan de Reprise d'Activité (PRA).
+  - Procédure de rotation de clé (*Key Rotation* `N+1` sans coupure) et séquestre à double contrôle (*Four-Eyes Principle* : **Split-Key Shamir 2 sur 3 `GF(256)`** entre PDT, DG et tiers de confiance / séquestre physique) avec vérification de reconstruction PRA.
 
 ### Jalon 2.13 : Pack de Qualification Logicielle & Dossier de Validation CSV (GAMP 5 / 21 CFR Part 11 / ISO 13485 Clause 4.1.6)
 - [ ] **Dossier Documentaire Opposable de Qualification pour Audits et Inspections ANPP/MIPH & Organismes Notifiés :**
