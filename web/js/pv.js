@@ -13,9 +13,11 @@ function updatePVToolbar() {
     if (!tb) return;
     tb.innerHTML = `
         <button class="btn-pill btn-primary" onclick="openNewPVICSRModal()">➕ Déclarer un ICSR</button>
+        <button class="btn-pill" onclick="switchPVTab('rmp')">🛡️ PGR / MMR / ▼</button>
+        <button class="btn-pill" onclick="switchPVTab('psur')">📅 PBRER / PSUR</button>
+        <button class="btn-pill" onclick="switchPVTab('signals')">📡 Signaux / PSE / DHPC</button>
         <button class="btn-pill" onclick="switchPVTab('qppv')">👤 QPPV &amp; PSMF</button>
         <button class="btn-pill" onclick="switchPVTab('zero')">📋 Évènements Zéro</button>
-        <button class="btn-pill" onclick="window.open('/api/v1/pv/psmf/summary', '_blank')">🖨️ Résumé PSMF (ES-PV-03)</button>
         <button class="btn-pill" onclick="initPVDashboard()">🔄 Actualiser</button>
         <div style="margin-left:auto; font-size:11px; color:var(--text-muted);" id="pv-toolbar-meta">
             Référentiel : <strong style="color:var(--accent-blue);">BPPV v2.0 (Arrêté 10/09/2025) · CNPM</strong>
@@ -31,6 +33,21 @@ function renderPVTree() {
             <span class="chevron">🚨</span>
             <span>Registre ICSR &amp; E2B(R3)</span>
             <span class="count-badge req" id="pv-tree-icsr-count">CNPM</span>
+        </div>
+        <div class="tree-node ${currentPVTab === 'rmp' ? 'selected' : ''}" onclick="switchPVTab('rmp')">
+            <span class="chevron">🛡️</span>
+            <span>PGR, MMR/PPG &amp; Triangle Noir ▼</span>
+            <span class="count-badge ok">3 Modèles</span>
+        </div>
+        <div class="tree-node ${currentPVTab === 'psur' ? 'selected' : ''}" onclick="switchPVTab('psur')">
+            <span class="chevron">📅</span>
+            <span>PBRER / PSUR &amp; DSUR</span>
+            <span class="count-badge ok">ES-PV-04</span>
+        </div>
+        <div class="tree-node ${currentPVTab === 'signals' ? 'selected' : ''}" onclick="switchPVTab('signals')">
+            <span class="chevron">📡</span>
+            <span>Signaux, PSE, DHPC &amp; PASS</span>
+            <span class="count-badge warn">ES-PV-05</span>
         </div>
         <div class="tree-node ${currentPVTab === 'qppv' ? 'selected' : ''}" onclick="switchPVTab('qppv')">
             <span class="chevron">👤</span>
@@ -59,6 +76,12 @@ async function switchPVTab(tab) {
         await loadPVQPPVAndPSMFView();
     } else if (currentPVTab === 'zero') {
         await loadPVZeroReportsView();
+    } else if (currentPVTab === 'rmp') {
+        await loadPVRMPView();
+    } else if (currentPVTab === 'psur') {
+        await loadPVPSURView();
+    } else if (currentPVTab === 'signals') {
+        await loadPVSignalsView();
     } else {
         await loadPVICSRView();
     }
@@ -593,6 +616,229 @@ async function submitPVZeroReport() {
     window.open(`/api/v1/pv/zero-reports/${data.id}/print`, '_blank');
     await loadPVZeroReportsView();
 }
+
+// --- LOT 2 : PGR / MMR / PPG / Triangle Noir ▼ ---
+async function loadPVRMPView() {
+    const container = document.getElementById('doc-tbody')?.closest('.table-container') || document.getElementById('explorer-main');
+    const res = await fetch('/api/v1/pv/rmp');
+    const data = res.ok ? await res.json() : { rmps: [] };
+    if (!container) return;
+    container.innerHTML = `
+        <div style="padding:14px; display:flex; flex-direction:column; gap:14px;">
+            <div style="padding:14px; border-radius:10px; border:1px solid var(--border-color); background:var(--bg-surface);">
+                <h4 style="margin:0 0 10px 0;">🛡️ Nouveau PGR (7 Parties / 3 Modèles CNPM), MMR / PPG &amp; Triangle Noir (▼)</h4>
+                <div class="mf-grid-3">
+                    <div><label>Spécialité *</label><input id="pv-rmp-prod" placeholder="ex: SANAD-TERATOGENE 10mg" style="width:100%;padding:8px;"></div>
+                    <div><label>DCI / N° DE</label><input id="pv-rmp-dci" placeholder="ex: Isotrétinoïne" style="width:100%;padding:8px;"></div>
+                    <div>
+                        <label>Modèle CNPM (BPPV v2.0)</label>
+                        <select id="pv-rmp-model" style="width:100%;padding:8px;">
+                            <option value="PRESENTATION_ALGERIENNE">Présentation Algérienne d'un PGR UE/Mondial</option>
+                            <option value="FORMAT_INTEGRE">PGR Format Intégré (7 Parties)</option>
+                            <option value="GENERIQUE_ABREGE">PGR Générique Format Abrégé</option>
+                            <option value="JUSTIFICATION_ABSENCE">Justification d'absence de PGR</option>
+                        </select>
+                    </div>
+                </div>
+                <div style="display:flex; gap:14px; flex-wrap:wrap; margin-top:10px; font-size:12.5px;">
+                    <label><input type="checkbox" id="pv-rmp-mmr"> 📚 MMRs (Matériel éducatif AR+FR ≥ 60j CNPM)</label>
+                    <label><input type="checkbox" id="pv-rmp-ppg"> 🤰 PPG (Prescription ≤ 30j &amp; Registre +3 mois)</label>
+                    <label><input type="checkbox" id="pv-rmp-bt"> ▼ Triangle Noir Inversé (Surveillance 5 ans post-01/07/2025)</label>
+                </div>
+                <div class="mf-grid-3" style="margin-top:8px;">
+                    <div><label>Date Dépôt MMR CNPM</label><input id="pv-rmp-dep" type="date" style="width:100%;padding:8px;"></div>
+                    <div><label>Date Diffusion Prévue MMR (≥ +60j)</label><input id="pv-rmp-diff" type="date" style="width:100%;padding:8px;"></div>
+                    <div style="display:flex; align-items:flex-end;"><button class="btn-pill btn-primary" onclick="submitPVRMP()">💾 Enregistrer PGR</button></div>
+                </div>
+            </div>
+            <div class="table-scroll-x">
+                <table class="data-table">
+                    <thead><tr><th>Code PGR</th><th>Produit</th><th>Modèle CNPM</th><th>MMRs / PPG</th><th>Triangle Noir ▼</th><th>Statut</th></tr></thead>
+                    <tbody>
+                        ${(data.rmps || []).length === 0 ? '<tr><td colspan="6" style="text-align:center;color:var(--text-dim);">Aucun PGR enregistré.</td></tr>' :
+                        (data.rmps || []).map(x => `<tr>
+                            <td><strong>${escapeHTML(x.rmp_code)}</strong></td>
+                            <td>${escapeHTML(x.product_name)}<br><small style="color:var(--text-dim);">${escapeHTML(x.inn_dci || '')}</small></td>
+                            <td>${escapeHTML(x.cnpm_model_type)}</td>
+                            <td>${x.has_mmrs ? '📚 MMRs AR+FR ' : ''}${x.has_ppg ? `🤰 PPG (≤${x.ppg_max_prescription_days}j/+${x.ppg_pregnancy_followup_months}m)` : '—'}</td>
+                            <td>${x.is_black_triangle ? `<strong>▼ Actif</strong> (jusqu'au ${escapeHTML(x.black_triangle_end_date || '—')})` : '—'}</td>
+                            <td><span class="badge-status ok">${escapeHTML(x.status)}</span></td>
+                        </tr>`).join('')}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    `;
+}
+
+async function submitPVRMP() {
+    const res = await fetch('/api/v1/pv/rmp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            product_name: (document.getElementById('pv-rmp-prod')?.value || '').trim(),
+            inn_dci: (document.getElementById('pv-rmp-dci')?.value || '').trim(),
+            cnpm_model_type: document.getElementById('pv-rmp-model')?.value || 'PRESENTATION_ALGERIENNE',
+            has_mmrs: !!document.getElementById('pv-rmp-mmr')?.checked,
+            mmr_bilingual_ar_fr: true,
+            mmr_cnpm_deposit_date: document.getElementById('pv-rmp-dep')?.value || null,
+            mmr_planned_diff_date: document.getElementById('pv-rmp-diff')?.value || null,
+            has_ppg: !!document.getElementById('pv-rmp-ppg')?.checked,
+            ppg_max_prescription_days: 30,
+            ppg_pregnancy_followup_months: 3,
+            is_black_triangle: !!document.getElementById('pv-rmp-bt')?.checked
+        })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { showToast(data.error || 'Erreur PGR', 'error'); return; }
+    showToast(`✅ PGR ${data.rmp_code} enregistré`, 'success');
+    await loadPVRMPView();
+}
+
+// --- LOT 2 : PBRER / PSUR & DSUR (ES-PV-04) ---
+async function loadPVPSURView() {
+    const container = document.getElementById('doc-tbody')?.closest('.table-container') || document.getElementById('explorer-main');
+    const res = await fetch('/api/v1/pv/psur');
+    const data = res.ok ? await res.json() : { psurs: [] };
+    if (!container) return;
+    container.innerHTML = `
+        <div style="padding:14px; display:flex; flex-direction:column; gap:14px;">
+            <div style="padding:14px; border-radius:10px; border:1px solid var(--border-color); background:var(--bg-surface);">
+                <h4 style="margin:0 0 10px 0;">📅 Planifier PBRER / PSUR (ICH-E2C(R2) — 20 sections + Annexe Algérie) ou DSUR (MIPh)</h4>
+                <div class="mf-grid-3">
+                    <div>
+                        <label>Type de Rapport</label>
+                        <select id="pv-psur-kind" style="width:100%;padding:8px;">
+                            <option value="PBRER_PSUR">PBRER / PSUR (ANPP / CNPM)</option>
+                            <option value="DSUR_MIPH">DSUR Annuel Essais Cliniques (MIPh)</option>
+                        </select>
+                    </div>
+                    <div><label>Spécialité *</label><input id="pv-psur-prod" placeholder="ex: SANAD-CARDIO 50mg" style="width:100%;padding:8px;"></div>
+                    <div><label>Date DLP (Data Lock Point) *</label><input id="pv-psur-dlp" type="date" style="width:100%;padding:8px;"></div>
+                </div>
+                <div class="mf-grid-3" style="margin-top:8px;">
+                    <div>
+                        <label>Intervalle (Calcul Auto +70j / +90j)</label>
+                        <select id="pv-psur-int" style="width:100%;padding:8px;">
+                            <option value="6">6 mois (Semestriel 2 ans → DLP + 70j)</option>
+                            <option value="12">12 mois (Annuel 2 ans → DLP + 70j)</option>
+                            <option value="36">36 mois (Triennal → DLP + 90j)</option>
+                        </select>
+                    </div>
+                    <div style="display:flex; align-items:center;"><label><input type="checkbox" id="pv-psur-dz" checked> Annexe Nationale Algérie incluse</label></div>
+                    <div style="display:flex; align-items:flex-end;"><button class="btn-pill btn-primary" onclick="submitPVPSUR()">💾 Créer &amp; Calculer Échéance</button></div>
+                </div>
+            </div>
+            <div class="table-scroll-x">
+                <table class="data-table">
+                    <thead><tr><th>Type</th><th>Produit</th><th>DLP</th><th>Échéance Dépôt</th><th>Annexe Algérie</th><th>ES-PV-04</th></tr></thead>
+                    <tbody>
+                        ${(data.psurs || []).length === 0 ? '<tr><td colspan="6" style="text-align:center;color:var(--text-dim);">Aucun PBRER/PSUR planifié.</td></tr>' :
+                        (data.psurs || []).map(x => `<tr>
+                            <td><strong>${escapeHTML(x.report_kind)}</strong></td>
+                            <td>${escapeHTML(x.product_name)} (${x.interval_months}m)</td>
+                            <td>${escapeHTML(x.dlp_date)}</td>
+                            <td><strong>${escapeHTML(x.submission_due_date)}</strong></td>
+                            <td>${x.algeria_annex_completed ? '✅ Complète' : '⏳ En cours'}</td>
+                            <td><button class="btn-pill" onclick="window.open('/api/v1/pv/psur/${x.id}/print','_blank')">🖨️ ES-PV-04</button></td>
+                        </tr>`).join('')}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    `;
+}
+
+async function submitPVPSUR() {
+    const res = await fetch('/api/v1/pv/psur', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            report_kind: document.getElementById('pv-psur-kind')?.value || 'PBRER_PSUR',
+            product_name: (document.getElementById('pv-psur-prod')?.value || '').trim(),
+            dlp_date: document.getElementById('pv-psur-dlp')?.value || '',
+            interval_months: parseInt(document.getElementById('pv-psur-int')?.value || '6', 10),
+            algeria_annex_completed: !!document.getElementById('pv-psur-dz')?.checked,
+            sections_completed_count: 20
+        })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { showToast(data.error || 'Erreur PSUR', 'error'); return; }
+    showToast(`✅ Rapport planifié — Échéance légale : ${data.submission_due_date}`, 'success');
+    await loadPVPSURView();
+}
+
+// --- LOT 2 : Signaux (<=45j), PSE (<=5j ouvrables), DHPC AR+FR (ES-PV-05), PASS & Audits ---
+async function loadPVSignalsView() {
+    const container = document.getElementById('doc-tbody')?.closest('.table-container') || document.getElementById('explorer-main');
+    const res = await fetch('/api/v1/pv/signals');
+    const data = res.ok ? await res.json() : { items: [] };
+    if (!container) return;
+    container.innerHTML = `
+        <div style="padding:14px; display:flex; flex-direction:column; gap:14px;">
+            <div style="padding:14px; border-radius:10px; border:1px solid var(--border-color); background:var(--bg-surface);">
+                <h4 style="margin:0 0 10px 0;">📡 Signaux (≤45j), PSE/ESI (≤5j ouvrables), DHPC Bilingue AR+FR (ES-PV-05), PASS &amp; Audits PV</h4>
+                <div class="mf-grid-3">
+                    <div>
+                        <label>Catégorie BPPV v2.0</label>
+                        <select id="pv-sig-type" style="width:100%;padding:8px;">
+                            <option value="SIGNAL">Signal de Sécurité (≤ 45j calendaires)</option>
+                            <option value="PSE_ESI">Problème de Sécurité Émergent — PSE/ESI (≤ 5j ouvrables)</option>
+                            <option value="DHPC">DHPC — Communication Bilingue AR+FR (ES-PV-05)</option>
+                            <option value="PASS_STUDY">Étude PASS (Protocole 13 pts, rapport ≤ 12 mois)</option>
+                            <option value="PV_AUDIT">Audit PV (Stratégique / Tactique / Opérationnel)</option>
+                        </select>
+                    </div>
+                    <div><label>Produit *</label><input id="pv-sig-prod" placeholder="ex: SANAD-MAB 100mg" style="width:100%;padding:8px;"></div>
+                    <div><label>Intitulé *</label><input id="pv-sig-title" placeholder="ex: Risque d'hépatotoxicité sévère" style="width:100%;padding:8px;"></div>
+                </div>
+                <div class="mf-grid-2" style="margin-top:8px;">
+                    <div><label>Texte DHPC Français (obligatoire si DHPC)</label><textarea id="pv-sig-fr" rows="2" style="width:100%;padding:8px;"></textarea></div>
+                    <div><label>النص العربي للـ DHPC (إجباري)</label><textarea id="pv-sig-ar" rows="2" dir="rtl" style="width:100%;padding:8px;"></textarea></div>
+                </div>
+                <div style="margin-top:10px;"><button class="btn-pill btn-primary" onclick="submitPVSignal()">💾 Enregistrer &amp; Calculer Délai Légal</button></div>
+            </div>
+            <div class="table-scroll-x">
+                <table class="data-table">
+                    <thead><tr><th>Réf / Type</th><th>Produit &amp; Intitulé</th><th>Date</th><th>Échéance Légale</th><th>Action</th></tr></thead>
+                    <tbody>
+                        ${(data.items || []).length === 0 ? '<tr><td colspan="5" style="text-align:center;color:var(--text-dim);">Aucun signal, PSE, DHPC ou étude PASS enregistré.</td></tr>' :
+                        (data.items || []).map(x => `<tr>
+                            <td><strong>${escapeHTML(x.ref_code)}</strong><br><small>${escapeHTML(x.record_type)}</small></td>
+                            <td><strong>${escapeHTML(x.product_name)}</strong> — ${escapeHTML(x.title)}</td>
+                            <td>${escapeHTML(x.event_date)}</td>
+                            <td><strong>${escapeHTML(x.due_date || '—')}</strong></td>
+                            <td>${x.record_type === 'DHPC' ? `<button class="btn-pill" onclick="window.open('/api/v1/pv/signals/${x.id}/dhpc-print','_blank')">🖨️ ES-PV-05 AR+FR</button>` : `<span class="badge-status ok">${escapeHTML(x.status)}</span>`}</td>
+                        </tr>`).join('')}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    `;
+}
+
+async function submitPVSignal() {
+    const res = await fetch('/api/v1/pv/signals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            record_type: document.getElementById('pv-sig-type')?.value || 'SIGNAL',
+            product_name: (document.getElementById('pv-sig-prod')?.value || '').trim(),
+            title: (document.getElementById('pv-sig-title')?.value || '').trim(),
+            detection_method: 'ROR',
+            dhpc_text_fr: (document.getElementById('pv-sig-fr')?.value || '').trim(),
+            dhpc_text_ar: (document.getElementById('pv-sig-ar')?.value || '').trim()
+        })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { showToast(data.error || 'Erreur enregistrement', 'error'); return; }
+    showToast(`✅ ${data.ref_code} enregistré${data.due_date ? ' — Échéance : ' + data.due_date : ''}`, 'success');
+    await loadPVSignalsView();
+}
+
+window.submitPVRMP = submitPVRMP;
+window.submitPVPSUR = submitPVPSUR;
+window.submitPVSignal = submitPVSignal;
 
 window.initPVDashboard = initPVDashboard;
 window.switchPVTab = switchPVTab;

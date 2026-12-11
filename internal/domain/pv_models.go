@@ -138,3 +138,79 @@ type PVZeroReport struct {
 	SubmittedByName     string    `json:"submitted_by_name"`
 	SubmittedAt         time.Time `json:"submitted_at"`
 }
+
+// PVRMPPlan représente un Plan de Gestion des Risques (PGR — 7 Parties / 3 Modèles CNPM), MMR/PPG & Triangle Noir (▼).
+type PVRMPPlan struct {
+	ID                       uuid.UUID         `json:"id"`
+	OrganizationID           uuid.UUID         `json:"organization_id"`
+	RMPCode                  string            `json:"rmp_code"`
+	ProductName              string            `json:"product_name"`
+	INNDCI                   string            `json:"inn_dci"`
+	DENumber                 string            `json:"de_number"`
+	VersionLabel             string            `json:"version_label"`
+	CNPMModelType            string            `json:"cnpm_model_type"`
+	SubmissionCircuit        string            `json:"submission_circuit"`
+	Parts                    map[string]string `json:"parts"`
+	HasMMRs                  bool              `json:"has_mmrs"`
+	MMRBilingualARFR         bool              `json:"mmr_bilingual_ar_fr"`
+	MMRCNPMDepositDate       *string           `json:"mmr_cnpm_deposit_date,omitempty"`
+	MMRPlannedDiffDate       *string           `json:"mmr_planned_diff_date,omitempty"`
+	HasPatientCard           bool              `json:"has_patient_card"`
+	HasControlledAccess      bool              `json:"has_controlled_access"`
+	HasPPG                   bool              `json:"has_ppg"`
+	PPGMaxPrescriptionDays   int               `json:"ppg_max_prescription_days"`
+	PPGPregnancyFollowupM    int               `json:"ppg_pregnancy_followup_months"`
+	IsBlackTriangle          bool              `json:"is_black_triangle"`
+	BlackTriangleStartDate   *string           `json:"black_triangle_start_date,omitempty"`
+	BlackTriangleEndDate     *string           `json:"black_triangle_end_date,omitempty"`
+	RCPNoticeMentionVerified bool              `json:"rcp_notice_mention_verified"`
+	Status                   string            `json:"status"`
+	CreatedAt                time.Time         `json:"created_at"`
+}
+
+// PVPSURReport représente un PBRER/PSUR (ICH-E2C(R2) — ES-PV-04) ou DSUR annuel (ICH-E2F MIPh).
+type PVPSURReport struct {
+	ID                    uuid.UUID  `json:"id"`
+	OrganizationID        uuid.UUID  `json:"organization_id"`
+	ReportKind            string     `json:"report_kind"` // PBRER_PSUR | DSUR_MIPH
+	ProductName           string     `json:"product_name"`
+	INNDCI                string     `json:"inn_dci"`
+	DENumber              string     `json:"de_number"`
+	PeriodicityRule       string     `json:"periodicity_rule"`
+	IntervalMonths        int        `json:"interval_months"`
+	DLPDate               string     `json:"dlp_date"`
+	SubmissionDueDate     string     `json:"submission_due_date"`
+	EUAlignedDate         *string    `json:"eu_aligned_date,omitempty"`
+	AlgeriaAnnexCompleted bool       `json:"algeria_annex_completed"`
+	SectionsCompletedCnt  int        `json:"sections_completed_count"`
+	SummaryConclusions    string     `json:"summary_conclusions"`
+	Status                string     `json:"status"`
+	SubmittedAt           *time.Time `json:"submitted_at,omitempty"`
+	AuthorityAckRef       string     `json:"authority_ack_ref"`
+	CreatedAt             time.Time  `json:"created_at"`
+}
+
+// PVSignalOrEvent représente un Signal (<=45j), PSE/ESI (<=5j ouvrables), DHPC AR+FR (ES-PV-05), PASS ou Audit PV.
+type PVSignalOrEvent struct {
+	ID                  uuid.UUID  `json:"id"`
+	OrganizationID      uuid.UUID  `json:"organization_id"`
+	RecordType          string     `json:"record_type"` // SIGNAL | PSE_ESI | DHPC | PASS_STUDY | PV_AUDIT
+	RefCode             string     `json:"ref_code"`
+	ProductName         string     `json:"product_name"`
+	Title               string     `json:"title"`
+	Description         string     `json:"description"`
+	DetectionMethod     string     `json:"detection_method"`
+	EventDate           string     `json:"event_date"`
+	DueDate             *string    `json:"due_date,omitempty"`
+	SERRequired         bool       `json:"ser_required"`
+	DHPCTextFR          string     `json:"dhpc_text_fr"`
+	DHPCTextAR          string     `json:"dhpc_text_ar"`
+	CNPMValidated       bool       `json:"cnpm_validated"`
+	PASSProtocol13PtsOK bool       `json:"pass_protocol_13pts_ok"`
+	AuditHorizon        string     `json:"audit_horizon"`
+	FindingSeverity     string     `json:"finding_severity"`
+	Status              string     `json:"status"`
+	SubmittedAt         *time.Time `json:"submitted_at,omitempty"`
+	CNPMAckRef          string     `json:"cnpm_ack_ref"`
+	CreatedAt           time.Time  `json:"created_at"`
+}

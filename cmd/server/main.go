@@ -826,6 +826,15 @@ func main() {
 				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/pv/zero-reports", pvHandler.ListZeroReports)
 				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocApprovePDT)).Post("/api/v1/pv/zero-reports", pvHandler.CreateZeroReport)
 				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/pv/zero-reports/{id}/print", pvHandler.RenderZeroReport)
+				// Lot 2 : PGR/MMR/PPG/Triangle Noir, PBRER/PSUR/DSUR (ES-PV-04), Signaux/PSE/DHPC (ES-PV-05)/PASS/Audits
+				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/pv/rmp", pvHandler.ListRMPs)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocApprovePDT)).Post("/api/v1/pv/rmp", pvHandler.CreateRMP)
+				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/pv/psur", pvHandler.ListPSURs)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocApprovePDT)).Post("/api/v1/pv/psur", pvHandler.CreatePSUR)
+				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/pv/psur/{id}/print", pvHandler.RenderPSURHTML)
+				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/pv/signals", pvHandler.ListSignalsAndEvents)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocApprovePDT)).Post("/api/v1/pv/signals", pvHandler.CreateSignalOrEvent)
+				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/pv/signals/{id}/dhpc-print", pvHandler.RenderDHPCHTML)
 			}
 
 			// Inspections Réglementaires (LD-DVIV04/V01), CAPA & Statuts DE/DH
