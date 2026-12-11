@@ -865,8 +865,8 @@ async function openGEDEncryptionModal() {
                     </div>
                     <div style="padding:10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-surface);">
                         <div style="font-size:10px; color:var(--text-dim); text-transform:uppercase;">Clé DEK Laboratoire</div>
-                        <div style="font-weight:700; margin-top:4px;">Version active : v${st.active_key_version || 1} (${st.keys_count || 0} version(s) en historique)</div>
-                        <div style="font-size:11px; color:var(--text-dim); margin-top:2px;">Séquestre Shamir 2/3 : ${shamirLabel}</div>
+                        <div style="font-weight:700; margin-top:4px;">Version active : ${st.active_key_version > 0 ? 'v' + st.active_key_version : 'v0 (auto au 1er dépôt)'} (${st.keys_count || 0} version(s) en historique)</div>
+                        <div style="font-size:11px; color:var(--text-dim); margin-top:2px;">Séquestre Shamir 2/3 : <span id="ged-shamir-status-label">${shamirLabel}</span></div>
                     </div>
                 </div>
 
@@ -985,6 +985,8 @@ async function handleGenerateShamirShares() {
         </div>
         <div style="display:flex; flex-direction:column; gap:8px;">${cards}</div>
     `;
+    const statusLbl = document.getElementById('ged-shamir-status-label');
+    if (statusLbl) statusLbl.textContent = `✅ Initialisé le ${new Date().toLocaleString('fr-FR')}`;
     showToast('3 parts Shamir 2-sur-3 générées (trace STORAGE_SHAMIR_INITIALIZED)', 'success');
 }
 
