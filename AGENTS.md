@@ -45,3 +45,16 @@
 > 1. Utiliser systématiquement la structure standard `.modal-overlay > .modal > .modal-header` afin que l'initialiseur global (`initAllMovableResizableModals` + `openModal`) rende automatiquement la fenêtre déplaçable et redimensionnable.
 > 2. Ne jamais verrouiller `position` ou `overflow` d'une manière qui empêche le déplacement ou le redimensionnement sur ordinateur.
 
+## 6. Règle Permanente : Ergonomie UI — Conception Mobile-First Obligatoire
+> [!IMPORTANT]
+> **Règle d'interface utilisateur (Responsive / Mobile-First) :**
+> Tout nouveau composant, écran, formulaire, tableau ou modale doit être conçu **Mobile-First** (priorité aux écrans `360px` / `390px`, puis enrichissement progressif `min-width: 768px` / `1024px` / `1280px`) avec **zéro débordement horizontal**.
+>
+> **Consignes obligatoires pour tout développement frontend (`web/css/`, `web/js/`, `web/*.html`) :**
+> 1. **Grilles responsives :** interdiction d'utiliser `style="display:grid; grid-template-columns:1fr 1fr;"` en dur ; utiliser les classes Mobile-First `.mf-grid-2`, `.mf-grid-3`, `.mf-kpi-grid` (1 colonne par défaut sur mobile, multi-colonnes à `>= 768px`).
+> 2. **Unités & zones sûres :** privilégier `100dvh` / `88dvh` et `env(safe-area-inset-bottom)` plutôt que `100vh` ; éviter les `min-width` rigides sur les conteneurs et modales.
+> 3. **Tableaux & listes :** tout tableau injecté dans `#doc-tbody` bénéficie automatiquement des cartes mobiles libellées (`SanadUI.syncTableLabels()` + `data-card-mode="labeled"`) ; tout tableau large dédié doit être encapsulé dans `.table-scroll-x`.
+> 4. **Accessibilité tactile & anti-zoom iOS :** champs de saisie à `16px` sur mobile (`<= 768px`), cibles tactiles confortables (`>= 38px`), en-têtes/barres d'actions avec `flex-wrap: wrap` ou défilement horizontal fluide.
+> 5. **Détection viewport JS :** utiliser le helper centralisé `window.SanadUI` (`isMobile()`, `isTabletOrBelow()`, `isCompactLaptop()`, `isWideDesktop()`) plutôt que des tests `window.innerWidth` dispersés.
+
+

@@ -769,6 +769,21 @@ Sur la mire de connexion, une boîte interactive intitulée **« ⚡ Comptes de 
 
 ---
 
+### OQ-SEC-ENC-01 — Chiffrement Applicatif GED AES-256-GCM au Repos, Rotation DEK & Séquestre Shamir 2-sur-3
+* **Référence CDC :** Jalon 2.12 (`054_ged_encryption_keys.sql`, `internal/storage/encryption.go`, `internal/storage/shamir.go`, `internal/storage/db_key_resolver.go`, `/api/v1/admin/security/*`, `web/js/admin.js`).
+* **Objectif :** Vérifier le chiffrement transparent AES-256-GCM (IV 96 bits + tag GCM 128 bits + en-tête `SNDC01`) de tous les nouveaux documents GED sur disque, la rétrocompatibilité et la migration à chaud des anciens fichiers en clair, la rotation de clé DEK par tenant sans coupure, et la cérémonie de séquestre Shamir 2-sur-3 (PDT / DG / Séquestre).
+* **Données d'entrée :** Compte `directeur_technique` ou `admin_lab`, document PDF déposé en GED, ancien fichier CAS en clair (pour test rétroactif), motif de rotation `"Rotation annuelle PSSI"`.
+* **Étapes de test pas-à-pas (« Click-by-Click ») :**
+  1. Déposer un document PDF en GED puis inspecter le fichier physique correspondant sous `data/storage/tenants/<org_id>/...` ➔ Vérifier que le fichier débute par `SNDC01` et ne contient aucun texte en clair, tandis que l'aperçu/téléchargement applicatif restitue le PDF intact et que le SHA-256 ALCOA+ correspond au fichier d'origine.
+  2. Ouvrir **Administration Laboratoire ➔ Politiques BPF & PSSI ➔ Carte 5 (« 🔐 Gérer Chiffrement & Clés »)** ➔ Vérifier l'ouverture de la modale Mobile-First déplaçable/redimensionnable affichant `🟢 ACTIF — AES-256-GCM`, l'empreinte KEK, la version DEK active et les compteurs disque (`Total`, `Chiffrés SNDC01`, `Anciens en clair`).
+  3. Cliquer sur **« 🔄 Rotation Clé DEK (N+1) »** ➔ Saisir le motif obligatoire (`showPromptModal`) ➔ Vérifier le passage à la version `v2`, la trace `STORAGE_KEY_ROTATED` en Audit Trail et la lisibilité intacte des documents chiffrés en `v1`.
+  4. Cliquer sur **« 🔒 Chiffrer les fichiers en clair »** ➔ Confirmer (`showConfirmModal`) ➔ Vérifier le passage du compteur `Anciens en clair` à `0` et la trace `STORAGE_RETROACTIVE_ENCRYPTION`.
+  5. Cliquer sur **« 🗝️ Cérémonie Shamir 2-sur-3 »** ➔ Confirmer ➔ Vérifier l'affichage des 3 parts indépendantes (`PDT`, `DG`, `Séquestre`) et le téléchargement `.key.txt`. Copier **Part #1** et **Part #3** dans la zone **« ✅ Tester / Vérifier 2 Parts Shamir »** puis cliquer sur **« 🔍 Vérifier la reconstruction 2-sur-3 »** ➔ Vérifier le toast vert de validation (`valid: true`).
+* **Preuve Documentaire :** `SCR-OQ-SEC-ENC-01-STATUS.png`, `SCR-OQ-SEC-ENC-01-SHAMIR.png`.
+* **Critères d'acceptation ALCOA+ :** Opacité binaire absolue sur disque (`SNDC01`) ; détection immédiate d'altération d'un seul octet par AES-GCM ; aucune part Shamir ni clé en clair enregistrée en base ou dans les logs ; journalisation `STORAGE_KEY_ROTATED`, `STORAGE_RETROACTIVE_ENCRYPTION` et `STORAGE_SHAMIR_INITIALIZED` ; modale conforme Mobile-First (`.mf-grid-2` / `.mf-grid-3`, zéro boîte native).
+
+---
+
 ## 5. GESTION DES ANOMALIES, DÉVIATIONS & FICHES D'INCIDENT
 
 Tout écart constaté lors de l'exécution d'un test doit être consigné dans la fiche de déviation ci-dessous :

@@ -83,10 +83,6 @@ const mockAuditTrail = [
             const screenApp = document.getElementById('screen-app');
             if (screenApp && screenApp.style.display !== 'none') {
                 if (isSessionTimedOut()) {
-                    const timeoutModal = document.getElementById('modal-session-timeout');
-                    if (timeoutModal && timeoutModal.contains(e.target)) {
-                        return; // Laisser passer le clic sur le bouton de redirection
-                    }
                     e.preventDefault();
                     e.stopPropagation();
                     showSessionTimeoutModal('navigation');
@@ -426,39 +422,12 @@ const mockAuditTrail = [
         }
 
         function showSessionTimeoutModal(triggerType, customMessage) {
-            isSessionExpiredState = true;
-            let modal = document.getElementById("modal-session-timeout");
-            if (!modal) return;
-
-            const savedName = (currentUser ? `${currentUser.first_name || ''} ${currentUser.last_name || ''}`.trim() : '') || localStorage.getItem("sanad_user_name") || "Collaborateur Habilité";
-            const savedEmail = (currentUser && currentUser.email) || localStorage.getItem("sanad_user_email") || "Session Nominative BPF";
-
-            const nameEl = document.getElementById("session-timeout-user-name");
-            const emailEl = document.getElementById("session-timeout-user-email");
-            if (nameEl) nameEl.innerText = savedName;
-            if (emailEl) emailEl.innerText = savedEmail;
-
-            const detailEl = document.getElementById("session-timeout-detail");
-            if (detailEl) {
-                if (customMessage) {
-                    detailEl.innerHTML = `Conformément aux normes des <strong>Bonnes Pratiques de Fabrication (BPF)</strong>, au <strong>Décret exécutif n° 21-82</strong> et aux exigences <strong>FDA 21 CFR Part 11 / ALCOA+</strong>, votre session a été automatiquement verrouillée.<br><br><strong>Motif Réglementaire :</strong> ${escapeHtml(customMessage)}`;
-                } else {
-                    detailEl.innerHTML = `Conformément aux normes des <strong>Bonnes Pratiques de Fabrication (BPF)</strong>, au <strong>Décret exécutif n° 21-82</strong> et aux exigences <strong>FDA 21 CFR Part 11 / ALCOA+</strong>, votre session a été automatiquement verrouillée après <strong>15 minutes d'inactivité</strong> afin de garantir la stricte confidentialité et l'intégrité des dossiers pharmaceutiques.`;
-                }
-            }
-
-            modal.classList.add("open");
-            modal.style.display = "flex";
+            // Redirection directe vers l'écran de connexion avec note explicative (sans modale superflue)
+            closeSessionTimeoutModalAndRedirect(customMessage);
         }
         window.showSessionTimeoutModal = showSessionTimeoutModal;
 
-        function closeSessionTimeoutModalAndRedirect() {
-            const modal = document.getElementById("modal-session-timeout");
-            if (modal) {
-                modal.classList.remove("open");
-                modal.style.display = "none";
-            }
-
+        function closeSessionTimeoutModalAndRedirect(customMessage) {
             const savedEmail = (currentUser && currentUser.email) || localStorage.getItem("sanad_user_email");
 
             currentUser = null;
@@ -471,9 +440,9 @@ const mockAuditTrail = [
 
             const errBox = document.getElementById("login-error");
             if (errBox) {
-                errBox.innerText = isArabic ?
+                errBox.innerText = customMessage || (isArabic ?
                     "انتهت صلاحية الجلسة لعدم النشاط (15 دقيقة BPF). يرجى إعادة تسجيل الدخول." :
-                    "Session verrouillée après 15 minutes d'inactivité (Règle BPF / 21 CFR Part 11). Veuillez vous reconnecter.";
+                    "Session verrouillée après 15 minutes d'inactivité (Règle BPF / 21 CFR Part 11). Veuillez vous reconnecter.");
                 errBox.style.display = "block";
             }
 

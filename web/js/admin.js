@@ -70,7 +70,7 @@ function renderAdminTree() {
             <div class="tree-node ${currentAdminSection === 'policies' ? 'selected' : ''}" onclick="loadAdminSection('policies')">
                 <span class="chevron">🛡️</span>
                 <span>Règles SoD & Zero-Trust</span>
-                <span class="count-badge req">4 Politiques</span>
+                <span class="count-badge req">5 Politiques</span>
             </div>
         `;
     }
@@ -701,8 +701,8 @@ function renderAdminPoliciesView() {
 
     tbody.innerHTML = `
         <tr>
-            <td colspan="7" style="padding:20px;">
-                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap:15px; width:100%; box-sizing:border-box;">
+            <td colspan="7" style="padding:16px; white-space:normal; overflow-wrap:anywhere;">
+                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap:15px; width:100%; box-sizing:border-box; white-space:normal;">
                     
                     <!-- Carte 1 : SoD Maker != Approver -->
                     <div style="background:var(--bg-surface); border:1px solid var(--border-color); border-radius:6px; padding:15px; display:flex; flex-direction:column; gap:8px; min-width:0; overflow:hidden; box-sizing:border-box;">
@@ -720,7 +720,7 @@ function renderAdminPoliciesView() {
                     </div>
 
                     <!-- Carte 2 : Exclusivité Visa PDT 1.A.7 -->
-                    <div style="background:var(--bg-surface); border:1px solid var(--border-color); border-radius:6px; padding:15px; display:flex; flex-direction:column; gap:8px;">
+                    <div style="background:var(--bg-surface); border:1px solid var(--border-color); border-radius:6px; padding:15px; display:flex; flex-direction:column; gap:8px; min-width:0; overflow:hidden; box-sizing:border-box;">
                         <div style="display:flex; align-items:center; gap:8px;">
                             <span style="font-size:20px;">💊</span>
                             <span style="font-weight:700; font-size:13px; color:var(--text-main);">2. Exclusivité Visa PDT (1.A.7)</span>
@@ -735,7 +735,7 @@ function renderAdminPoliciesView() {
                     </div>
 
                     <!-- Carte 3 : Zero-Trust IT Isolation -->
-                    <div style="background:var(--bg-surface); border:1px solid var(--border-color); border-radius:6px; padding:15px; display:flex; flex-direction:column; gap:8px;">
+                    <div style="background:var(--bg-surface); border:1px solid var(--border-color); border-radius:6px; padding:15px; display:flex; flex-direction:column; gap:8px; min-width:0; overflow:hidden; box-sizing:border-box;">
                         <div style="display:flex; align-items:center; gap:8px;">
                             <span style="font-size:20px;">🛡️</span>
                             <span style="font-weight:700; font-size:13px; color:var(--text-main);">3. Isolation Zero-Trust Cloud &amp; IT</span>
@@ -749,7 +749,7 @@ function renderAdminPoliciesView() {
                     </div>
 
                     <!-- Carte 4 : Audit Trail Inviolable -->
-                    <div style="background:var(--bg-surface); border:1px solid var(--border-color); border-radius:6px; padding:15px; display:flex; flex-direction:column; gap:8px;">
+                    <div style="background:var(--bg-surface); border:1px solid var(--border-color); border-radius:6px; padding:15px; display:flex; flex-direction:column; gap:8px; min-width:0; overflow:hidden; box-sizing:border-box;">
                         <div style="display:flex; align-items:center; gap:8px;">
                             <span style="font-size:20px;">⛓️</span>
                             <span style="font-weight:700; font-size:13px; color:var(--text-main);">4. Audit Trail Scellé (21 CFR Part 11)</span>
@@ -759,6 +759,20 @@ function renderAdminPoliciesView() {
                         </div>
                         <div style="margin-top:auto; font-size:10px; background:rgba(16,185,129,0.1); color:var(--accent-emerald); padding:4px 8px; border-radius:4px; font-family:monospace;">
                             Horodatage UTC exact + Empreinte SHA-256
+                        </div>
+                    </div>
+
+                    <!-- Carte 5 : Chiffrement GED AES-256-GCM au Repos & Séquestre Shamir 2/3 (Jalon 2.12) -->
+                    <div style="background:var(--bg-surface); border:1px solid var(--border-color); border-radius:6px; padding:15px; display:flex; flex-direction:column; gap:8px; min-width:0; overflow:hidden; box-sizing:border-box;">
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <span style="font-size:20px;">🔐</span>
+                            <span style="font-weight:700; font-size:13px; color:var(--text-main);">5. Chiffrement GED AES-256-GCM</span>
+                        </div>
+                        <div style="font-size:11px; color:var(--text-dim); line-height:1.5;">
+                            Chiffrement applicatif au repos (Enveloppe <strong>KEK/DEK</strong> par laboratoire) avec IV 96 bits et tag GCM 128 bits. Rétrocompatible à chaud et séquestre <strong>Shamir 2-sur-3</strong> (PDT / DG / Séquestre).
+                        </div>
+                        <div style="margin-top:auto; display:flex; gap:6px; flex-wrap:wrap;">
+                            <button class="btn-pill btn-primary" onclick="openGEDEncryptionModal()">🔐 Gérer Chiffrement &amp; Clés</button>
                         </div>
                     </div>
 
@@ -788,6 +802,223 @@ function renderAdminPoliciesView() {
                 </div>
             </div>
         `;
+    }
+}
+
+// ============================================================================
+// Jalon 2.12 : Gouvernance Chiffrement GED AES-256-GCM, Rotation DEK & Shamir 2/3
+// ============================================================================
+function ensureGEDEncryptionModalShell(title, bodyHtml, footerHtml) {
+    let overlay = document.getElementById('modal-ged-encryption');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'modal-ged-encryption';
+        overlay.className = 'modal-overlay';
+        overlay.innerHTML = `
+            <div class="modal modal-lg" id="modal-ged-encryption-dialog" style="max-width:720px; width:96%;">
+                <div class="modal-header" id="modal-ged-encryption-header">
+                    <span id="modal-ged-encryption-title" style="font-weight:700; font-size:14px;"></span>
+                    <button type="button" class="btn-pill" onclick="closeModal('modal-ged-encryption')" aria-label="Fermer">✕</button>
+                </div>
+                <div class="modal-body" id="modal-ged-encryption-body" style="max-height:72dvh; overflow-y:auto;"></div>
+                <div class="modal-footer" id="modal-ged-encryption-footer"></div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+    }
+    const tEl = document.getElementById('modal-ged-encryption-title');
+    const bEl = document.getElementById('modal-ged-encryption-body');
+    const fEl = document.getElementById('modal-ged-encryption-footer');
+    if (tEl) tEl.innerHTML = title;
+    if (bEl) bEl.innerHTML = bodyHtml;
+    if (fEl) fEl.innerHTML = footerHtml;
+    if (typeof openModal === 'function') {
+        openModal('modal-ged-encryption');
+    } else {
+        overlay.classList.add('open');
+    }
+    if (typeof initModalWindowResizer === 'function') {
+        initModalWindowResizer('modal-ged-encryption-dialog', 'modal-ged-encryption-header');
+    }
+}
+
+async function openGEDEncryptionModal() {
+    try {
+        const res = await fetch('/api/v1/admin/security/encryption-status');
+        const st = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            showToast(st.error || 'Impossible de charger le statut du chiffrement GED', 'error');
+            return;
+        }
+        const ds = st.disk_stats || {};
+        const shamirLabel = st.shamir_initialized_at
+            ? `✅ Initialisé le ${new Date(st.shamir_initialized_at).toLocaleString('fr-FR')}`
+            : '⏳ Non encore initialisé';
+
+        const bodyHtml = `
+            <div style="display:flex; flex-direction:column; gap:12px; font-size:12px;">
+                <div class="mf-grid-2">
+                    <div style="padding:10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-surface);">
+                        <div style="font-size:10px; color:var(--text-dim); text-transform:uppercase;">Algorithme &amp; Enveloppe</div>
+                        <div style="font-weight:700; margin-top:4px;">${st.enabled ? '🟢 ACTIF' : '🔴 INACTIF'} — ${escapeAdminHtml(st.algorithm || 'AES-256-GCM')}</div>
+                        <div style="font-size:11px; color:var(--text-dim); margin-top:2px;">${escapeAdminHtml(st.envelope_mode || '')} · Empreinte KEK : <code>${escapeAdminHtml(st.master_key_fp || '—')}</code></div>
+                    </div>
+                    <div style="padding:10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-surface);">
+                        <div style="font-size:10px; color:var(--text-dim); text-transform:uppercase;">Clé DEK Laboratoire</div>
+                        <div style="font-weight:700; margin-top:4px;">Version active : ${st.active_key_version > 0 ? 'v' + st.active_key_version : 'v0 (auto au 1er dépôt)'} (${st.keys_count || 0} version(s) en historique)</div>
+                        <div style="font-size:11px; color:var(--text-dim); margin-top:2px;">Séquestre Shamir 2/3 : <span id="ged-shamir-status-label">${shamirLabel}</span></div>
+                    </div>
+                </div>
+
+                <div class="mf-grid-3">
+                    <div style="padding:10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-app); text-align:center;">
+                        <div style="font-size:10px; color:var(--text-dim);">Total Fichiers CAS</div>
+                        <div style="font-size:18px; font-weight:800;">${ds.total_files || 0}</div>
+                    </div>
+                    <div style="padding:10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-app); text-align:center;">
+                        <div style="font-size:10px; color:var(--accent-emerald);">Chiffrés (SNDC01)</div>
+                        <div style="font-size:18px; font-weight:800; color:var(--accent-emerald);">${ds.encrypted_files || 0}</div>
+                    </div>
+                    <div style="padding:10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-app); text-align:center;">
+                        <div style="font-size:10px; color:#d97706;">Anciens en clair</div>
+                        <div style="font-size:18px; font-weight:800; color:#d97706;">${ds.plaintext_files || 0}</div>
+                    </div>
+                </div>
+
+                <div style="display:flex; gap:8px; flex-wrap:wrap; padding-top:4px;">
+                    <button class="btn-pill btn-primary" onclick="handleRotateGEDKey()">🔄 Rotation Clé DEK (N+1)</button>
+                    <button class="btn-pill" onclick="handleEncryptExistingGED()">🔒 Chiffrer les fichiers en clair (${ds.plaintext_files || 0})</button>
+                    <button class="btn-pill" onclick="handleGenerateShamirShares()">🗝️ Cérémonie Shamir 2-sur-3</button>
+                </div>
+
+                <div id="ged-shamir-zone" style="display:none; padding:10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-surface);"></div>
+
+                <div style="padding:10px; border:1px dashed var(--border-color); border-radius:8px;">
+                    <div style="font-weight:700; font-size:11.5px; margin-bottom:6px;">✅ Tester / Vérifier 2 Parts Shamir (Contrôle PRA)</div>
+                    <div class="mf-grid-2">
+                        <input id="shamir-verify-a" type="text" placeholder="Part A (SANAD-KEY-V1-1-...)" style="width:100%; padding:6px; font-family:monospace; font-size:11px;">
+                        <input id="shamir-verify-b" type="text" placeholder="Part B (SANAD-KEY-V1-2-...)" style="width:100%; padding:6px; font-family:monospace; font-size:11px;">
+                    </div>
+                    <div style="margin-top:8px;">
+                        <button class="btn-pill" onclick="handleVerifyShamirShares()">🔍 Vérifier la reconstruction 2-sur-3</button>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        ensureGEDEncryptionModalShell(
+            '🔐 Gouvernance Chiffrement GED — AES-256-GCM &amp; Shamir 2/3',
+            bodyHtml,
+            `<button class="btn-pill btn-primary" onclick="closeModal('modal-ged-encryption')">Fermer</button>`
+        );
+    } catch (e) {
+        showToast('Erreur chargement chiffrement GED: ' + e.message, 'error');
+    }
+}
+
+async function handleRotateGEDKey() {
+    const reason = await showPromptModal(
+        'Rotation de Clé DEK (AES-256-GCM)',
+        'Les nouveaux dépôts utiliseront la version N+1 ; les anciens documents restent lisibles sans interruption. Saisissez le motif réglementaire :',
+        'Rotation périodique annuelle PSSI / GAMP 5'
+    );
+    if (!reason) return;
+    const res = await fetch('/api/v1/admin/security/rotate-key', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+        showToast(`Clé DEK pivotée vers la version v${data.new_key_version}`, 'success');
+        await openGEDEncryptionModal();
+    } else {
+        showToast(data.error || 'Échec rotation de clé', 'error');
+    }
+}
+
+async function handleEncryptExistingGED() {
+    const ok = await showConfirmModal(
+        'Chiffrer rétroactivement les fichiers en clair ?',
+        'Cette opération chiffre à chaud les anciens fichiers CAS sans modifier leur empreinte SHA-256 ALCOA+ ni interrompre le service.'
+    );
+    if (!ok) return;
+    showToast('Chiffrement rétroactif en cours...', 'info');
+    const res = await fetch('/api/v1/admin/security/encrypt-existing', { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+        const s = data.disk_stats || {};
+        showToast(`Migration terminée : ${s.newly_encrypted || 0} fichier(s) chiffré(s), ${s.failed_files || 0} échec(s)`, 'success');
+        await openGEDEncryptionModal();
+    } else {
+        showToast(data.error || 'Échec migration rétroactive', 'error');
+    }
+}
+
+async function handleGenerateShamirShares() {
+    const ok = await showConfirmModal(
+        'Lancer la Cérémonie Shamir 2-sur-3 ?',
+        '3 parts indépendantes (PDT, DG, Séquestre) seront affichées une seule fois et ne seront jamais stockées en base. 2 parts sur 3 suffiront pour restaurer la clé maîtresse.'
+    );
+    if (!ok) return;
+    const res = await fetch('/api/v1/admin/security/shamir/generate', { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        showToast(data.error || 'Échec génération Shamir', 'error');
+        return;
+    }
+    const zone = document.getElementById('ged-shamir-zone');
+    if (!zone) return;
+    zone.style.display = 'block';
+    const cards = (data.holders || []).map(h => `
+        <div style="padding:8px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-app); display:flex; flex-direction:column; gap:4px;">
+            <div style="font-weight:700; font-size:11.5px;">Part #${escapeAdminHtml(h.index)} — ${escapeAdminHtml(h.role)}</div>
+            <code style="word-break:break-all; font-size:10.5px; user-select:all;">${escapeAdminHtml(h.share)}</code>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">
+                <button class="btn-pill" onclick="downloadShamirShareFile('${escapeAdminHtml(h.index)}','${escapeAdminHtml(h.role)}','${escapeAdminHtml(h.share)}','${escapeAdminHtml(data.master_key_fp || '')}')">⬇️ Télécharger .key</button>
+            </div>
+        </div>
+    `).join('');
+    zone.innerHTML = `
+        <div style="background:#fef3c7; border:1px solid #f59e0b; border-radius:6px; padding:8px; color:#78350f; font-size:11px; margin-bottom:8px;">
+            ⚠️ <strong>Affichage unique :</strong> Remettez séparément chaque part à son détenteur (enveloppe scellée ou clé USB dédiée). Empreinte KEK : <code>${escapeAdminHtml(data.master_key_fp || '')}</code>.
+        </div>
+        <div style="display:flex; flex-direction:column; gap:8px;">${cards}</div>
+    `;
+    const statusLbl = document.getElementById('ged-shamir-status-label');
+    if (statusLbl) statusLbl.textContent = `✅ Initialisé le ${new Date().toLocaleString('fr-FR')}`;
+    showToast('3 parts Shamir 2-sur-3 générées (trace STORAGE_SHAMIR_INITIALIZED)', 'success');
+}
+
+function downloadShamirShareFile(index, role, share, fp) {
+    const txt = `SANAD PHARMA — FICHE SÉQUESTRE SHAMIR 2-SUR-3 (ON-PREMISE / PRA)\n=================================================================\nPart n°      : ${index} / 3 (Seuil de reconstruction : 2 parts sur 3)\nDétenteur    : ${role}\nEmpreinte KEK: ${fp}\nDate         : ${new Date().toISOString()}\n\nPART SECRÈTE :\n${share}\n\nCONSIGNE GxP : Conserver cette part dans une enveloppe scellée ou un support hors-ligne séparé des deux autres détenteurs.\n`;
+    const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `SANAD-SHAMIR-PART-${index}.key.txt`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+}
+
+async function handleVerifyShamirShares() {
+    const shareA = (document.getElementById('shamir-verify-a')?.value || '').trim();
+    const shareB = (document.getElementById('shamir-verify-b')?.value || '').trim();
+    if (!shareA || !shareB) {
+        showToast('Saisissez 2 parts distinctes pour tester la reconstruction', 'warning');
+        return;
+    }
+    const res = await fetch('/api/v1/admin/security/shamir/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ share_a: shareA, share_b: shareB })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.valid) {
+        showToast(`✅ Parts valides ! Clé maîtresse reconstruite avec succès (fp=${data.master_key_fp})`, 'success');
+    } else if (res.ok) {
+        showToast('❌ Les 2 parts ne correspondent pas à la clé maîtresse active', 'error');
+    } else {
+        showToast(data.error || 'Parts invalides', 'error');
     }
 }
 
