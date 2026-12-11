@@ -100,7 +100,7 @@ async function openSanadScannerModal(targetInput, initialTab) {
                     </div>
                     <div class="mf-grid-2">
                         <div style="border:1px solid var(--border-color); border-radius:8px; padding:10px; background:#0f172a; color:#e2e8f0; text-align:center;">
-                            <video id="scan-video" autoplay playsinline style="width:100%; max-height:260px; border-radius:6px; background:#000;"></video>
+                            <video id="scan-video" autoplay playsinline muted style="width:100%; max-height:260px; border-radius:6px; background:#000;"></video>
                             <canvas id="scan-canvas" style="display:none;"></canvas>
                             <div style="margin-top:8px; display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
                                 <button type="button" class="btn-pill" onclick="startSanadScannerCamera()">🎥 Démarrer Caméra</button>
@@ -212,12 +212,21 @@ async function startSanadScannerCamera() {
     }
     try {
         stopSanadScannerCamera();
-        sanadScannerStream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-            audio: false
-        });
+        try {
+            sanadScannerStream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+                audio: false
+            });
+        } catch (_) {
+            sanadScannerStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        }
         const video = document.getElementById('scan-video');
-        if (video) video.srcObject = sanadScannerStream;
+        if (video) {
+            video.muted = true;
+            video.setAttribute('playsinline', '');
+            video.srcObject = sanadScannerStream;
+            await video.play().catch(() => {});
+        }
     } catch (e) {
         showToast('Accès caméra refusé ou indisponible : ' + e.message, 'warning');
     }
