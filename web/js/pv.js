@@ -9,7 +9,7 @@ let currentPVTab = 'icsr';
 let pvCasesCache = [];
 
 function updatePVToolbar() {
-    const tb = document.getElementById('explorer-toolbar');
+    const tb = document.getElementById('main-toolbar');
     if (!tb) return;
     tb.innerHTML = `
         <button class="btn-pill btn-primary" onclick="openNewPVICSRModal()">➕ Déclarer un ICSR</button>
@@ -26,7 +26,7 @@ function updatePVToolbar() {
 }
 
 function renderPVTree() {
-    const container = document.getElementById('tree-container');
+    const container = document.getElementById('tree-root');
     if (!container) return;
     container.innerHTML = `
         <div class="tree-node ${currentPVTab === 'icsr' ? 'selected' : ''}" onclick="switchPVTab('icsr')">
@@ -103,10 +103,10 @@ function pvSLABadge(c) {
 }
 
 async function loadPVICSRView() {
+    if (typeof resetStandardTableContainer === 'function') resetStandardTableContainer(true);
     const tbody = document.getElementById('doc-tbody');
-    const thead = document.querySelector('#doc-table thead tr');
+    const thead = document.getElementById('table-head');
     const preview = document.getElementById('preview-body');
-    if (typeof resetStandardTableContainer === 'function') resetStandardTableContainer();
 
     const [dashRes, icsrRes] = await Promise.all([
         fetch('/api/v1/pv/dashboard'),
@@ -424,7 +424,7 @@ async function submitNewPVICSR() {
 }
 
 async function loadPVQPPVAndPSMFView() {
-    const container = document.getElementById('doc-tbody')?.closest('.table-container') || document.getElementById('explorer-main');
+    const container = document.getElementById('table-container') || document.querySelector('.table-container');
     const [qRes, pRes] = await Promise.all([fetch('/api/v1/pv/qppv'), fetch('/api/v1/pv/psmf')]);
     const q = qRes.ok ? await qRes.json() : {};
     const p = pRes.ok ? await pRes.json() : { sections: {}, annexes: {}, logbook: [] };
@@ -550,7 +550,7 @@ async function savePVPSMF() {
 }
 
 async function loadPVZeroReportsView() {
-    const container = document.getElementById('doc-tbody')?.closest('.table-container') || document.getElementById('explorer-main');
+    const container = document.getElementById('table-container') || document.querySelector('.table-container');
     const res = await fetch('/api/v1/pv/zero-reports');
     const data = res.ok ? await res.json() : { reports: [] };
     const now = new Date();
@@ -619,7 +619,7 @@ async function submitPVZeroReport() {
 
 // --- LOT 2 : PGR / MMR / PPG / Triangle Noir ▼ ---
 async function loadPVRMPView() {
-    const container = document.getElementById('doc-tbody')?.closest('.table-container') || document.getElementById('explorer-main');
+    const container = document.getElementById('table-container') || document.querySelector('.table-container');
     const res = await fetch('/api/v1/pv/rmp');
     const data = res.ok ? await res.json() : { rmps: [] };
     if (!container) return;
@@ -697,7 +697,7 @@ async function submitPVRMP() {
 
 // --- LOT 2 : PBRER / PSUR & DSUR (ES-PV-04) ---
 async function loadPVPSURView() {
-    const container = document.getElementById('doc-tbody')?.closest('.table-container') || document.getElementById('explorer-main');
+    const container = document.getElementById('table-container') || document.querySelector('.table-container');
     const res = await fetch('/api/v1/pv/psur');
     const data = res.ok ? await res.json() : { psurs: [] };
     if (!container) return;
@@ -770,7 +770,7 @@ async function submitPVPSUR() {
 
 // --- LOT 2 : Signaux (<=45j), PSE (<=5j ouvrables), DHPC AR+FR (ES-PV-05), PASS & Audits ---
 async function loadPVSignalsView() {
-    const container = document.getElementById('doc-tbody')?.closest('.table-container') || document.getElementById('explorer-main');
+    const container = document.getElementById('table-container') || document.querySelector('.table-container');
     const res = await fetch('/api/v1/pv/signals');
     const data = res.ok ? await res.json() : { items: [] };
     if (!container) return;
