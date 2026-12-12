@@ -714,6 +714,7 @@ window.escapeHTML = escapeHtml;
             } else if (domain === 'ctd') {
                 tb.innerHTML = `
                     <button class="btn-pill" id="tb-btn-sign-pdt" onclick="openSignPDTModal()" title="Apposer le visa électronique du Pharmacien Directeur Technique (21 CFR Part 11)">✍️ Visa PDT</button>
+                    <button class="btn-pill" id="tb-btn-dce-workbench" onclick="openDCEWorkbenchModal()" title="Atelier DCE — Libération de Lots PP, Calculateur Fr-DCE02-F/V01, Référentiel LCQ &amp; ES-REG-05">🧪 Atelier DCE</button>
 
                     <button class="btn-pill tb-dropdown-trigger" style="background:linear-gradient(135deg, #2563eb, #10b981); color:white; border:none; font-weight:700;" onclick="toggleToolbarDropdown(this, 'tb-menu-eservices')" title="Télé-soumission ANPP, Dépôts, Compléments &amp; Export">🚀 E-Services ▾</button>
                     <div class="tb-dropdown-menu" id="tb-menu-eservices">
