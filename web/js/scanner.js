@@ -422,18 +422,72 @@ async function checkSanadLocalUSBAgent() {
     if (!box) return;
     const url = (sanadScannerConfig?.local_agent_url || 'http://127.0.0.1:9191').replace(/\/$/, '');
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 600);
+    const timer = setTimeout(() => ctrl.abort(), 800);
     try {
         const resp = await fetch(url + '/health', { signal: ctrl.signal });
         clearTimeout(timer);
         if (resp.ok) {
-            box.innerHTML = `<span style="color:#059669; font-weight:700;">🟢 Agent Scanner USB détecté et prêt</span>`;
+            let devices = [];
+            try {
+                const devRes = await fetch(url + '/devices');
+                if (devRes.ok) {
+                    const devData = await devRes.json();
+                    devices = devData.devices || [];
+                }
+            } catch (_) {}
+            const optionsHtml = devices.length > 0
+                ? devices.map(d => `<option value="${escapeHTML(d.id)}">${escapeHTML(d.name)}</option>`).join('')
+                : `<option value="">Scanner WIA par défaut</option>`;
+            box.innerHTML = `
+                <div style="color:#059669; font-weight:700; margin-bottom:8px;">🟢 Agent Scanner USB détecté (${devices.length} scanner(s) WIA)</div>
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                    <select id="scan-usb-device" style="width:100%; padding:8px;">${optionsHtml}</select>
+                    <button type="button" id="btn-scan-usb-trigger" class="btn-pill btn-primary" onclick="triggerSanadUSBScan()">🖨️ Lancer le scan USB maintenant</button>
+                </div>
+            `;
             return;
         }
     } catch (_) {
         clearTimeout(timer);
     }
-    box.innerHTML = `<span style="color:var(--text-dim);">⚪ Agent USB local non détecté sur ce poste (optionnel — utilisez Caméra ou Hot Folder).</span>`;
+    box.innerHTML = `<span style="color:var(--text-dim);">⚪ Agent USB local (<code>sanad-scan-agent.exe</code>) non détecté sur ce poste.<br>Lancez <code>sanad-scan-agent.exe</code> sur votre PC Windows puis rouvrez cet onglet pour scanner en 1 clic.</span>`;
+}
+
+async function triggerSanadUSBScan() {
+    const btn = document.getElementById('btn-scan-usb-trigger');
+    const url = (sanadScannerConfig?.local_agent_url || 'http://127.0.0.1:9191').replace(/\/$/, '');
+    const deviceId = document.getElementById('scan-usb-device')?.value || '';
+    const profile = document.getElementById('scan-profile')?.value || 'ctd_300dpi';
+    const colorMode = profile === 'quittance_nb_200dpi' ? 'bw' : 'color';
+    const dpi = profile === 'quittance_nb_200dpi' ? 200 : 300;
+
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = '⏳ Numérisation USB en cours…';
+    }
+    try {
+        const res = await fetch(url + '/scan', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ device_id: deviceId, dpi, color_mode: colorMode })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.data_url) {
+            showToast(data.error || 'Échec numérisation USB WIA', 'error');
+            return;
+        }
+        sanadScannerPages.push({ dataUrl: data.data_url });
+        renderSanadScannerPages();
+        switchSanadScannerTab('camera');
+        showToast('✅ Page numérisée depuis le scanner USB ! Ajoutez d\'autres pages ou cliquez « Assembler PDF ».', 'success');
+    } catch (e) {
+        showToast('Erreur communication avec sanad-scan-agent.exe : ' + e.message, 'error');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = '🖨️ Lancer le scan USB maintenant';
+        }
+    }
 }
 
 async function saveSanadScannerConfig() {
@@ -483,4 +537,5 @@ window.finalizeSanadScanPDF = finalizeSanadScanPDF;
 window.refreshSanadHotFolder = refreshSanadHotFolder;
 window.fetchSanadHotFolderFile = fetchSanadHotFolderFile;
 window.probeSanadESCL = probeSanadESCL;
+window.triggerSanadUSBScan = triggerSanadUSBScan;
 window.saveSanadScannerConfig = saveSanadScannerConfig;
