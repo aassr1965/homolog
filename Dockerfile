@@ -3,8 +3,8 @@
 # Dockerfile Multi-Stage de Production (Conformité BPF / Sécurité Souveraine)
 # ==============================================================================
 
-# Étape 1 : Compilation du binaire autonome Go
-FROM golang:alpine AS builder
+# Étape 1 : Compilation du binaire autonome Go (version figée GAMP 5)
+FROM golang:1.26-alpine AS builder
 
 # Outils de build de base
 RUN apk add --no-cache git ca-certificates tzdata
