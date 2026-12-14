@@ -214,6 +214,23 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteStrictMode,
 	})
 
+	// 7bis. Si le Super-Administrateur Éditeur se connecte avec un cookie démo résiduel ("demo:..."),
+	// purger automatiquement ce cookie pour ne jamais le piéger en Mode Démo sur sa propre console.
+	if role == string(domain.RoleSuperAdminEditeur) {
+		if gc, err := r.Cookie(GateCookieName); err == nil && strings.HasPrefix(gc.Value, "demo:") {
+			http.SetCookie(w, &http.Cookie{
+				Name:     GateCookieName,
+				Value:    "",
+				Path:     "/",
+				Expires:  time.Unix(0, 0),
+				MaxAge:   -1,
+				HttpOnly: true,
+				Secure:   DetermineCookieSecure(r, h.cfg),
+				SameSite: http.SameSiteStrictMode,
+			})
+		}
+	}
+
 	// 8. Enregistrement dans l'Audit Trail immuable
 	clientLoc := strings.TrimSpace(req.ClientLocation)
 	if clientLoc == "" {

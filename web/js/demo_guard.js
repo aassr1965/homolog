@@ -180,6 +180,16 @@
             renderDemoBanner();
             hideRestrictedTabsInDemo();
             setInterval(hideRestrictedTabsInDemo, 2000);
+
+            // Rendre visible le lien de sortie du Mode Démo sur l'écran de connexion (même sans GATE_PASSCODE global)
+            const relockBox = document.getElementById('gate-relock-container');
+            if (relockBox) {
+                relockBox.style.display = 'block';
+                const link = relockBox.querySelector('a');
+                if (link) {
+                    link.textContent = '🔓 Quitter le Mode Démo Protégée';
+                }
+            }
         } catch (_) {
             // Silencieux hors ligne
         }
