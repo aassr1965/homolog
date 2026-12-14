@@ -120,6 +120,7 @@ func (db *DB) RunMigrations(ctx context.Context) error {
 		"migrations/061_joradp_prio5_2025_2026_pdfs.sql",
 		"migrations/062_joradp_importation_2025.sql",
 		"migrations/063_promote_joradp_to_global_watch.sql",
+		"migrations/064_complete_100pct_watch_pdfs.sql",
 	}
 
 	for _, file := range migrationFiles {
