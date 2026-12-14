@@ -1912,7 +1912,7 @@ async function submitCreateDemoPass() {
         closeModal('modal-create-demo-pass');
         await renderSuperAdminDemoPasses();
 
-        const demoUrl = window.location.origin + '/app';
+        const demoUrl = window.location.origin + '/demo?code=' + encodeURIComponent(data.plain_passcode);
         const exp = new Date(data.demo_pass.expires_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
         const copyText = `Accès Démonstration SANAD PHARMA (${prospectName})\nURL : ${demoUrl}\nCode d'accès Sas : ${data.plain_passcode}\nValable jusqu'au : ${exp}`;
         window.__lastDemoCopyText = copyText;

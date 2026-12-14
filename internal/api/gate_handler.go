@@ -132,11 +132,11 @@ type GateUnlockRequest struct {
 	Passcode string `json:"passcode"`
 }
 
-// Unlock valide le mot de passe partenaire et pose le cookie sécurisé (30 jours) avec anti-bruteforce
+// Unlock valide le mot de passe partenaire ou un Pass Démo Multi-Prospects et pose le cookie sécurisé
 func (h *GateHandler) Unlock(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
-	if h.cfg == nil || !h.cfg.GateEnabled() {
+	if (h.cfg == nil || !h.cfg.GateEnabled()) && h.pool == nil {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"success": true,
 			"message": "Le sas d'accès confidentiel n'est pas activé",
@@ -243,7 +243,24 @@ func (h *GateHandler) Unlock(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 2. Comparaison sécurisée en temps constant sur le GATE_PASSCODE d'environnement
+	// 2. Si aucun Pass Démo n'a correspondu et que GATE_PASSCODE n'est pas défini -> refuser le code invalide
+	if h.cfg == nil || !h.cfg.GateEnabled() {
+		h.mu.Lock()
+		if attempt, exists := h.attempts[ip]; exists && time.Since(attempt.firstFail) < 15*time.Minute {
+			attempt.count++
+		} else {
+			h.attempts[ip] = &gateAttempt{count: 1, firstFail: time.Now()}
+		}
+		h.mu.Unlock()
+
+		w.WriteHeader(http.StatusUnauthorized)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"error": "Code d'accès démonstration invalide. Veuillez vérifier le code reçu de SANAD PHARMA.",
+		})
+		return
+	}
+
+	// 3. Comparaison sécurisée en temps constant sur le GATE_PASSCODE d'environnement
 	if subtle.ConstantTimeCompare([]byte(inputPasscode), []byte(expectedPasscode)) != 1 {
 		h.mu.Lock()
 		if attempt, exists := h.attempts[ip]; exists && time.Since(attempt.firstFail) < 15*time.Minute {

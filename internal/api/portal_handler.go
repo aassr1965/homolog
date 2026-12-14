@@ -57,6 +57,14 @@ func ServePortalOrRedirect(cfg *config.Config, gateHandler *GateHandler) http.Ha
 	}
 }
 
+// ServeDemoGate sert directement le Sas d'Accès Démo (/demo) pour les Pass Démo Multi-Prospects (Jalon 2.15),
+// même lorsque GATE_PASSCODE global n'est pas activé sur l'instance.
+func ServeDemoGate() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		serveGateHTML(w)
+	}
+}
+
 // ServeApp sert l'application GxP 'Pharma Explorer' (écran d'authentification & cockpit) sous "/app",
 // protégée par le sas confidentiel si actif.
 func ServeApp(cfg *config.Config, gateHandler *GateHandler) http.HandlerFunc {

@@ -299,10 +299,12 @@ func main() {
 		MaxAge:           300,
 	}))
 
-	// Portail SPA SANAD Pharma à la racine "/" et Application GxP 'Pharma Explorer' sous "/app"
+	// Portail SPA SANAD Pharma à la racine "/", Application GxP sous "/app" et Sas Démo dédié sous "/demo"
 	r.Get("/", api.ServePortalOrRedirect(cfg, gateHandler))
 	r.Get("/app", api.ServeApp(cfg, gateHandler))
 	r.Get("/app/", api.ServeApp(cfg, gateHandler))
+	r.Get("/demo", api.ServeDemoGate())
+	r.Get("/demo/", api.ServeDemoGate())
 	r.Get("/robots.txt", api.ServeRobotsTxt(cfg))
 	r.Get("/sitemap.xml", api.ServeSitemapXML(cfg))
 

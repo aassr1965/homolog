@@ -131,8 +131,9 @@
                 return;
             }
 
-            // Succès : Redirection immédiate avec purge de cache vers la route demandée (/ ou /app)
-            const targetPath = (window.location.pathname && window.location.pathname !== '') ? window.location.pathname : '/';
+            // Succès : Redirection immédiate avec purge de cache vers /app si on vient de /demo, sinon vers la route demandée
+            const curPath = (window.location.pathname && window.location.pathname !== '') ? window.location.pathname : '/';
+            const targetPath = (curPath === '/demo' || curPath === '/demo/' || data.demo_mode) ? '/app' : curPath;
             window.location.replace(targetPath + '?auth=' + Date.now());
         } catch (err) {
             alertBox.style.display = 'block';
@@ -144,6 +145,15 @@
             submitBtn.innerText = "Déverrouiller l'accès ➔";
         }
     }
+    // Pré-remplissage automatique du code si présent dans l'URL (?code=DEMO-...)
+    (function () {
+        const params = new URLSearchParams(window.location.search);
+        const code = params.get('code');
+        if (code) {
+            const inp = document.getElementById('gate-passcode');
+            if (inp) inp.value = code.trim();
+        }
+    })();
     </script>
 </body>
 </html>
