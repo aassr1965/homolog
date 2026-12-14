@@ -1729,12 +1729,26 @@ async function renderSuperAdminDemoPasses() {
     const tbody = document.getElementById('doc-tbody');
     const thead = document.getElementById('table-head');
     const toolbar = document.getElementById('main-toolbar');
+    const preview = document.getElementById('preview-body');
     if (!tbody || !thead) return;
 
     if (toolbar) {
         toolbar.innerHTML = `
             <button class="btn-pill btn-primary" onclick="openCreateDemoPassModal()">🎟️ + Nouveau Pass Démo</button>
             <button class="btn-pill" onclick="renderSuperAdminDemoPasses()">🔄 Actualiser</button>
+        `;
+    }
+
+    if (preview) {
+        preview.innerHTML = `
+            <div style="padding:12px;display:flex;flex-direction:column;gap:10px;">
+                <h3 style="margin:0;font-size:14px;">🎟️ Pass Démo Multi-Prospects (Jalon 2.15)</h3>
+                <p style="font-size:12px;color:var(--text-dim);margin:0;">Délivrez des codes d'accès temporaires nominatifs avec filigrane anti-suppression, blocage serveur des exports massifs et coupure instantanée à expiration ou révocation.</p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button class="btn-pill btn-primary" onclick="openCreateDemoPassModal()">🎟️ + Nouveau Pass Démo</button>
+                    <button class="btn-pill" onclick="renderSuperAdminDemoPasses()">🔄 Actualiser</button>
+                </div>
+            </div>
         `;
     }
 
