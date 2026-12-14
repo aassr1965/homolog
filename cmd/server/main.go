@@ -248,8 +248,15 @@ func main() {
 	// 3. Configuration du Routeur HTTP
 	r := chi.NewRouter()
 
-	// Initialisation du Sas d'Accès Confidentiel (Private Preview Gate)
+	// Initialisation du Sas d'Accès Confidentiel (Private Preview Gate & Multi-Prospects Jalon 2.15)
 	gateHandler := api.NewGateHandler(cfg)
+	var demoHandler *api.DemoHandler
+	if db != nil {
+		gateHandler.SetPool(db.Pool)
+		demoHandler = api.NewDemoHandler(db.Pool, cfg, gateHandler)
+	} else {
+		demoHandler = api.NewDemoHandler(nil, cfg, gateHandler)
+	}
 
 	// Middlewares standards
 	r.Use(middleware.RequestID)
@@ -258,6 +265,7 @@ func main() {
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.Timeout(60 * time.Second))
 	r.Use(gateHandler.Middleware)
+	r.Use(demoHandler.Middleware)
 
 	// En-têtes de sécurité HTTP (Défense en profondeur / OWASP ASVS)
 	r.Use(func(next http.Handler) http.Handler {
@@ -388,10 +396,11 @@ func main() {
 		w.Write([]byte(resp))
 	})
 
-	// Routes du Sas d'Accès Confidentiel Partenaire (Private Preview Gate)
+	// Routes du Sas d'Accès Confidentiel Partenaire (Private Preview Gate) & Statut Démo Protégée (Jalon 2.15)
 	r.Get("/api/v1/gate/status", gateHandler.GetStatus)
 	r.Post("/api/v1/gate/unlock", gateHandler.Unlock)
 	r.Post("/api/v1/gate/lock", gateHandler.Lock)
+	r.Get("/api/v1/auth/demo-status", demoHandler.GetDemoStatus)
 
 	// Endpoint public de capture Démo / Contact / Pré-Onboarding (protégé par GateHandler si actif)
 	var publicLeadHandler *api.PublicLeadHandler
@@ -777,6 +786,13 @@ func main() {
 					sr.Post("/regulatory-watch/broadcast-silos", superAdminHandler.BroadcastWatchToSilos)
 					sr.Get("/regulatory-watch/export-pkg", superAdminHandler.ExportGlobalWatchPkg)
 					sr.Post("/regulatory-watch/import-pkg", superAdminHandler.ImportGlobalWatchPkg)
+
+					// Jalon 2.15 : Pass Démo Multi-Prospects (création, prolongation, révocation, suppression)
+					sr.Get("/demo-passes", demoHandler.ListDemoPasses)
+					sr.Post("/demo-passes", demoHandler.CreateDemoPass)
+					sr.Post("/demo-passes/{id}/extend", demoHandler.ExtendDemoPass)
+					sr.Post("/demo-passes/{id}/revoke", demoHandler.RevokeDemoPass)
+					sr.Delete("/demo-passes/{id}", demoHandler.DeleteDemoPass)
 				})
 
 				protected.Get("/api/v1/tenant/subscription", superAdminHandler.GetMySubscription)

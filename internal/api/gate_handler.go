@@ -11,6 +11,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"homolog/internal/config"
 )
 
@@ -22,11 +25,17 @@ type gateAttempt struct {
 	firstFail time.Time
 }
 
-// GateHandler gère le sas d'accès confidentiel (Private Preview Gate)
+// GateHandler gère le sas d'accès confidentiel (Private Preview Gate & Pass Démo Multi-Prospects)
 type GateHandler struct {
 	cfg      *config.Config
+	pool     *pgxpool.Pool
 	mu       sync.Mutex
 	attempts map[string]*gateAttempt
+}
+
+// SetPool injecte le pool PostgreSQL pour activer la validation des Pass Démo Multi-Prospects (Jalon 2.15).
+func (h *GateHandler) SetPool(pool *pgxpool.Pool) {
+	h.pool = pool
 }
 
 // NewGateHandler instancie le gestionnaire du sas confidentiel
@@ -54,10 +63,28 @@ func (h *GateHandler) computeGateToken() string {
 // IsUnlocked vérifie si la requête entrante possède le cookie d'autorisation valide
 func (h *GateHandler) IsUnlocked(r *http.Request) bool {
 	if h.cfg == nil || !h.cfg.GateEnabled() {
+		// Même sans GATE_PASSCODE global, si un cookie multi-prospects est présent et révoqué/expiré, on le vérifie dans DemoHandler.
 		return true
 	}
 	cookie, err := r.Cookie(GateCookieName)
 	if err != nil || cookie.Value == "" {
+		return false
+	}
+	// 1. Vérifier un Pass Démo Multi-Prospects signé ("demo:<uuid>:<hmac>")
+	if strings.HasPrefix(cookie.Value, "demo:") {
+		passID, ok := ParseDemoCookie(h.cfg, cookie.Value)
+		if !ok || h.pool == nil {
+			return false
+		}
+		var status string
+		var expiresAt time.Time
+		if err := h.pool.QueryRow(r.Context(), `SELECT status, expires_at FROM demo_prospect_passes WHERE id = $1`, passID).Scan(&status, &expiresAt); err != nil {
+			return false
+		}
+		return status == "active" && time.Now().Before(expiresAt)
+	}
+	// 2. Vérifier le code statique d'environnement (GATE_PASSCODE)
+	if h.cfg.DemoProtectedMode && h.cfg.IsDemoExpired(time.Now()) {
 		return false
 	}
 	expected := h.computeGateToken()
@@ -148,7 +175,75 @@ func (h *GateHandler) Unlock(w http.ResponseWriter, r *http.Request) {
 	inputPasscode := strings.TrimSpace(req.Passcode)
 	expectedPasscode := strings.TrimSpace(h.cfg.GatePasscode)
 
-	// Comparaison sécurisée en temps constant (résistance aux attaques par canal auxiliaire)
+	// 1. Vérifier d'abord un Pass Démo Multi-Prospects en base (Jalon 2.15)
+	if h.pool != nil && inputPasscode != "" {
+		hash := HashDemoPasscode(h.cfg, inputPasscode)
+		var passID uuid.UUID
+		var prospectName, status string
+		var expiresAt time.Time
+		err := h.pool.QueryRow(r.Context(), `
+			SELECT id, prospect_name, status, expires_at
+			FROM demo_prospect_passes
+			WHERE passcode_hash = $1
+		`, hash).Scan(&passID, &prospectName, &status, &expiresAt)
+		if err == nil {
+			if status == "revoked" {
+				w.WriteHeader(http.StatusForbidden)
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"error": "Cet accès de démonstration a été révoqué par l'équipe SANAD PHARMA.",
+					"code":  "DEMO_REVOKED",
+				})
+				return
+			}
+			if status == "expired" || time.Now().After(expiresAt) {
+				_, _ = h.pool.Exec(r.Context(), `UPDATE demo_prospect_passes SET status = 'expired' WHERE id = $1`, passID)
+				w.WriteHeader(http.StatusForbidden)
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"error": "Votre période de démonstration SANAD PHARMA est arrivée à échéance. Contactez notre équipe pour prolonger ou passer en production.",
+					"code":  "DEMO_EXPIRED",
+				})
+				return
+			}
+
+			// Pass valide : réinitialiser le rate-limit, tracer la visite et poser le cookie signé multi-prospects
+			h.mu.Lock()
+			delete(h.attempts, ip)
+			h.mu.Unlock()
+
+			_, _ = h.pool.Exec(r.Context(), `
+				UPDATE demo_prospect_passes
+				SET visit_count = visit_count + 1, last_ip = $2, last_seen_at = NOW()
+				WHERE id = $1
+			`, passID, ip)
+
+			token := SignDemoCookie(h.cfg, passID)
+			maxAge := int(time.Until(expiresAt).Seconds())
+			if maxAge < 60 {
+				maxAge = 60
+			}
+			http.SetCookie(w, &http.Cookie{
+				Name:     GateCookieName,
+				Value:    token,
+				Path:     "/",
+				Expires:  expiresAt,
+				MaxAge:   maxAge,
+				HttpOnly: true,
+				Secure:   DetermineCookieSecure(r, h.cfg),
+				SameSite: http.SameSiteStrictMode,
+			})
+
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"success":       true,
+				"demo_mode":     true,
+				"prospect_name": prospectName,
+				"expires_at":    expiresAt,
+				"message":       "Accès démonstration déverrouillé pour " + prospectName,
+			})
+			return
+		}
+	}
+
+	// 2. Comparaison sécurisée en temps constant sur le GATE_PASSCODE d'environnement
 	if subtle.ConstantTimeCompare([]byte(inputPasscode), []byte(expectedPasscode)) != 1 {
 		h.mu.Lock()
 		if attempt, exists := h.attempts[ip]; exists && time.Since(attempt.firstFail) < 15*time.Minute {
@@ -161,6 +256,15 @@ func (h *GateHandler) Unlock(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"error": "Code d'accès partenaire invalide. Veuillez vérifier le code auprès de votre correspondant.",
+		})
+		return
+	}
+
+	if h.cfg.DemoProtectedMode && h.cfg.IsDemoExpired(time.Now()) {
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"error": "Votre période de démonstration SANAD PHARMA est arrivée à échéance. Contactez notre équipe pour prolonger.",
+			"code":  "DEMO_EXPIRED",
 		})
 		return
 	}

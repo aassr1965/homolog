@@ -815,6 +815,17 @@ Sur la mire de connexion, une boîte interactive intitulée **« ⚡ Comptes de 
 
 ---
 
+### 4.13. Mode « Démo Prospect Sécurisée » & Pass Démo Multi-Prospects (Jalon 2.15)
+
+| ID Test | Scénario Opérationnel Pas-à-Pas (« Click-by-Click ») | Données d'Entrée & Preuves Attendues | Critère ALCOA+ / Résultat |
+| :--- | :--- | :--- | :---: |
+| **OQ-DEMO-01** | **Création d'un Pass Démo Multi-Prospects (Super-Admin)** :<br>1. Se connecter en `Super-Administrateur` → cliquer sur `🌐 SaaS` → dans l'arborescence gauche, cliquer sur `🎟️ Pass Démo Prospects`.<br>2. Cliquer sur `🎟️ + Nouveau Pass Démo`.<br>3. Saisir **Nom du Laboratoire Prospect** = `Laboratoire Prospect Test`, **Durée** = `7 jours`, laisser **Autoriser suppressions** décoché.<br>4. Cliquer sur `🎟️ Générer le Pass Démo`, puis copier le code affiché en clair (`📋 Copier les accès Démo`). | • Code généré retourné une seule fois en clair, stocké haché HMAC-SHA256 (`passcode_hash`) dans `demo_prospect_passes`.<br>• Ligne visible dans le tableau avec indice masqué, statut `Actif`, 0 visite.<br>• Capture attendue : modale de création + tableau `Pass Démo Prospects`. | [ ] PASS<br>[ ] FAIL |
+| **OQ-DEMO-02** | **Filigrane Dynamique Anti-Suppression & Bandeau d'Expiration** :<br>1. Ouvrir le Sas (`gate.html`), saisir le code généré à `OQ-DEMO-01` et valider.<br>2. Se connecter au cockpit et inspecter l'écran.<br>3. Ouvrir DevTools (`F12`), supprimer ou masquer (`display:none`) l'élément `#sanad-demo-watermark`. | • Cookie `HttpOnly` signé `demo:<uuid>:<hmac>` posé, compteur `visit_count` incrémenté + `last_ip` enregistrée.<br>• Filigrane diagonal `DÉMO CONFIDENTIELLE · Laboratoire Prospect Test · IP · Heure UTC+1` visible sur tout l'écran et immédiatement réinjecté par `MutationObserver` en cas de suppression.<br>• Onglets `Admin Lab`, `Super-Admin`, `IT` et sélecteur de rôle masqués. | [ ] PASS<br>[ ] FAIL |
+| **OQ-DEMO-03** | **Blocage Serveur des Exports Massifs & Écrans Sensibles (`HTTP 403`)** :<br>1. En session démo active, tenter d'appeler `/api/v1/dossiers/{id}/export-zip`, `/api/v1/audit-logs/export`, `/api/v1/regulatory-watch/{id}/pdf`, `/api/v1/super-admin/accounts`, `/api/v1/admin/security/keys`, `/api/v1/auth/dev-switch` et une requête `DELETE`. | • Chaque route renvoie `HTTP 403 Forbidden` avec `"code": "DEMO_EXPORT_BLOCKED"`.<br>• Toast d'avertissement affiché côté interface (zéro `alert()` natif).<br>• Compteur `blocked_export_attempts` incrémenté dans `demo_prospect_passes`. | [ ] PASS<br>[ ] FAIL |
+| **OQ-DEMO-04** | **Expiration Automatique, Prolongation, Révocation & Suppression Définitive** :<br>1. En Super-Admin, cliquer sur `⏱️ +7j` sur le pass → vérifier le prolongement.<br>2. Cliquer sur `🚫 Révoquer` et confirmer (`showConfirmModal`).<br>3. Dans la session prospect déjà ouverte, déclencher un appel API → vérifier la coupure immédiate (`HTTP 403 DEMO_REVOKED`) et la suppression du cookie.<br>4. Cliquer sur `🗑️ Supprimer` pour effacer définitivement le pass. | • Prolongation met à jour `expires_at` et réactive le pass.<br>• Révocation coupe immédiatement toute session active sans redémarrage serveur.<br>• Suppression retire définitivement l'entrée de `demo_prospect_passes` sans altérer l'Audit Trail BPF des organisations clientes. | [ ] PASS<br>[ ] FAIL |
+
+---
+
 ## 5. GESTION DES ANOMALIES, DÉVIATIONS & FICHES D'INCIDENT
 
 Tout écart constaté lors de l'exécution d'un test doit être consigné dans la fiche de déviation ci-dessous :

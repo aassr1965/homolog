@@ -72,6 +72,9 @@ async function loadSuperAdminSection(section) {
         case 'watch':
             await renderSuperAdminWatch();
             break;
+        case 'demo_passes':
+            await renderSuperAdminDemoPasses();
+            break;
         default:
             await renderSuperAdminDashboard();
             break;
@@ -94,7 +97,8 @@ function renderSuperAdminTree() {
         { id: 'units', icon: '🏭', label: 'Unités, Domaines & Quotas', badge: 0 },
         { id: 'invoices', icon: '💳', label: 'Facturation DZD & Preuves', badge: proofsAlertCount },
         { id: 'leads', icon: '📣', label: 'Leads Vitrine & Demandes', badge: leadsAlertCount },
-        { id: 'watch', icon: '📚', label: 'Base Juridique & Veille', badge: 0 }
+        { id: 'watch', icon: '📚', label: 'Base Juridique & Veille', badge: 0 },
+        { id: 'demo_passes', icon: '🎟️', label: 'Pass Démo Prospects', badge: 0 }
     ];
 
     root.innerHTML = items.map(it => {
@@ -1714,5 +1718,275 @@ function openGlobalWatchPDFByIndex(idx) {
         window.openRegulatoryWatchPDFModal(url, it.title_fr, it.legal_reference);
     } else {
         window.open(url, '_blank');
+    }
+}
+
+// ============================================================================
+// Jalon 2.15 : Gestion des Pass Démo Multi-Prospects (Super-Admin)
+// ============================================================================
+
+async function renderSuperAdminDemoPasses() {
+    const tbody = document.getElementById('doc-tbody');
+    const thead = document.getElementById('table-head');
+    const toolbar = document.getElementById('main-toolbar');
+    if (!tbody || !thead) return;
+
+    if (toolbar) {
+        toolbar.innerHTML = `
+            <button class="btn-pill btn-primary" onclick="openCreateDemoPassModal()">🎟️ + Nouveau Pass Démo</button>
+            <button class="btn-pill" onclick="renderSuperAdminDemoPasses()">🔄 Actualiser</button>
+        `;
+    }
+
+    thead.innerHTML = `<tr>
+        <th>Laboratoire Prospect</th>
+        <th>Code (Indice)</th>
+        <th>Statut</th>
+        <th>Expiration</th>
+        <th>Visites / Exports bloqués</th>
+        <th>Dernière IP</th>
+        <th style="text-align:right;">Actions</th>
+    </tr>`;
+
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:18px;color:var(--text-dim);">Chargement des Pass Démo…</td></tr>`;
+
+    try {
+        const res = await fetch('/api/v1/super-admin/demo-passes');
+        const data = await res.json();
+        if (!res.ok) {
+            tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:18px;color:#dc2626;">${escapeSA(data.error || 'Erreur de chargement')}</td></tr>`;
+            return;
+        }
+        const passes = data.demo_passes || [];
+        superAdminCache.demoPasses = passes;
+
+        if (passes.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--text-dim);">Aucun Pass Démo prospect actif. Cliquez sur <strong>🎟️ + Nouveau Pass Démo</strong> pour générer un accès temporaire filigrané.</td></tr>`;
+            if (window.SanadUI && typeof window.SanadUI.syncTableLabels === 'function') window.SanadUI.syncTableLabels();
+            return;
+        }
+
+        const badgeMap = {
+            active: { label: 'Actif', bg: '#dcfce7', fg: '#166534' },
+            expired: { label: 'Expiré', bg: '#fef3c7', fg: '#92400e' },
+            revoked: { label: 'Révoqué', bg: '#fee2e2', fg: '#991b1b' }
+        };
+
+        tbody.innerHTML = passes.map(p => {
+            const st = badgeMap[p.status] || { label: p.status, bg: '#e2e8f0', fg: '#334155' };
+            const expStr = p.expires_at ? new Date(p.expires_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '-';
+            const lastStr = p.last_seen_at ? new Date(p.last_seen_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : 'Jamais';
+            return `<tr>
+                <td>
+                    <strong>${escapeSA(p.prospect_name)}</strong>
+                    ${p.contact_email ? `<div style="font-size:11px;color:var(--text-dim);">${escapeSA(p.contact_email)}</div>` : ''}
+                    ${p.notes ? `<div style="font-size:10.5px;color:var(--text-dim);font-style:italic;">${escapeSA(p.notes)}</div>` : ''}
+                </td>
+                <td><code>${escapeSA(p.passcode_hint)}</code></td>
+                <td><span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:10.5px;font-weight:700;background:${st.bg};color:${st.fg};">${escapeSA(st.label)}</span></td>
+                <td>${escapeSA(expStr)}</td>
+                <td><strong>${p.visit_count || 0}</strong> visite(s) · <span style="color:${(p.blocked_export_attempts || 0) > 0 ? '#dc2626' : 'var(--text-dim)'};font-weight:700;">${p.blocked_export_attempts || 0}</span> export(s) bloqué(s)</td>
+                <td>${escapeSA(p.last_ip || '-')}<div style="font-size:10px;color:var(--text-dim);">${escapeSA(lastStr)}</div></td>
+                <td style="text-align:right;white-space:nowrap;">
+                    <button class="btn-pill" onclick="extendDemoPassSA('${p.id}', 7)" title="Prolonger de +7 jours">⏱️ +7j</button>
+                    ${p.status === 'active' ? `<button class="btn-pill" onclick="revokeDemoPassSA('${p.id}', this.dataset.name)" data-name="${escapeSA(p.prospect_name)}" title="Révoquer immédiatement">🚫 Révoquer</button>` : ''}
+                    <button class="btn-pill" style="color:#dc2626;border-color:#fca5a5;" onclick="deleteDemoPassSA('${p.id}', this.dataset.name)" data-name="${escapeSA(p.prospect_name)}" title="Supprimer définitivement le pass">🗑️ Supprimer</button>
+                </td>
+            </tr>`;
+        }).join('');
+
+        if (window.SanadUI && typeof window.SanadUI.syncTableLabels === 'function') {
+            window.SanadUI.syncTableLabels();
+        }
+    } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:18px;color:#dc2626;">Erreur réseau : ${escapeSA(e.message)}</td></tr>`;
+    }
+}
+
+function openCreateDemoPassModal() {
+    const existing = document.getElementById('modal-create-demo-pass');
+    if (existing) existing.remove();
+
+    const wrap = document.createElement('div');
+    wrap.id = 'modal-create-demo-pass';
+    wrap.className = 'modal-overlay';
+    wrap.innerHTML = `
+        <div class="modal" style="max-width:560px;width:95%;">
+            <div class="modal-header">
+                <span style="font-weight:700;">🎟️ Créer un Pass Démo Prospect Sécurisé</span>
+                <button type="button" class="close-btn" onclick="closeModal('modal-create-demo-pass')">✕</button>
+            </div>
+            <div class="modal-body" style="padding:16px;display:flex;flex-direction:column;gap:12px;">
+                <div class="mf-grid-2">
+                    <div>
+                        <label style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">Nom du Laboratoire Prospect *</label>
+                        <input id="dp-prospect-name" type="text" placeholder="Ex. Laboratoire Biopharm — Alger" style="width:100%;padding:8px;border:1px solid var(--border-color);border-radius:6px;">
+                    </div>
+                    <div>
+                        <label style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">E-mail du Contact</label>
+                        <input id="dp-contact-email" type="email" placeholder="contact@laboratoire.dz" style="width:100%;padding:8px;border:1px solid var(--border-color);border-radius:6px;">
+                    </div>
+                </div>
+                <div class="mf-grid-2">
+                    <div>
+                        <label style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">Durée de validité (jours)</label>
+                        <select id="dp-duration-days" style="width:100%;padding:8px;border:1px solid var(--border-color);border-radius:6px;">
+                            <option value="3">3 jours</option>
+                            <option value="7" selected>7 jours (Recommandé)</option>
+                            <option value="14">14 jours</option>
+                            <option value="30">30 jours</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">Code personnalisé (optionnel)</label>
+                        <input id="dp-custom-code" type="text" placeholder="Auto-généré si vide" style="width:100%;padding:8px;border:1px solid var(--border-color);border-radius:6px;">
+                    </div>
+                </div>
+                <div>
+                    <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;">
+                        <input id="dp-allow-writes" type="checkbox">
+                        <span>Autoriser les suppressions/modifications de test (décoché par défaut pour préserver le jeu vitrine)</span>
+                    </label>
+                </div>
+                <div>
+                    <label style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">Notes commerciales internes</label>
+                    <input id="dp-notes" type="text" placeholder="Ex. Démo prévue suite au salon SIPHAL" style="width:100%;padding:8px;border:1px solid var(--border-color);border-radius:6px;">
+                </div>
+            </div>
+            <div class="modal-footer" style="padding:12px 16px;border-top:1px solid var(--border-color);display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn-pill" onclick="closeModal('modal-create-demo-pass')">Annuler</button>
+                <button type="button" class="btn-pill btn-primary" onclick="submitCreateDemoPass()">🎟️ Générer le Pass Démo</button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(wrap);
+    if (typeof openModal === 'function') openModal('modal-create-demo-pass');
+    else wrap.style.display = 'flex';
+}
+
+async function submitCreateDemoPass() {
+    const prospectName = (document.getElementById('dp-prospect-name')?.value || '').trim();
+    const contactEmail = (document.getElementById('dp-contact-email')?.value || '').trim();
+    const durationDays = parseInt(document.getElementById('dp-duration-days')?.value || '7', 10);
+    const passcode = (document.getElementById('dp-custom-code')?.value || '').trim();
+    const allowWrites = !!document.getElementById('dp-allow-writes')?.checked;
+    const notes = (document.getElementById('dp-notes')?.value || '').trim();
+
+    if (!prospectName) {
+        showToast('Veuillez saisir le nom du laboratoire prospect.', 'warning');
+        return;
+    }
+
+    try {
+        const res = await fetch('/api/v1/super-admin/demo-passes', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                prospect_name: prospectName,
+                contact_email: contactEmail,
+                duration_days: durationDays,
+                passcode: passcode,
+                allow_writes: allowWrites,
+                notes: notes
+            })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            showToast(data.error || 'Erreur création du Pass Démo', 'error');
+            return;
+        }
+        closeModal('modal-create-demo-pass');
+        await renderSuperAdminDemoPasses();
+
+        const demoUrl = window.location.origin + '/app';
+        const exp = new Date(data.demo_pass.expires_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+        const copyText = `Accès Démonstration SANAD PHARMA (${prospectName})\nURL : ${demoUrl}\nCode d'accès Sas : ${data.plain_passcode}\nValable jusqu'au : ${exp}`;
+        window.__lastDemoCopyText = copyText;
+
+        showNotifyModal(
+            '🎟️ Pass Démo Généré — À transmettre au prospect',
+            `<p style="margin:0 0 8px;">Ce code en clair n'est affiché qu'<strong>une seule fois</strong> (il est stocké haché en base) :</p>
+             <div style="background:var(--bg-sub);border:1px solid var(--border-color);border-radius:8px;padding:12px;font-family:Consolas,monospace;font-size:13px;margin-bottom:10px;">
+                <div><strong>Prospect :</strong> ${escapeSA(prospectName)}</div>
+                <div><strong>URL :</strong> ${escapeSA(demoUrl)}</div>
+                <div><strong>Code Sas :</strong> <span style="font-size:16px;font-weight:800;color:#0284c7;">${escapeSA(data.plain_passcode)}</span></div>
+                <div><strong>Expiration :</strong> ${escapeSA(exp)}</div>
+             </div>
+             <button type="button" class="btn-pill btn-primary" onclick="copyDemoPassAccessSA()">📋 Copier les accès Démo</button>`,
+            '🎟️',
+            'Fermer'
+        );
+    } catch (e) {
+        showToast('Erreur réseau : ' + e.message, 'error');
+    }
+}
+
+function copyDemoPassAccessSA() {
+    if (!window.__lastDemoCopyText) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(window.__lastDemoCopyText).then(() => {
+            showToast('Accès Démo copiés dans le presse-papiers.', 'success');
+        });
+    }
+}
+
+async function extendDemoPassSA(id, days) {
+    try {
+        const res = await fetch(`/api/v1/super-admin/demo-passes/${encodeURIComponent(id)}/extend`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ add_days: days || 7 })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            showToast(data.error || 'Erreur prolongation', 'error');
+            return;
+        }
+        showToast(data.message || 'Pass Démo prolongé.', 'success');
+        await renderSuperAdminDemoPasses();
+    } catch (e) {
+        showToast('Erreur réseau : ' + e.message, 'error');
+    }
+}
+
+async function revokeDemoPassSA(id, name) {
+    const ok = await showConfirmModal(
+        'Révoquer immédiatement ce Pass Démo ?',
+        `L'accès de <strong>${escapeSA(name)}</strong> sera coupé immédiatement, même sur les sessions déjà ouvertes.`,
+        { confirmText: '🚫 Révoquer maintenant', danger: true }
+    );
+    if (!ok) return;
+    try {
+        const res = await fetch(`/api/v1/super-admin/demo-passes/${encodeURIComponent(id)}/revoke`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) {
+            showToast(data.error || 'Erreur révocation', 'error');
+            return;
+        }
+        showToast('Accès démo révoqué immédiatement.', 'success');
+        await renderSuperAdminDemoPasses();
+    } catch (e) {
+        showToast('Erreur réseau : ' + e.message, 'error');
+    }
+}
+
+async function deleteDemoPassSA(id, name) {
+    const ok = await showConfirmModal(
+        'Supprimer définitivement ce Pass Démo ?',
+        `Le Pass Démo de <strong>${escapeSA(name)}</strong>, son code d'accès et son historique de visites démo seront définitivement supprimés.`,
+        { confirmText: '🗑️ Supprimer définitivement', danger: true }
+    );
+    if (!ok) return;
+    try {
+        const res = await fetch(`/api/v1/super-admin/demo-passes/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!res.ok) {
+            showToast(data.error || 'Erreur suppression', 'error');
+            return;
+        }
+        showToast('Pass Démo supprimé définitivement.', 'success');
+        await renderSuperAdminDemoPasses();
+    } catch (e) {
+        showToast('Erreur réseau : ' + e.message, 'error');
     }
 }

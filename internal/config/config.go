@@ -5,6 +5,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // DeploymentMode represents whether the platform runs On-Premise or in Cloud SaaS mode
@@ -45,6 +46,11 @@ type Config struct {
 
 	// GatePasscode defines an optional confidential passkey protecting entry to the app
 	GatePasscode string
+
+	// Jalon 2.15 : Mode Démo Prospect Sécurisée (DEMO_PROTECTED_MODE)
+	DemoProtectedMode bool
+	DemoProspectName  string
+	DemoExpiresAt     string
 }
 
 // Load reads configuration from environment variables with safe enterprise defaults
@@ -119,7 +125,28 @@ func Load() *Config {
 		OnPremOrgName: getEnv("ONPREM_ORG_NAME", "Laboratoire Pharmaceutique National"),
 
 		GatePasscode: getEnv("GATE_PASSCODE", ""),
+
+		DemoProtectedMode: strings.EqualFold(strings.TrimSpace(getEnv("DEMO_PROTECTED_MODE", "false")), "true"),
+		DemoProspectName:  strings.TrimSpace(getEnv("DEMO_PROSPECT_NAME", "Prospect SANAD PHARMA")),
+		DemoExpiresAt:     strings.TrimSpace(getEnv("DEMO_EXPIRES_AT", "")),
 	}
+}
+
+// IsDemoExpired retourne true si DEMO_EXPIRES_AT est renseigné et dépassé.
+func (c *Config) IsDemoExpired(now time.Time) bool {
+	if c == nil || strings.TrimSpace(c.DemoExpiresAt) == "" {
+		return false
+	}
+	raw := strings.TrimSpace(c.DemoExpiresAt)
+	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05", "2006-01-02"} {
+		if t, err := time.Parse(layout, raw); err == nil {
+			if layout == "2006-01-02" {
+				t = t.Add(24*time.Hour - time.Second)
+			}
+			return now.After(t)
+		}
+	}
+	return false
 }
 
 // GateEnabled returns true if a confidential gate passcode is configured
@@ -155,7 +182,11 @@ func (c *Config) PortalEnabled() bool {
 }
 
 // DevSwitcherEnabled returns true only in non-production environments when explicitly enabled, or in protected preview mode (GateEnabled)
+// In DEMO_PROTECTED_MODE, the dev role switcher is ALWAYS forcibly disabled for IP & security protection.
 func (c *Config) DevSwitcherEnabled() bool {
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("DEMO_PROTECTED_MODE")), "true") {
+		return false
+	}
 	if c == nil {
 		if os.Getenv("GATE_PASSCODE") != "" {
 			return true
@@ -168,6 +199,9 @@ func (c *Config) DevSwitcherEnabled() bool {
 			return false
 		}
 		return true
+	}
+	if c.DemoProtectedMode {
+		return false
 	}
 	if c.GateEnabled() {
 		return true
