@@ -94,10 +94,17 @@
 
     function hideRestrictedTabsInDemo() {
         const selectors = [
+            '#act-admin',
+            '#act-sys',
+            '#act-super-admin',
+            '#mob-act-admin',
+            '#mob-act-sys',
+            '#mob-act-super-admin',
             '[data-domain="admin"]',
             '[data-domain="super_admin"]',
             '[data-domain="system"]',
-            '#btn-dev-role-switcher'
+            '#btn-dev-role-switcher',
+            '#dev-role-switcher'
         ];
         selectors.forEach(sel => {
             document.querySelectorAll(sel).forEach(el => {
