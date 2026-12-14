@@ -109,6 +109,9 @@ func main() {
 			}
 		}
 
+		// Synchronisation inconditionnelle des 43 PDF officiels embarqués (19 Guidelines ANPP + 24 JORADP A4)
+		database.SyncGuidelinePDFsToDB(ctx, db.Pool)
+
 		skipDemoSeed := strings.TrimSpace(os.Getenv("SILO_CONTROL_TOKEN")) != "" || strings.EqualFold(strings.TrimSpace(os.Getenv("SEED_DEMO_DATA")), "false")
 		if skipDemoSeed {
 			if err := api.EnsureCleanSiloOrganization(ctx, db.Pool, cfg.OnPremOrgSlug, cfg.OnPremOrgName); err != nil {
