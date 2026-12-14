@@ -1789,8 +1789,8 @@ async function renderSuperAdminDemoPasses() {
                 <td>${escapeSA(p.last_ip || '-')}<div style="font-size:10px;color:var(--text-dim);">${escapeSA(lastStr)}</div></td>
                 <td style="text-align:right;white-space:nowrap;">
                     <button class="btn-pill" onclick="extendDemoPassSA('${p.id}', 7)" title="Prolonger de +7 jours">⏱️ +7j</button>
-                    ${p.status === 'active' ? `<button class="btn-pill" onclick="revokeDemoPassSA('${p.id}', '${escapeSA(p.prospect_name)}')" title="Révoquer immédiatement">🚫 Révoquer</button>` : ''}
-                    <button class="btn-pill" style="color:#dc2626;border-color:#fca5a5;" onclick="deleteDemoPassSA('${p.id}', '${escapeSA(p.prospect_name)}')" title="Supprimer définitivement le pass">🗑️ Supprimer</button>
+                    ${p.status === 'active' ? `<button class="btn-pill" onclick="revokeDemoPassSA('${p.id}', this.dataset.name)" data-name="${escapeSA(p.prospect_name)}" title="Révoquer immédiatement">🚫 Révoquer</button>` : ''}
+                    <button class="btn-pill" style="color:#dc2626;border-color:#fca5a5;" onclick="deleteDemoPassSA('${p.id}', this.dataset.name)" data-name="${escapeSA(p.prospect_name)}" title="Supprimer définitivement le pass">🗑️ Supprimer</button>
                 </td>
             </tr>`;
         }).join('');
