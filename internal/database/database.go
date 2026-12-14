@@ -116,6 +116,10 @@ func (db *DB) RunMigrations(ctx context.Context) error {
 		"migrations/057_pharmacovigilance_bppv_lot2.sql",
 		"migrations/058_scanner_ocr_config.sql",
 		"migrations/059_demo_prospect_passes.sql",
+		"migrations/060_joradp_embedded_a4_pdfs.sql",
+		"migrations/061_joradp_prio5_2025_2026_pdfs.sql",
+		"migrations/062_joradp_importation_2025.sql",
+		"migrations/063_promote_joradp_to_global_watch.sql",
 	}
 
 	for _, file := range migrationFiles {
