@@ -196,16 +196,14 @@
     }
 
     function ensureFabVisible() {
-        const appShell = document.getElementById('app-shell') || document.querySelector('.main-workspace');
-        const loginOverlay = document.getElementById('login-overlay');
-        const isLoggedIn = !loginOverlay || loginOverlay.style.display === 'none' || loginOverlay.classList.contains('hidden');
+        const screenApp = document.getElementById('screen-app');
+        const isLoggedIn = Boolean(screenApp && window.getComputedStyle(screenApp).display !== 'none');
 
         let fab = document.getElementById(ASSISTANT_FAB_ID);
         if (!isLoggedIn) {
             if (fab) fab.style.display = 'none';
             return;
         }
-        if (!appShell) return;
 
         if (!fab) {
             injectAssistantStyles();
