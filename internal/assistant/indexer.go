@@ -289,6 +289,22 @@ func stripControlAndBoxes(s string) string {
 	return strings.TrimSpace(strings.Join(strings.Fields(sb.String()), " "))
 }
 
+var validFrenchShortWords = map[string]bool{
+	"a": true, "à": true, "y": true, "d": true, "l": true, "n": true, "s": true, "c": true, "m": true, "t": true, "j": true, "u": true,
+	"de": true, "du": true, "le": true, "la": true, "un": true, "en": true, "au": true, "et": true, "ou": true, "où": true,
+	"si": true, "se": true, "ce": true, "ne": true, "il": true, "on": true, "vu": true, "sa": true, "ma": true, "ta": true,
+	"me": true, "te": true, "ni": true, "or": true, "je": true, "tu": true, "es": true, "va": true, "an": true, "n°": true,
+	"dm": true, "pv": true, "aq": true, "cq": true, "dt": true, "bv": true, "ce.": true, "be": true, "de.": true,
+}
+
+func isLatinVowel(r rune) bool {
+	switch unicode.ToLower(r) {
+	case 'a', 'e', 'i', 'o', 'u', 'y', 'à', 'â', 'ä', 'é', 'è', 'ê', 'ë', 'î', 'ï', 'ô', 'ö', 'ù', 'û', 'ü', 'ÿ', 'œ', 'æ':
+		return true
+	}
+	return false
+}
+
 func isReadableLine(line string) bool {
 	tokens := strings.Fields(line)
 	if len(tokens) == 0 {
@@ -296,51 +312,117 @@ func isReadableLine(line string) bool {
 	}
 
 	singleCharTokens := 0
+	invalidShortFragments := 0
 	realWords := 0
-	letters := 0
+	latinLetters := 0
+	latinVowels := 0
+	latinUpper := 0
+	arabicLetters := 0
 	weirdSymbols := 0
-	mixedSymbolWords := 0
+	mixedWeirdWords := 0
 
 	for _, tok := range tokens {
-		rCount := utf8.RuneCountInString(tok)
+		cleanTok := strings.Trim(tok, ".,;:!?()[]'\"’-/«»–—")
+		rCount := utf8.RuneCountInString(cleanTok)
 		if rCount == 1 {
 			singleCharTokens++
 		}
+		if rCount >= 1 && rCount <= 2 {
+			low := strings.ToLower(cleanTok)
+			isNum := true
+			for _, r := range cleanTok {
+				if !unicode.IsDigit(r) {
+					isNum = false
+					break
+				}
+			}
+			if !isNum && !validFrenchShortWords[low] {
+				invalidShortFragments++
+			}
+		}
+
 		hasLetter := false
 		hasStrange := false
+		hasUpper := false
+		hasLower := false
 		letterCount := 0
-		for _, r := range tok {
-			if unicode.IsLetter(r) {
-				letters++
+		upperThenLowerThenUpper := false
+		prevLower := false
+
+		for i, r := range tok {
+			if unicode.Is(unicode.Arabic, r) {
+				arabicLetters++
 				letterCount++
 				hasLetter = true
-			} else if !unicode.IsDigit(r) && !strings.ContainsRune(".,;:!?()[]'\"’-/°%€«»–—", r) {
+			} else if unicode.IsLetter(r) {
+				latinLetters++
+				letterCount++
+				hasLetter = true
+				if isLatinVowel(r) {
+					latinVowels++
+				}
+				if unicode.IsUpper(r) {
+					latinUpper++
+					if i > 0 && prevLower {
+						upperThenLowerThenUpper = true
+					}
+					hasUpper = true
+					prevLower = false
+				} else {
+					hasLower = true
+					prevLower = true
+				}
+			} else if !unicode.IsDigit(r) && !strings.ContainsRune(".,;:!?()'\"’-/°%€«»–—", r) {
 				weirdSymbols++
 				hasStrange = true
 			}
 		}
-		if hasLetter && hasStrange {
-			mixedSymbolWords++
+		if hasLetter && (hasStrange || upperThenLowerThenUpper || (hasUpper && hasLower && latinUpper > 2 && rCount >= 4)) {
+			mixedWeirdWords++
 		}
-		if letterCount >= 3 && !hasStrange {
+		if letterCount >= 3 && !hasStrange && !upperThenLowerThenUpper {
 			realWords++
 		}
 	}
 
-	// Rejeter les lignes composées majoritairement de lettres isolées espacées ("& H Q W U H 1 D W L R Q D O")
-	if len(tokens) >= 4 && float64(singleCharTokens)/float64(len(tokens)) >= 0.45 {
+	totalLetters := latinLetters + arabicLetters
+	if totalLetters < 4 {
 		return false
 	}
-	// Rejeter les lignes avec trop de symboles bizarres (&, $, @, #, etc.) ou mélangés aux lettres
-	if weirdSymbols > 0 && float64(weirdSymbols)/float64(letters+weirdSymbols+1) > 0.12 {
+
+	// 1. Rejeter les lignes composées majoritairement de lettres isolées espacées ("& H Q W U H 1 D W L R Q D O")
+	if len(tokens) >= 4 && float64(singleCharTokens)/float64(len(tokens)) >= 0.35 {
 		return false
 	}
-	if mixedSymbolWords >= 2 {
+
+	// 2. Rejeter le texte cassé par kerning PDF ("sé c urité iss ue s de donn é e s non c li niques")
+	if len(tokens) >= 5 && float64(invalidShortFragments)/float64(len(tokens)) >= 0.28 {
 		return false
 	}
-	// Exiger au moins quelques vrais mots lisibles sur les lignes longues
+
+	// 3. Rejeter les symboles bizarres (¶, [, \, $, etc.) ou la casse aberrante ("3UpIDFH", "GRQQp")
+	if weirdSymbols > 0 && float64(weirdSymbols)/float64(totalLetters+weirdSymbols+1) > 0.08 {
+		return false
+	}
+	if mixedWeirdWords >= 2 {
+		return false
+	}
+
+	// 4. Pour les lignes latines (FR/EN), rejeter le charabia CID décalé (très peu de voyelles : < 22% vs ~44% en français)
+	if latinLetters >= 10 && arabicLetters == 0 {
+		vowelRatio := float64(latinVowels) / float64(latinLetters)
+		if vowelRatio < 0.22 {
+			return false
+		}
+		// Ratio de majuscules élevé + peu de voyelles (< 30%) = CID décalé
+		if float64(latinUpper)/float64(latinLetters) > 0.65 && vowelRatio < 0.30 {
+			return false
+		}
+	}
+
+	// 5. Exiger au moins quelques vrais mots lisibles sur les lignes longues
 	if len(tokens) >= 5 && realWords < 2 {
 		return false
 	}
-	return letters >= 3
+	return true
 }

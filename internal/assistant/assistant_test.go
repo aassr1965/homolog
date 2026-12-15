@@ -154,6 +154,11 @@ G H □ 3 K D U P D F R Y L J L O D Q F H
 H W □ G H □ P D W « U L R Y L J L O D Q F H
 $ J H Q F H □ 1 D W L R Q D O H □ G H V
 e s a nomalies c ongé nit a les.
+3UpIDFH
+SKD UPD F RYLJL ODQF H H Q $O Jp ULH
+G¶KD UPRQLVHU OHV SUD WL T XH V QD WL RQD OHV D YH F OHV VWDQGD UGV LQW H UQD WL RQD X[ WRUW H Q Up
+s de pe rtine n ce da n s le temps. Aprè s
+sé c urité iss ue s de donn é e s non c li niques, de ve nue s non pe rtine ntes ou non c onfir mée s p a r les
 `
 	if got := SanitizeAndFilterPDFText(garbled); got != "" {
 		t.Fatalf("expected empty output for CID gibberish, got %q", got)
