@@ -114,3 +114,16 @@ func TestLocalModeTestConnection(t *testing.T) {
 		t.Fatalf("unexpected local reply: %q", reply)
 	}
 }
+
+func TestFoldAccentsAndRelaxedQuery(t *testing.T) {
+	got := FoldAccents("Agrément Établissement — Décret Exécutif n° 21-82 & Arrêté")
+	if got != "agrement etablissement — decret executif n° 21-82 & arrete" {
+		t.Fatalf("unexpected FoldAccents: %q", got)
+	}
+
+	kws := extractSignificantKeywords(FoldAccents("Quelles pièces pour un agrément de fabrication ?"))
+	q := buildRelaxedORQuery(kws)
+	if !strings.Contains(q, "pieces:*") || !strings.Contains(q, "agrement:*") || !strings.Contains(q, "fabrication:*") {
+		t.Fatalf("unexpected relaxed OR query: %q", q)
+	}
+}

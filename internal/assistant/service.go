@@ -211,13 +211,18 @@ func (s *Service) searchChunks(ctx context.Context, question, scope string, limi
 		scopeClause = " AND source_type IN ('fee_schedule', 'sla', 'regulatory_pdf') "
 	}
 
-	// Recherche hybride PostgreSQL FTS : websearch_to_tsquery (FR + simple) + bonus exact sur codes/numéros
+	foldedQuestion := FoldAccents(question)
+	keywords := extractSignificantKeywords(foldedQuestion)
+	relaxedQuery := buildRelaxedORQuery(keywords)
+
+	// 1. Recherche hybride PostgreSQL FTS insensible aux accents (tsv_folded + tsv_fr + tsv_simple + trigramme titre)
 	querySQL := `
 		WITH q AS (
 			SELECT
-				websearch_to_tsquery('french', $1) AS tq_fr,
+				websearch_to_tsquery('french', $1) AS tq_folded,
 				websearch_to_tsquery('simple', $1) AS tq_simple,
-				plainto_tsquery('french', $1) AS pq_fr
+				plainto_tsquery('french', $1) AS pq_folded,
+				CASE WHEN $2 <> '' THEN to_tsquery('french', $2) ELSE NULL END AS tq_relaxed
 		)
 		SELECT
 			title,
@@ -227,22 +232,26 @@ func (s *Service) searchChunks(ctx context.Context, question, scope string, limi
 			watch_item_id,
 			content,
 			(
-				ts_rank_cd(tsv_fr, q.tq_fr) * 2.0 +
+				ts_rank_cd(tsv_folded, q.tq_folded) * 2.4 +
 				ts_rank_cd(tsv_simple, q.tq_simple) * 1.6 +
-				ts_rank_cd(tsv_fr, q.pq_fr) * 0.8 +
+				ts_rank_cd(tsv_folded, q.pq_folded) * 1.0 +
+				CASE WHEN q.tq_relaxed IS NOT NULL THEN ts_rank_cd(tsv_folded, q.tq_relaxed) * 0.7 ELSE 0.0 END +
+				word_similarity($1, search_text_folded) * 1.2 +
 				CASE WHEN source_type IN ('guide_sanad', 'sla', 'fee_schedule') THEN 0.08 ELSE 0.0 END
 			)::float8 AS score
 		FROM assistant_knowledge_chunks, q
 		WHERE (
-			tsv_fr @@ q.tq_fr
+			tsv_folded @@ q.tq_folded
 			OR tsv_simple @@ q.tq_simple
-			OR tsv_fr @@ q.pq_fr
+			OR tsv_folded @@ q.pq_folded
+			OR (q.tq_relaxed IS NOT NULL AND tsv_folded @@ q.tq_relaxed)
+			OR word_similarity($1, search_text_folded) >= 0.42
 		) ` + scopeClause + `
 		ORDER BY score DESC, chunk_index ASC
-		LIMIT $2
+		LIMIT $3
 	`
 
-	rows, err := s.pool.Query(ctx, querySQL, question, limit*2)
+	rows, err := s.pool.Query(ctx, querySQL, foldedQuestion, relaxedQuery, limit*3)
 	if err != nil {
 		return nil, totalChunks, err
 	}
@@ -268,25 +277,51 @@ func (s *Service) searchChunks(ctx context.Context, question, scope string, limi
 	}
 	rows.Close()
 
-	// Fallback ILIKE sur les mots significatifs si la requête FTS stricte n'a rien trouvé (ex. "24-112" ou mot partiel)
-	if len(results) == 0 {
-		keywords := extractSignificantKeywords(question)
-		if len(keywords) > 0 {
-			likePattern := "%" + keywords[0] + "%"
-			fallbackSQL := `
-				SELECT title, legal_reference, source_type, section_label, watch_item_id, content, 0.25::float8 AS score
-				FROM assistant_knowledge_chunks
-				WHERE (title ILIKE $1 OR legal_reference ILIKE $1 OR content ILIKE $1) ` + scopeClause + `
-				ORDER BY (CASE WHEN title ILIKE $1 OR legal_reference ILIKE $1 THEN 0 ELSE 1 END), chunk_index ASC
-				LIMIT $2
-			`
-			fRows, fErr := s.pool.Query(ctx, fallbackSQL, likePattern, limit)
-			if fErr == nil {
-				defer fRows.Close()
-				for fRows.Next() {
-					var c SourceCitation
-					if err := fRows.Scan(&c.Title, &c.LegalReference, &c.SourceType, &c.SectionLabel, &c.WatchItemID, &c.Excerpt, &c.Score); err == nil {
-						results = append(results, c)
+	// 2. Fallback tolérant aux fautes d'orthographe (pg_trgm word_similarity + ILIKE sans accents)
+	if len(results) == 0 && len(keywords) > 0 {
+		fuzzyTerm := keywords[0]
+		for _, kw := range keywords {
+			if len(kw) > len(fuzzyTerm) {
+				fuzzyTerm = kw
+			}
+		}
+		likePattern := "%" + fuzzyTerm + "%"
+		fallbackSQL := `
+			SELECT
+				title,
+				legal_reference,
+				source_type,
+				section_label,
+				watch_item_id,
+				content,
+				GREATEST(
+					word_similarity($1, search_text_folded),
+					word_similarity($1, sanad_fold_text(left(content, 1000)))
+				)::float8 AS score
+			FROM assistant_knowledge_chunks
+			WHERE (
+				search_text_folded LIKE $2
+				OR sanad_fold_text(content) LIKE $2
+				OR word_similarity($1, search_text_folded) >= 0.35
+				OR word_similarity($1, sanad_fold_text(left(content, 1000))) >= 0.38
+			) ` + scopeClause + `
+			ORDER BY score DESC, chunk_index ASC
+			LIMIT $3
+		`
+		fRows, fErr := s.pool.Query(ctx, fallbackSQL, fuzzyTerm, likePattern, limit*2)
+		if fErr == nil {
+			defer fRows.Close()
+			for fRows.Next() {
+				var c SourceCitation
+				if err := fRows.Scan(&c.Title, &c.LegalReference, &c.SourceType, &c.SectionLabel, &c.WatchItemID, &c.Excerpt, &c.Score); err == nil {
+					dedupKey := c.Title + "|" + c.LegalReference
+					if seenSource[dedupKey] >= 2 {
+						continue
+					}
+					seenSource[dedupKey]++
+					results = append(results, c)
+					if len(results) >= limit {
+						break
 					}
 				}
 			}
@@ -294,6 +329,44 @@ func (s *Service) searchChunks(ctx context.Context, question, scope string, limi
 	}
 
 	return results, totalChunks, nil
+}
+
+// FoldAccents supprime les accents latins et met en minuscules (aligné sur la fonction SQL sanad_fold_text).
+func FoldAccents(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	replacer := strings.NewReplacer(
+		"à", "a", "â", "a", "ä", "a", "á", "a", "ã", "a", "å", "a",
+		"ç", "c",
+		"é", "e", "è", "e", "ê", "e", "ë", "e",
+		"í", "i", "ì", "i", "î", "i", "ï", "i",
+		"ñ", "n",
+		"ó", "o", "ò", "o", "ô", "o", "ö", "o", "õ", "o",
+		"ú", "u", "ù", "u", "û", "u", "ü", "u",
+		"ý", "y", "ÿ", "y",
+		"œ", "oe", "æ", "ae",
+		"’", "'",
+	)
+	return replacer.Replace(s)
+}
+
+// buildRelaxedORQuery génère une expression tsquery OR sécurisée (ex. "agrement:* | fabrication:*") pour tolérer un mot manquant ou une faute partielle.
+func buildRelaxedORQuery(keywords []string) string {
+	var parts []string
+	for _, kw := range keywords {
+		clean := strings.Map(func(r rune) rune {
+			if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || (r >= 0x0600 && r <= 0x06FF) {
+				return r
+			}
+			return -1
+		}, kw)
+		if len(clean) >= 3 {
+			parts = append(parts, clean+":*")
+		}
+		if len(parts) >= 8 {
+			break
+		}
+	}
+	return strings.Join(parts, " | ")
 }
 
 func extractSignificantKeywords(q string) []string {
