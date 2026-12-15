@@ -9,6 +9,7 @@ import (
 	"io"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -236,9 +237,11 @@ func extractSheetInlineText(xmlBytes []byte) string {
 }
 
 var (
-	pdfStreamRe = regexp.MustCompile(`(?s)stream\r?\n(.*?)\r?\n?endstream`)
-	pdfBTETRe   = regexp.MustCompile(`(?s)BT\s(.*?)\sET`)
-	pdfTextOpRe = regexp.MustCompile(`\((?:\\.|[^\\()])*\)|<[0-9A-Fa-f\s]+>`)
+	pdfStreamRe     = regexp.MustCompile(`(?s)stream\r?\n(.*?)\r?\n?endstream`)
+	pdfBTETRe       = regexp.MustCompile(`(?s)BT\s(.*?)\sET`)
+	pdfTJOrTjRe     = regexp.MustCompile(`(?s)\[(.*?)\]\s*TJ|(\((?:\\.|[^\\()])*\)|<[0-9A-Fa-f\s]+>)\s*Tj`)
+	pdfTJItemRe     = regexp.MustCompile(`\((?:\\.|[^\\()])*\)|<[0-9A-Fa-f\s]+>|-?\d+(?:\.\d+)?`)
+	pdfTextOpRe     = regexp.MustCompile(`\((?:\\.|[^\\()])*\)|<[0-9A-Fa-f\s]+>`)
 )
 
 func extractPDF(data []byte) string {
@@ -256,18 +259,65 @@ func extractPDF(data []byte) string {
 		}
 		btMatches := pdfBTETRe.FindAll(content, -1)
 		for _, bt := range btMatches {
-			tokens := pdfTextOpRe.FindAll(bt, -1)
-			for _, tok := range tokens {
-				decoded := decodePDFTextToken(tok)
-				if decoded != "" {
-					sb.WriteString(decoded)
-					sb.WriteString(" ")
-				}
+			extracted := extractBTBlock(bt)
+			if extracted != "" {
+				sb.WriteString(extracted)
+				sb.WriteString("\n")
 			}
-			sb.WriteString("\n")
 		}
 	}
 	return sb.String()
+}
+
+// extractBTBlock décode proprement les tableaux TJ (sans couper les mots sur les micro-ajustements de kerning) et les opérateurs Tj.
+func extractBTBlock(bt []byte) string {
+	ops := pdfTJOrTjRe.FindAllSubmatch(bt, -1)
+	if len(ops) == 0 {
+		// Repli si un PDF utilise des opérateurs exotiques (' ou ")
+		tokens := pdfTextOpRe.FindAll(bt, -1)
+		var fallback strings.Builder
+		for _, tok := range tokens {
+			if d := decodePDFTextToken(tok); d != "" {
+				fallback.WriteString(d)
+			}
+		}
+		return strings.TrimSpace(fallback.String())
+	}
+
+	var sb strings.Builder
+	for _, op := range ops {
+		if len(op[1]) > 0 {
+			// Tableau [ (mot) -12 (suite) -250 (autre) ] TJ
+			items := pdfTJItemRe.FindAll(op[1], -1)
+			for _, item := range items {
+				if len(item) == 0 {
+					continue
+				}
+				if item[0] == '(' || item[0] == '<' {
+					sb.WriteString(decodePDFTextToken(item))
+				} else {
+					// Ajustement numérique de kerning (en millièmes d'em) : <= -160 correspond généralement à un espace mot
+					if v, err := strconv.ParseFloat(string(item), 64); err == nil && v <= -160 {
+						s := sb.String()
+						if len(s) > 0 && s[len(s)-1] != ' ' && s[len(s)-1] != '\n' {
+							sb.WriteByte(' ')
+						}
+					}
+				}
+			}
+			sb.WriteByte('\n')
+		} else if len(op[2]) > 0 {
+			// Opérateur simple (...) Tj ou <...> Tj
+			decoded := decodePDFTextToken(op[2])
+			if decoded != "" {
+				sb.WriteString(decoded)
+				if !strings.HasSuffix(decoded, " ") && !strings.HasSuffix(decoded, "\n") {
+					sb.WriteByte(' ')
+				}
+			}
+		}
+	}
+	return strings.TrimSpace(sb.String())
 }
 
 func decodePDFTextToken(tok []byte) string {
