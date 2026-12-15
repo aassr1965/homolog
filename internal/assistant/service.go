@@ -21,10 +21,17 @@ type SourceCitation struct {
 	Score          float64    `json:"score"`
 }
 
+// ChatTurn représente un échange précédent dans la conversation courante (mémoire courte).
+type ChatTurn struct {
+	Role string `json:"role"` // "user" | "bot"
+	Text string `json:"text"`
+}
+
 // AskRequest représente une question utilisateur à Sanad Assistant.
 type AskRequest struct {
-	Question string `json:"question"`
-	Scope    string `json:"scope"` // "all" | "regulatory" | "guide" | "fees_sla"
+	Question string     `json:"question"`
+	Scope    string     `json:"scope"`   // "all" | "regulatory" | "guide" | "fees_sla"
+	History  []ChatTurn `json:"history"` // jusqu'aux 8 derniers messages pour les questions de suivi
 }
 
 // AskResponse est la réponse structurée (Niveau 1 local ou Niveau 2 IA RAG).
@@ -150,7 +157,8 @@ func (s *Service) Ask(ctx context.Context, req AskRequest) (*AskResponse, error)
 		limit = 6
 	}
 
-	sources, totalChunks, err := s.searchChunks(ctx, question, req.Scope, limit)
+	searchQuestion := enrichSearchQueryWithHistory(question, req.History)
+	sources, totalChunks, err := s.searchChunks(ctx, searchQuestion, req.Scope, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -167,14 +175,14 @@ func (s *Service) Ask(ctx context.Context, req AskRequest) (*AskResponse, error)
 		return resp, nil
 	}
 
-	// Si un fournisseur LLM (Gemini / OpenAI / Ollama) est configuré et actif -> Niveau 2 (RAG)
+	// Si un fournisseur LLM (Gemini / OpenAI / Ollama) est configuré et actif -> Niveau 2 (RAG avec mémoire courte)
 	if cfg.Provider != ProviderLocal && (cfg.HasAPIKey || cfg.Provider == ProviderOllama) {
 		var ctxBuf strings.Builder
 		for i, src := range sources {
 			ctxBuf.WriteString(fmt.Sprintf("--- SOURCE [%d] ---\nTitre : %s\nRéférence : %s\nCatégorie : %s\nExtrait :\n%s\n\n",
 				i+1, src.Title, src.LegalReference, src.SectionLabel, src.Excerpt))
 		}
-		aiAnswer, aiErr := GenerateSynthesizedAnswer(ctx, cfg, question, ctxBuf.String())
+		aiAnswer, aiErr := GenerateSynthesizedAnswer(ctx, cfg, question, ctxBuf.String(), req.History)
 		if aiErr == nil && strings.TrimSpace(aiAnswer) != "" {
 			resp.Mode = cfg.Provider
 			resp.Model = cfg.ModelName
@@ -212,8 +220,11 @@ func (s *Service) searchChunks(ctx context.Context, question, scope string, limi
 	}
 
 	foldedQuestion := FoldAccents(question)
+	expandedKeywords := ExpandNaturalLanguageKeywords(foldedQuestion)
 	keywords := extractSignificantKeywords(foldedQuestion)
-	relaxedQuery := buildRelaxedORQuery(keywords)
+	allKeywords := mergeUniqueStrings(keywords, expandedKeywords)
+	relaxedQuery := buildRelaxedORQuery(allKeywords)
+	expandedSearchText := strings.TrimSpace(foldedQuestion + " " + strings.Join(expandedKeywords, " "))
 
 	// 1. Recherche hybride PostgreSQL FTS insensible aux accents (tsv_folded + tsv_fr + tsv_simple + trigramme titre)
 	querySQL := `
@@ -251,7 +262,7 @@ func (s *Service) searchChunks(ctx context.Context, question, scope string, limi
 		LIMIT $3
 	`
 
-	rows, err := s.pool.Query(ctx, querySQL, foldedQuestion, relaxedQuery, limit*3)
+	rows, err := s.pool.Query(ctx, querySQL, expandedSearchText, relaxedQuery, limit*3)
 	if err != nil {
 		return nil, totalChunks, err
 	}
@@ -278,9 +289,9 @@ func (s *Service) searchChunks(ctx context.Context, question, scope string, limi
 	rows.Close()
 
 	// 2. Fallback tolérant aux fautes d'orthographe (pg_trgm word_similarity + ILIKE sans accents)
-	if len(results) == 0 && len(keywords) > 0 {
-		fuzzyTerm := keywords[0]
-		for _, kw := range keywords {
+	if len(results) == 0 && len(allKeywords) > 0 {
+		fuzzyTerm := allKeywords[0]
+		for _, kw := range allKeywords {
 			if len(kw) > len(fuzzyTerm) {
 				fuzzyTerm = kw
 			}
@@ -362,11 +373,139 @@ func buildRelaxedORQuery(keywords []string) string {
 		if len(clean) >= 3 {
 			parts = append(parts, clean+":*")
 		}
-		if len(parts) >= 8 {
+		if len(parts) >= 12 {
 			break
 		}
 	}
 	return strings.Join(parts, " | ")
+}
+
+type semanticRule struct {
+	triggers []string
+	add      []string
+}
+
+var pharmaSemanticRules = []semanticRule{
+	{
+		triggers: []string{"coute", "cout", "tarif", "prix", "payer", "paiement", "frais", "montant", "dinar", "dzd", "tresor", "virement"},
+		add:      []string{"redevances", "bareme", "bordereau", "versement"},
+	},
+	{
+		triggers: []string{"allergie", "allergique", "choc", "anaphylactique", "reaction", "deces", "mort", "hospitalisation", "secondaire", "indesirable", "patient", "accident", "toxicite"},
+		add:      []string{"pharmacovigilance", "bppv", "eig", "icsr", "cnpm", "delai"},
+	},
+	{
+		triggers: []string{"usine", "labo", "laboratoire", "locaux", "ouvrir", "creer", "societe", "entreprise", "site", "fabriquer", "produire"},
+		add:      []string{"etablissement", "agrement", "fabrication", "decret", "21-82"},
+	},
+	{
+		triggers: []string{"changer", "changement", "modifier", "modification", "fournisseur", "matiere", "excipient", "dosage", "notice", "etiquette", "conditionnement"},
+		add:      []string{"variation", "ld-depp07", "type"},
+	},
+	{
+		triggers: []string{"importer", "importation", "etranger", "douane", "devise", "liberer", "echantillon"},
+		add:      []string{"importation", "liberation", "lot", "dce"},
+	},
+	{
+		triggers: []string{"dispositif", "materiel", "consommable", "reactif", "implant", "seringue", "appareil", "iso"},
+		add:      []string{"dispositifs", "medicaux", "homologation", "13485"},
+	},
+	{
+		triggers: []string{"signature", "signer", "valider", "verifier", "parapheur", "double", "approbation"},
+		add:      []string{"maker", "checker", "signature", "electronique", "pdt"},
+	},
+	{
+		triggers: []string{"scanner", "numeriser", "photo", "camera", "imprimante", "ocr"},
+		add:      []string{"scanner", "ocr", "numerisation", "ged"},
+	},
+	{
+		triggers: []string{"complement", "reserve", "question", "bloquer", "horloge", "reponse"},
+		add:      []string{"complements", "anpp", "deficiency", "delai"},
+	},
+	{
+		triggers: []string{"rappel", "retrait", "defectueux", "alerte"},
+		add:      []string{"rappel", "lot", "retrait"},
+	},
+	{
+		triggers: []string{"inspection", "audit", "capa", "ecart", "conformite"},
+		add:      []string{"inspection", "capa", "bpf"},
+	},
+	{
+		triggers: []string{"renouvellement", "renouveler", "quinquennal", "expiration", "expirer"},
+		add:      []string{"renouvellement", "enregistrement", "decision"},
+	},
+	{
+		triggers: []string{"bioequivalence", "generique", "biowaiver", "clinique"},
+		add:      []string{"bioequivalence", "generique", "module"},
+	},
+	{
+		triggers: []string{"stabilite", "peremption", "conservation", "climatique"},
+		add:      []string{"stabilite", "module", "zone"},
+	},
+}
+
+// ExpandNaturalLanguageKeywords enrichit une question familière ou sans jargon avec les termes réglementaires ANPP/SANAD équivalents.
+func ExpandNaturalLanguageKeywords(foldedQuestion string) []string {
+	var extra []string
+	seen := make(map[string]bool)
+	for _, rule := range pharmaSemanticRules {
+		matched := false
+		for _, trig := range rule.triggers {
+			if strings.Contains(foldedQuestion, trig) {
+				matched = true
+				break
+			}
+		}
+		if matched {
+			for _, term := range rule.add {
+				if !seen[term] {
+					seen[term] = true
+					extra = append(extra, term)
+				}
+			}
+		}
+	}
+	return extra
+}
+
+func mergeUniqueStrings(a, b []string) []string {
+	seen := make(map[string]bool, len(a)+len(b))
+	out := make([]string, 0, len(a)+len(b))
+	for _, s := range a {
+		if !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	for _, s := range b {
+		if !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// enrichSearchQueryWithHistory associe la question précédente si la question courante est une relance courte (ex. "Et pour l'importation ?").
+func enrichSearchQueryWithHistory(question string, history []ChatTurn) string {
+	if len(history) == 0 {
+		return question
+	}
+	kws := extractSignificantKeywords(FoldAccents(question))
+	if len(kws) >= 4 {
+		return question
+	}
+	// Retrouver la dernière question utilisateur
+	for i := len(history) - 1; i >= 0; i-- {
+		if history[i].Role == "user" {
+			prev := strings.TrimSpace(history[i].Text)
+			if prev != "" && prev != question {
+				return prev + " " + question
+			}
+			break
+		}
+	}
+	return question
 }
 
 func extractSignificantKeywords(q string) []string {

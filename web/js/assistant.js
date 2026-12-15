@@ -407,6 +407,11 @@
         }
         if (inp) inp.value = '';
 
+        const recentHistory = assistantState.history.slice(-8).map(m => ({
+            role: m.role === 'user' ? 'user' : 'bot',
+            text: (m.text || '').slice(0, 400)
+        }));
+
         assistantState.history.push({ role: 'user', text: q });
         assistantState.busy = true;
         const sendBtn = document.getElementById('ast-send-btn');
@@ -417,7 +422,7 @@
             const res = await fetch('/api/v1/assistant/ask', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ question: q, scope: assistantState.scope })
+                body: JSON.stringify({ question: q, scope: assistantState.scope, history: recentHistory })
             });
             const data = await res.json();
             if (!res.ok) {

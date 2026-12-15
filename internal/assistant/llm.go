@@ -232,13 +232,34 @@ RÈGLES ABSOLUES (CONFORMITÉ GxP / ZÉRO HALLUCINATION) :
 4. Si le contexte ne contient pas l'information précise demandée, dis-le honnêtement et invite l'utilisateur à consulter directement le texte PDF correspondant ou le Pharmacien Directeur Technique (PDT).
 5. Réponds en français clair, structuré (listes à puces courtes, étapes numérotées si c'est une procédure SANAD), concis et professionnel.`
 
-// GenerateSynthesizedAnswer appelle le fournisseur LLM configuré (Gemini, OpenAI ou Ollama).
-func GenerateSynthesizedAnswer(ctx context.Context, cfg *LLMSettings, question string, contextBlock string) (string, error) {
+// GenerateSynthesizedAnswer appelle le fournisseur LLM configuré (Gemini, OpenAI ou Ollama) avec mémoire courte.
+func GenerateSynthesizedAnswer(ctx context.Context, cfg *LLMSettings, question string, contextBlock string, history []ChatTurn) (string, error) {
 	if cfg == nil || cfg.Provider == ProviderLocal {
 		return "", errors.New("mode local uniquement")
 	}
 
-	userPrompt := fmt.Sprintf("QUESTION UTILISATEUR :\n%s\n\nEXTRAITS OFFICIELS DE RÉFÉRENCE :\n%s\n\nRédige une réponse claire, exacte et sourcée uniquement à partir des extraits ci-dessus.", question, contextBlock)
+	var histBuf strings.Builder
+	if len(history) > 0 {
+		startIdx := 0
+		if len(history) > 8 {
+			startIdx = len(history) - 8
+		}
+		histBuf.WriteString("HISTORIQUE RÉCENT DE LA CONVERSATION :\n")
+		for _, turn := range history[startIdx:] {
+			txt := truncateString(turn.Text, 320)
+			if txt == "" {
+				continue
+			}
+			if turn.Role == "user" {
+				histBuf.WriteString("- Utilisateur : " + txt + "\n")
+			} else {
+				histBuf.WriteString("- Assistant : " + txt + "\n")
+			}
+		}
+		histBuf.WriteString("\n")
+	}
+
+	userPrompt := fmt.Sprintf("%sQUESTION UTILISATEUR :\n%s\n\nEXTRAITS OFFICIELS DE RÉFÉRENCE :\n%s\n\nRédige une réponse claire, naturelle, exacte et sourcée uniquement à partir des extraits ci-dessus.", histBuf.String(), question, contextBlock)
 
 	callCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()

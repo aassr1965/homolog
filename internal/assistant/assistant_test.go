@@ -126,4 +126,23 @@ func TestFoldAccentsAndRelaxedQuery(t *testing.T) {
 	if !strings.Contains(q, "pieces:*") || !strings.Contains(q, "agrement:*") || !strings.Contains(q, "fabrication:*") {
 		t.Fatalf("unexpected relaxed OR query: %q", q)
 	}
+
+	// Expansion langage naturel spontané sans jargon
+	expFees := ExpandNaturalLanguageKeywords(FoldAccents("Combien ça coûte de déposer un générique ?"))
+	if !strings.Contains(strings.Join(expFees, " "), "redevances") {
+		t.Fatalf("expected 'redevances' expansion for cost question, got %v", expFees)
+	}
+	expPV := ExpandNaturalLanguageKeywords(FoldAccents("Un patient a fait une allergie grave, j'ai combien de temps ?"))
+	if !strings.Contains(strings.Join(expPV, " "), "pharmacovigilance") {
+		t.Fatalf("expected 'pharmacovigilance' expansion for allergy question, got %v", expPV)
+	}
+
+	// Relance conversationnelle courte
+	enriched := enrichSearchQueryWithHistory("Et pour un produit importé ?", []ChatTurn{
+		{Role: "user", Text: "Quels sont les frais de dépôt d'un générique ?"},
+		{Role: "bot", Text: "Selon le barème ANPP..."},
+	})
+	if !strings.Contains(enriched, "générique") || !strings.Contains(enriched, "importé") {
+		t.Fatalf("expected history enrichment, got %q", enriched)
+	}
 }
