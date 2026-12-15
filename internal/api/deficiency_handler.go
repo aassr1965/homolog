@@ -460,3 +460,75 @@ func (h *DeficiencyHandler) AttachDocumentToLetter(w http.ResponseWriter, r *htt
 	}
 	writeJSON(w, http.StatusOK, updated)
 }
+
+// SubmitDeficiencyResponse valide la soumission globale de la réponse aux réserves ANPP.
+// Applique strictement la Note ANPP n° 39-2026 (22/04/2026) : levée globale obligatoire (interdiction de levée partielle)
+// sur tous les dossiers d'homologation de Dispositifs Médicaux (DM).
+func (h *DeficiencyHandler) SubmitDeficiencyResponse(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if user == nil {
+		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
+		return
+	}
+
+	letterIDStr := chi.URLParam(r, "letterId")
+	if _, err := uuid.Parse(letterIDStr); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant de lettre de compléments invalide")
+		return
+	}
+
+	letter, err := h.deficiencyRepo.GetLetter(r.Context(), user.OrganizationID.String(), letterIDStr)
+	if err != nil {
+		if errors.Is(err, repository.ErrLetterNotFound) {
+			writeJSONError(w, http.StatusNotFound, "Lettre de compléments introuvable")
+			return
+		}
+		writeJSONError(w, http.StatusInternalServerError, "Erreur lecture lettre de compléments: "+err.Error())
+		return
+	}
+
+	isDM := false
+	if h.dossierRepo != nil {
+		if dUUID, pErr := uuid.Parse(letter.DossierID); pErr == nil {
+			if d, dErr := h.dossierRepo.GetDossierByID(r.Context(), user.OrganizationID, dUUID); dErr == nil && d != nil {
+				if d.ProcedureCode == domain.ProcedureDM || d.MedicalDeviceID != nil {
+					isDM = true
+				}
+			}
+		}
+	}
+
+	totalTasks := len(letter.Tasks)
+	validatedTasks := 0
+	var pendingQuestions []int
+	for _, t := range letter.Tasks {
+		if t.Status == domain.DeficiencyTaskStatusValidatedDT {
+			validatedTasks++
+		} else {
+			pendingQuestions = append(pendingQuestions, t.QuestionNumber)
+		}
+	}
+
+	// Note ANPP n° 39-2026 : levée globale obligatoire pour les dossiers DM (aucune levée partielle tolérée)
+	if isDM && (totalTasks == 0 || validatedTasks < totalTasks) {
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"code":                         "DM_PARTIAL_DEFICIENCY_FORBIDDEN",
+			"error":                        fmt.Sprintf("Soumission bloquée (Note ANPP n° 39-2026) : la levée des réserves d'un dossier Dispositif Médical doit être 100 %% globale (%d/%d réserves visées par le PDT). Aucune levée partielle n'est recevable.", validatedTasks, totalTasks),
+			"is_dm_dossier":                true,
+			"total_tasks":                  totalTasks,
+			"validated_tasks":              validatedTasks,
+			"pending_questions":            pendingQuestions,
+			"note_39_2026_global_required": true,
+		})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":                       "ready_for_submission",
+		"message":                      "Contrôle de recevabilité réussi : toutes les réserves sont prêtes pour soumission ANPP.",
+		"is_dm_dossier":                isDM,
+		"total_tasks":                  totalTasks,
+		"validated_tasks":              validatedTasks,
+		"note_39_2026_global_required": isDM,
+	})
+}

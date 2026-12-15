@@ -300,6 +300,7 @@ func (h *LotReleaseHandler) GetLotChecklistPreview(w http.ResponseWriter, r *htt
 		{"code": "DCE-06", "label": "Copie de la Décision d'Enregistrement (DE) ou d'Homologation (DH) en vigueur", "category": "permanent", "required": isFirstLot, "note": "Exigible au 1er lot commercialisé ou après renouvellement/variation/transfert"},
 		{"code": "DCE-07", "label": "Agrément d'ouverture de l'établissement délivré par le MIPH", "category": "permanent", "required": isFirstLot, "note": "Exigible au 1er lot commercialisé ou en cas de mise à jour"},
 		{"code": "DCE-08", "label": "Décision de validation du LCQ délivrée par l'ANPP (analyses pré-enregistrement)", "category": "permanent", "required": isFirstLot, "note": "Exigible au 1er lot commercialisé ou en cas de changement de site LCQ"},
+		{"code": "DCE-09", "label": "Protocole et Rapport de transfert analytique effectif sur site LCQ (Note ANPP n° 60-2026)", "category": "permanent", "required": isFirstLot, "note": "Obligatoire pour les lots fabriqués localement (Note ANPP n° 60-2026 du 27/10/2026)"},
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{

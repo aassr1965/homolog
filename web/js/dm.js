@@ -849,21 +849,51 @@ async function openDCEWorkbenchModal() {
         }
     } catch (_) {}
 
-    const lotsRows = lots.slice(0, 8).map(l => `
-        <div style="padding:8px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-app); display:flex; flex-direction:column; gap:4px;">
-            <div style="display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap; align-items:center;">
-                <strong>${escapeHTML(l.commercial_name)} — Lot ${escapeHTML(l.lot_number)}</strong>
-                <span class="status-tag" style="font-size:10px; background:${l.is_first_marketed_lot ? '#0284c7' : '#64748b'}; color:#fff;">${l.is_first_marketed_lot ? '1er Lot Commercialisé' : 'Routine'}</span>
-            </div>
-            <div style="font-size:11px; color:var(--text-dim);">
-                DE/DH : <code>${escapeHTML(l.homologation_or_de_ref || '—')}</code> · Scellé : <code>${escapeHTML(l.seal_number || '—')}</code> · ${l.cold_chain_required ? (l.temp_excursion ? '⚠️ Excursion +2/+8°C' : '❄️ Chaîne froid OK') : '🌡️ Ambiant'}
-            </div>
-            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:2px;">
-                <a class="btn-pill" href="/api/v1/lot-releases/${encodeURIComponent(l.id)}/es-reg-05" target="_blank" style="text-decoration:none;">🖨️ ES-REG-05</a>
-                <a class="btn-pill" href="/api/v1/lot-releases/${encodeURIComponent(l.id)}/official-form" style="text-decoration:none;">📥 .docx DCE</a>
-            </div>
-        </div>
-    `).join('') || '<div style="font-size:11px; color:var(--text-dim);">Aucun lot enregistré.</div>';
+    const defaultDCEKind = (typeof currentDomain !== 'undefined' && currentDomain === 'dm') ? 'dm' : 'all';
+    window._dceAllLots = lots;
+    window._dceLotKindFilter = defaultDCEKind;
+
+    function buildDCELotsRowsHtml(filterKind) {
+        const filtered = (window._dceAllLots || []).filter(l => filterKind === 'all' || String(l.product_kind || '').toLowerCase() === filterKind);
+        if (filtered.length === 0) {
+            return `<div style="font-size:11px; color:var(--text-dim);">Aucun lot enregistré pour ce filtre.</div>`;
+        }
+        return filtered.slice(0, 12).map(l => {
+            const isDM = String(l.product_kind || '').toLowerCase() === 'dm';
+            const kindBadge = isDM
+                ? `<span class="status-tag" style="font-size:10px; background:#7c3aed; color:#fff;">🩺 DM</span>`
+                : `<span class="status-tag" style="font-size:10px; background:#0d9488; color:#fff;">💊 Médicament</span>`;
+            return `
+                <div style="padding:8px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-app); display:flex; flex-direction:column; gap:4px;">
+                    <div style="display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap; align-items:center;">
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                            ${kindBadge}
+                            <strong>${escapeHTML(l.commercial_name)} — Lot ${escapeHTML(l.lot_number)}</strong>
+                        </div>
+                        <span class="status-tag" style="font-size:10px; background:${l.is_first_marketed_lot ? '#0284c7' : '#64748b'}; color:#fff;">${l.is_first_marketed_lot ? '1er Lot Commercialisé' : 'Routine'}</span>
+                    </div>
+                    <div style="font-size:11px; color:var(--text-dim);">
+                        DE/DH : <code>${escapeHTML(l.homologation_or_de_ref || '—')}</code> · Scellé : <code>${escapeHTML(l.seal_number || '—')}</code> · ${l.cold_chain_required ? (l.temp_excursion ? '⚠️ Excursion +2/+8°C' : '❄️ Chaîne froid OK') : '🌡️ Ambiant'}${l.shelf_life_ratio_pct !== undefined && l.shelf_life_ratio_pct !== null ? ` · <span style="font-weight:700; color:${l.meets_two_thirds_rule ? '#15803d' : '#dc2626'};">${l.meets_two_thirds_rule ? '✅' : '⛔'} Validité ${Number(l.shelf_life_ratio_pct).toFixed(1)}% (Arr. 14/02/2021)</span>` : ''}
+                    </div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:2px;">
+                        <a class="btn-pill" href="/api/v1/lot-releases/${encodeURIComponent(l.id)}/es-reg-05" target="_blank" style="text-decoration:none;">🖨️ ES-REG-05</a>
+                        <a class="btn-pill" href="/api/v1/lot-releases/${encodeURIComponent(l.id)}/official-form" style="text-decoration:none;">📥 .docx DCE</a>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+    window.filterDCELotsList = function (filterKind) {
+        window._dceLotKindFilter = filterKind;
+        const container = document.getElementById('dce-lots-list-container');
+        if (container) container.innerHTML = buildDCELotsRowsHtml(filterKind);
+        document.querySelectorAll('.dce-kind-filter-btn').forEach(btn => {
+            const active = btn.dataset.kind === filterKind;
+            btn.classList.toggle('btn-primary', active);
+        });
+    };
+
+    const lotsRows = buildDCELotsRowsHtml(defaultDCEKind);
 
     const bodyHtml = `
         <div style="display:flex; flex-direction:column; gap:14px; font-size:12px;">
@@ -937,9 +967,19 @@ async function openDCEWorkbenchModal() {
             <!-- 4. Enregistrement rapide Lot + Chaîne du Froid LNCPP (ES-REG-05) -->
             <div style="padding:10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-surface);">
                 <div style="font-weight:700; margin-bottom:6px;">❄️ 4. Bordereau Échantillons, Scellés &amp; Chaîne du Froid LNCPP (ES-REG-05)</div>
-                <div class="mf-grid-2">
-                    <label>Spécialité / DM * : <input id="dce-es-name" type="text" placeholder="Ex: Insuline Glargine 100 UI/mL" style="width:100%; padding:6px; margin-top:4px;"></label>
+                <div class="mf-grid-3">
+                    <label>Type de produit :
+                        <select id="dce-es-kind" style="width:100%; padding:6px; margin-top:4px;">
+                            <option value="dm" ${defaultDCEKind === 'dm' ? 'selected' : ''}>🩺 Dispositif Médical (DM)</option>
+                            <option value="pp" ${defaultDCEKind !== 'dm' ? 'selected' : ''}>💊 Médicament (PP)</option>
+                        </select>
+                    </label>
+                    <label>Spécialité / DM * : <input id="dce-es-name" type="text" placeholder="Ex: Seringue stérile 5 mL / Insuline" style="width:100%; padding:6px; margin-top:4px;"></label>
                     <label>N° de Lot * : <input id="dce-es-lot" type="text" placeholder="Ex: LOT-2026-042" style="width:100%; padding:6px; margin-top:4px;"></label>
+                </div>
+                <div class="mf-grid-2" style="margin-top:6px;">
+                    <label>Date de Fabrication (DDF — Arr. 14/02/2021) : <input id="dce-es-ddf" type="date" style="width:100%; padding:6px; margin-top:4px;"></label>
+                    <label>Date de Péremption (DDP — règle ≥ 2/3) : <input id="dce-es-ddp" type="date" style="width:100%; padding:6px; margin-top:4px;"></label>
                 </div>
                 <div class="mf-grid-3" style="margin-top:6px;">
                     <label>N° Scellé Inviolable : <input id="dce-es-seal" type="text" placeholder="SCL-DZ-88412" style="width:100%; padding:6px; margin-top:4px;"></label>
@@ -958,8 +998,15 @@ async function openDCEWorkbenchModal() {
 
             <!-- 5. Lots récents -->
             <div style="padding:10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-surface);">
-                <div style="font-weight:700; margin-bottom:6px;">📑 Lots récents (${lots.length})</div>
-                <div style="display:flex; flex-direction:column; gap:6px;">${lotsRows}</div>
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                    <div style="font-weight:700;">📑 Lots récents (${lots.length})</div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <button type="button" class="btn-pill dce-kind-filter-btn ${defaultDCEKind === 'dm' ? 'btn-primary' : ''}" data-kind="dm" onclick="filterDCELotsList('dm')">🩺 Dispositifs Médicaux</button>
+                        <button type="button" class="btn-pill dce-kind-filter-btn ${defaultDCEKind === 'pp' ? 'btn-primary' : ''}" data-kind="pp" onclick="filterDCELotsList('pp')">💊 Médicaments</button>
+                        <button type="button" class="btn-pill dce-kind-filter-btn ${defaultDCEKind === 'all' ? 'btn-primary' : ''}" data-kind="all" onclick="filterDCELotsList('all')">🌐 Tous</button>
+                    </div>
+                </div>
+                <div id="dce-lots-list-container" style="display:flex; flex-direction:column; gap:6px;">${lotsRows}</div>
             </div>
         </div>
     `;
@@ -1058,9 +1105,11 @@ async function submitQuickESREG05Lot() {
     const tMinVal = parseFloat(document.getElementById('dce-es-tmin')?.value);
     const tMaxVal = parseFloat(document.getElementById('dce-es-tmax')?.value);
     const payload = {
-        product_kind: 'pp',
+        product_kind: document.getElementById('dce-es-kind')?.value || 'dm',
         commercial_name: name,
         lot_number: lot,
+        ddf: (document.getElementById('dce-es-ddf')?.value || '').trim(),
+        ddp: (document.getElementById('dce-es-ddp')?.value || '').trim(),
         homologation_or_de_ref: (document.getElementById('dce-chk-deref')?.value || '').trim(),
         is_first_marketed_lot: Boolean(document.getElementById('dce-chk-force-first')?.checked || lastDCEDetectedFirstLot),
         galenic_route: document.getElementById('dce-calc-route')?.value || 'orale_solide',

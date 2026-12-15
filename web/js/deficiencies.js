@@ -309,7 +309,13 @@ function renderDeficiencyLetterDetailModal(letter) {
     document.getElementById("m-def-countdown").innerHTML = getUrgencyBadgeHTML(letter.days_remaining, letter.urgency_badge);
     document.getElementById("m-def-received").innerText = (letter.received_date || '').substring(0, 10);
     document.getElementById("m-def-due").innerText = (letter.due_date || '').substring(0, 10);
-    document.getElementById("m-def-notes").innerText = letter.notes || 'Aucune note particulière.';
+    document.getElementById("m-def-notes").innerHTML = `
+        <div>${escapeHTML(letter.notes || 'Aucune note particulière.')}</div>
+        <div style="margin-top:8px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:8px 10px; border-radius:6px; background:rgba(37,99,235,0.06); border:1px solid rgba(37,99,235,0.2);">
+            <span style="font-size:11px; color:var(--text-main);">⚖️ <strong>Note ANPP n° 39-2026</strong> : pour les dossiers DM, la levée des réserves doit être <strong>100 % globale</strong> (aucun dépôt partiel recevable).</span>
+            <button type="button" class="btn-pill btn-primary" style="font-size:11px; padding:4px 12px;" onclick="verifySubmitDeficiencyResponse('${letter.id}')">📤 Contrôler &amp; Soumettre ANPP</button>
+        </div>
+    `;
 
     // Rendu du scan officiel numérisé ANPP (GED ALCOA+)
     const docContainer = document.getElementById("m-def-doc-container");
@@ -939,6 +945,32 @@ async function executeAttachScanFileToLetter(input) {
         }
     } catch (err) {
         showToast("Erreur lors du versement du document : " + err.message, "error");
+    }
+}
+
+async function verifySubmitDeficiencyResponse(letterId) {
+    try {
+        const res = await fetch(`/api/v1/deficiencies/letters/${encodeURIComponent(letterId)}/submit-response`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' }
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            if (data.code === 'DM_PARTIAL_DEFICIENCY_FORBIDDEN' && typeof showNotifyModal === 'function') {
+                showNotifyModal(
+                    'Soumission bloquée — Note ANPP n° 39-2026',
+                    `<p style="margin:0 0 8px 0;">${escapeHTML(data.error)}</p><p style="margin:0; font-size:12px; color:var(--text-dim);">Veuillez faire viser <strong>100 % des réserves</strong> par le Pharmacien Directeur Technique (PDT) avant de déposer la réponse.</p>`,
+                    '⛔',
+                    'Compris'
+                );
+            } else {
+                showToast(data.error || 'Soumission impossible', 'error');
+            }
+            return;
+        }
+        showToast(data.message || 'Dossier de réponse prêt pour soumission ANPP.', 'success');
+    } catch (err) {
+        showToast('Erreur réseau : ' + err.message, 'error');
     }
 }
 

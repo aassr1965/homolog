@@ -199,6 +199,7 @@ func GenerateCorporateChecklist(category EstablishmentCategory, nature Applicati
 			add("FAB.UTL.01", "Rapport de qualification des systèmes de traitement d'air CVC/HVAC (surpressions en cascade et filtration HEPA H14)", "TECHNIQUE_LOCAUX", "E", true, "")
 			add("FAB.UTL.02", "Rapports de qualification et de validation des boucles d'eau purifiée et d'eau PPI (Pharmacopée Européenne)", "TECHNIQUE_LOCAUX", "E", true, "")
 			add("FAB.EQP.01", "Dossiers de Qualification QI/QO/QP des équipements majeurs de production et de conditionnement", "TECHNIQUE_LOCAUX", "E", true, "")
+			add("FAB.ENV.01", "Autorisation environnementale / Décision de régularisation d'établissement classé (Décret 24-196 & Note 13/MIPP/2026 — Échéance légale : 11 juin 2027)", "TECHNIQUE_LOCAUX", "E", true, "Obligatoire pour tout établissement de fabrication (régularisation impérative avant le 11/06/2027)")
 
 			// 4. Système Qualité Pharmaceutique & BPF
 			add("FAB.PQS.01", "Manuel du Système de Gestion de la Qualité Pharmaceutique (PQS) et procédures maîtresses de libération des lots", "ORGANISATION_BPF", "E", true, "")
@@ -213,6 +214,7 @@ func GenerateCorporateChecklist(category EstablishmentCategory, nature Applicati
 
 		case NatureRenouvellement:
 			add("FAB.REN.01", "Rapport d'activité quinquennal de production et état récapitulatif des spécialités fabriquées", "ADMINISTRATIF", "E", true, "")
+			add("FAB.ENV.01", "Autorisation environnementale / Décision de régularisation d'établissement classé (Décret 24-196 & Note 13/MIPP/2026 — Échéance légale : 11 juin 2027)", "TECHNIQUE_LOCAUX", "E", true, "Obligatoire pour tout établissement de fabrication (régularisation impérative avant le 11/06/2027)")
 			add("FAB.REN.02", "Bilan périodique d'assurance qualité et revues annuelles de la qualité des produits (PQR)", "ORGANISATION_BPF", "E", true, "")
 			add("FAB.REN.03", "Rapports de requalification périodique des utilités critiques (HVAC/CVC, boucles d'eau PPI et vapeur propre)", "TECHNIQUE_LOCAUX", "E", true, "")
 			add("FAB.REN.04", "Attestations de régularité fiscale et parafiscale (CNAS/CASNOS) en cours de validité", "ADMINISTRATIF", "E", true, "")
@@ -252,6 +254,7 @@ func GenerateCorporateChecklist(category EstablishmentCategory, nature Applicati
 			add("FAB.UTL.01", "Rapport de qualification des systèmes de traitement d'air CVC/HVAC (surpressions en cascade et filtration HEPA H14)", "TECHNIQUE_LOCAUX", "E", true, "")
 			add("FAB.UTL.02", "Rapports de qualification et de validation des boucles d'eau purifiée et d'eau PPI (Pharmacopée Européenne)", "TECHNIQUE_LOCAUX", "E", true, "")
 			add("FAB.EQP.01", "Dossiers de Qualification QI/QO/QP des équipements majeurs de production et de conditionnement", "TECHNIQUE_LOCAUX", "E", true, "")
+			add("FAB.ENV.01", "Autorisation environnementale / Décision de régularisation d'établissement classé (Décret 24-196 & Note 13/MIPP/2026 — Échéance légale : 11 juin 2027)", "TECHNIQUE_LOCAUX", "E", true, "Obligatoire pour tout établissement de fabrication (régularisation impérative avant le 11/06/2027)")
 			add("FAB.PQS.01", "Manuel du Système de Gestion de la Qualité Pharmaceutique (PQS) et procédures maîtresses de libération des lots", "ORGANISATION_BPF", "E", true, "")
 			add("FAB.PQS.02", "Organigramme BPF nominatif garantissant l'indépendance hiérarchique du Contrôle Qualité vis-à-vis de la Production", "ORGANISATION_BPF", "E", true, "")
 			add("FAB.PDT.01", "Diplôme d'État de Docteur en Pharmacie du Pharmacien Directeur Technique (certifié conforme)", "PHARMACIEN_DT", "E", true, "")

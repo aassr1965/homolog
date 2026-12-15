@@ -332,6 +332,7 @@ func GenerateCTDChecklist(proc ProcedureCode, origin MedicineOriginType, isPrinc
 		req1A9 = RequirementExiged
 	}
 	add1A("1.A.9", "Copie de la DE, approbations et accusés des anciens dépôts", "نسخة من قرار التسجيل والاعتمادات والوصولات السابقة", "Historique réglementaire indispensable pour renouvellements et variations", req1A9)
+	add1A("1.A.10", "Attestation de situation fiscale apurée des taxes (Note ANPP n° 44-2026)", "شهادة تسوية الوضعية الجبائية الخالية من الديون (مذكرة الوكالة رقم 44-2026)", "Extrait de rôle / attestation fiscale apurée (< 3 mois) obligatoire pour tout dépôt auprès de l'ANPP", RequirementExiged)
 
 	// --- Sous-Module 1.H : Détenteur (Holder) ---
 	add1H := func(code, titleFR, titleAR, desc string, req RequirementLevel) {
@@ -518,6 +519,7 @@ func GenerateCTDChecklist(proc ProcedureCode, origin MedicineOriginType, isPrinc
 	addM3("3.2.P.3.5", "Dossiers de lot maîtres et fabrication des lots de validation sur site national", "سجلات تصنيع حصص التحقق الصناعية المنفذة بالمصنع الوطني", "Dossiers complets de fabrication et conditionnement des lots de validation industriels", req32P35)
 
 	addM3("3.2.R", "Module 3.2.R : Informations Régionales Algérie (Master Batch Records & Validations)", "الوحدة 3.2.R : المعلومات الإقليمية الخاصة بالجزائر", "Formules cadres de fabrication/conditionnement et méthodes de validation analytique sur site", RequirementExiged)
+	addM3("3.2.R.2.TA", "Protocole et Rapport de Transfert Analytique Effectif sur site LCQ (Note ANPP n° 60-2026)", "بروتوكول وتقرير التحويل التحليلي الفعلي بمخبر مراقبة الجودة (مذكرة الوكالة رقم 60-2026)", "Exigence impérative de réalisation effective des transferts analytiques pour les lots fabriqués localement", req32P35)
 
 	// Module 4 : Données Non-Cliniques (Toxicologie / Pharmacologie)
 	reqM4 := RequirementExiged
@@ -626,6 +628,7 @@ func GenerateDMChecklist(dmClass string, isSterile bool) []ChecklistItem {
 	addDM("DM.A.3", "Décision nominative d'exercice du Pharmacien Directeur Technique", "قرار ممارسة الصيدلي المدير التقني المسؤول", "Décision officielle nominative délivrée par le MIPH", true)
 	addDM("DM.A.4", "Contrat liant le fabricant au demandeur et accords de vigilance", "عقد التوزيع والوكالة مع المصنع واتفاقية اليقظة", "Mandat exclusif ou contrat commercial en cours de validité", true)
 	addDM("DM.A.5", "Quittance de paiement des redevances d'homologation ANPP", "وصل دفع الأتعاب والرسوم الخاصة بالمصادقة", "Justificatif bancaire conforme à la nomenclature financière", true)
+	addDM("DM.A.6", "Attestation de situation fiscale apurée des taxes (Note ANPP n° 44-2026)", "شهادة تسوية الوضعية الجبائية الخالية من الديون (مذكرة الوكالة رقم 44-2026)", "Extrait de rôle / attestation fiscale apurée (< 3 mois) obligatoire pour tout dépôt DM auprès de l'ANPP", true)
 
 	// 2. Conformité Qualité & Certifications (ISO 13485 & CE)
 	addDM("DM.Q.1", "Certificat de Système de Management de la Qualité ISO 13485", "شهادة نظام إدارة الجودة إيزو 13485 للمصنع", "Certificat ISO 13485 valide délivré par un organisme notifié reconnu", true)
@@ -636,6 +639,7 @@ func GenerateDMChecklist(dmClass string, isSterile bool) []ChecklistItem {
 	addDM("DM.T.1", "Descriptif technique complet, indications et principes de fonctionnement", "الوصف التقني الكامل ودواعي الاستعمال وطريقة العمل", "Fiche technique détaillée, schémas, nomenclature des composants et matériaux", true)
 	addDM("DM.T.2", "Dossier d'analyse et gestion des risques (ISO 14971)", "ملف تحليل وتسيير المخاطر وفق إيزو 14971", "Rapport complet de gestion des risques sur le cycle de vie du DM", true)
 	addDM("DM.T.3", "Rapport de validation de procédé et contrôles de libération", "تقرير التحقق من طريقة الصنع ومراقبة الجودة عند التحرير", "Spécifications de libération du produit fini", true)
+	addDM("DM.T.4", "Études de stabilité DM / DMDIV : temps réel, accélérée, après ouverture & transport (Note ANPP n° 62-2026)", "دراسات استقرار المستلزمات الطبية والمخبرية (الزمن الحقيقي، المسرّع، بعد الفتح والنقل — مذكرة 62-2026)", "Protocole et rapports de stabilité complets conformes à la Note ANPP n° 62-2026 du 10/11/2026", true)
 
 	// 4. Stérilisation (Si DM stérile)
 	if isSterile {
