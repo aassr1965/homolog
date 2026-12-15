@@ -316,17 +316,17 @@
             return;
         }
 
-        box.innerHTML = assistantState.history.map(msg => {
+        box.innerHTML = assistantState.history.map((msg, msgIdx) => {
             if (msg.role === 'user') {
                 return `<div class="ast-bubble ast-bubble-user">${escAst(msg.text)}</div>`;
             }
             const sourcesHtml = (msg.sources && msg.sources.length > 0)
                 ? `<div class="ast-sources-list">
                     <div style="font-size:11px;font-weight:700;color:var(--text-dim);">📚 Sources officielles citées (${msg.sources.length}) :</div>
-                    ${msg.sources.map(src => {
+                    ${msg.sources.map((src, srcIdx) => {
                         const pdfBtn = src.watch_item_id
                             ? `<a class="btn-pill" href="/api/v1/regulatory-watch/${encodeURIComponent(src.watch_item_id)}/pdf" target="_blank" rel="noopener" style="font-size:10.5px;padding:2px 8px;text-decoration:none;">📄 Ouvrir le PDF</a>`
-                            : `<span style="font-size:10px;padding:2px 6px;border-radius:8px;background:#e2e8f0;color:#334155;font-weight:700;">📘 Guide SANAD</span>`;
+                            : `<button type="button" class="btn-pill" onclick="openSanadGuideCard(${msgIdx}, ${srcIdx})" style="font-size:10.5px;padding:2px 8px;background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;font-weight:700;">📘 Lire la fiche</button>`;
                         const snippet = (src.excerpt || '').length > 220 ? src.excerpt.slice(0, 220) + '…' : (src.excerpt || '');
                         return `<div class="ast-source-card">
                             <div class="ast-source-head">
@@ -387,6 +387,21 @@
     window.clearSanadAssistantHistory = function () {
         assistantState.history = [];
         renderAssistantMessages();
+    };
+
+    window.openSanadGuideCard = function (msgIdx, srcIdx) {
+        const msg = assistantState.history[msgIdx];
+        if (!msg || !msg.sources || !msg.sources[srcIdx]) return;
+        const src = msg.sources[srcIdx];
+        const html = `
+            <div style="display:flex;flex-direction:column;gap:10px;text-align:left;">
+                ${src.legal_reference ? `<div style="font-size:11.5px;color:#1d4ed8;font-weight:700;">${escAst(src.legal_reference)}</div>` : ''}
+                <div style="font-size:13px;line-height:1.6;color:var(--text-main);">${formatAnswerHtml(src.excerpt || '')}</div>
+            </div>
+        `;
+        if (typeof showNotifyModal === 'function') {
+            showNotifyModal(src.title || 'Fiche Guide SANAD PHARMA', html, '📘', 'Fermer');
+        }
     };
 
     window.askSanadAssistantQuick = function (q) {

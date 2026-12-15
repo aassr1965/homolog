@@ -214,7 +214,7 @@ func (s *Service) searchChunks(ctx context.Context, question, scope string, limi
 	case "regulatory":
 		scopeClause = " AND source_type = 'regulatory_pdf' "
 	case "guide":
-		scopeClause = " AND source_type = 'guide_sanad' "
+		scopeClause = " AND source_type IN ('guide_sanad', 'sla', 'fee_schedule') "
 	case "fees_sla":
 		scopeClause = " AND source_type IN ('fee_schedule', 'sla', 'regulatory_pdf') "
 	}
