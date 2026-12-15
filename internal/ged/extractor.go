@@ -237,11 +237,11 @@ func extractSheetInlineText(xmlBytes []byte) string {
 }
 
 var (
-	pdfStreamRe     = regexp.MustCompile(`(?s)stream\r?\n(.*?)\r?\n?endstream`)
-	pdfBTETRe       = regexp.MustCompile(`(?s)BT\s(.*?)\sET`)
-	pdfTJOrTjRe     = regexp.MustCompile(`(?s)\[(.*?)\]\s*TJ|(\((?:\\.|[^\\()])*\)|<[0-9A-Fa-f\s]+>)\s*Tj`)
-	pdfTJItemRe     = regexp.MustCompile(`\((?:\\.|[^\\()])*\)|<[0-9A-Fa-f\s]+>|-?\d+(?:\.\d+)?`)
-	pdfTextOpRe     = regexp.MustCompile(`\((?:\\.|[^\\()])*\)|<[0-9A-Fa-f\s]+>`)
+	pdfStreamRe = regexp.MustCompile(`(?s)stream\r?\n(.*?)\r?\n?endstream`)
+	pdfBTETRe   = regexp.MustCompile(`(?s)BT\s(.*?)\sET`)
+	pdfTJOrTjRe = regexp.MustCompile(`(?s)\[(.*?)\]\s*TJ|(\((?:\\.|[^\\()])*\)|<[0-9A-Fa-f\s]+>)\s*Tj`)
+	pdfTJItemRe = regexp.MustCompile(`\((?:\\.|[^\\()])*\)|<[0-9A-Fa-f\s]+>|-?\d+(?:\.\d+)?`)
+	pdfTextOpRe = regexp.MustCompile(`\((?:\\.|[^\\()])*\)|<[0-9A-Fa-f\s]+>`)
 )
 
 func extractPDF(data []byte) string {
