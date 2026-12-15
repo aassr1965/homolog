@@ -50,18 +50,18 @@ func ReindexAll(ctx context.Context, pool *pgxpool.Pool) (*IndexStats, error) {
 
 	// 2. Indexation dynamique des PDF officiels de la Base Juridique Globale (regulatory_watch_items + regulatory_watch_documents)
 	rows, err := pool.Query(ctx, `
-		SELECT DISTINCT ON (w.id)
+		SELECT
 			w.id,
-			COALESCE(w.title, ''),
+			COALESCE(w.title_fr, ''),
 			COALESCE(w.legal_reference, ''),
 			COALESCE(w.category, ''),
-			COALESCE(w.summary, ''),
-			COALESCE(d.file_name, ''),
-			d.pdf_content
+			COALESCE(w.summary_fr, '') || CASE WHEN COALESCE(w.impact_analysis, '') <> '' THEN E'\n' || w.impact_analysis ELSE '' END,
+			COALESCE(w.document_filename, ''),
+			COALESCE(w.document_pdf, d.document_pdf)
 		FROM regulatory_watch_items w
-		LEFT JOIN regulatory_watch_documents d ON d.watch_item_id = w.id
+		LEFT JOIN regulatory_watch_documents d ON d.document_filename = w.document_filename
 		WHERE w.organization_id IS NULL
-		ORDER BY w.id, d.created_at DESC NULLS LAST
+		ORDER BY w.id
 	`)
 	if err != nil {
 		return stats, fmt.Errorf("lecture regulatory_watch_items: %w", err)
