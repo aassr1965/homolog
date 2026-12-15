@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -104,7 +105,7 @@ func ReindexAll(ctx context.Context, pool *pgxpool.Pool) (*IndexStats, error) {
 			sb.WriteString("\n\n")
 		}
 		if len(wd.PDFBytes) > 0 {
-			extracted := ged.ExtractText(wd.FileName, wd.PDFBytes)
+			extracted := SanitizeAndFilterPDFText(ged.ExtractText(wd.FileName, wd.PDFBytes))
 			if extracted != "" {
 				sb.WriteString(extracted)
 				stats.IndexedWatchPDF++
@@ -245,4 +246,101 @@ func SplitIntoChunks(text string, targetChars, overlapChars, maxChunks int) []st
 func sha256Hex(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(sum[:])
+}
+
+// SanitizeAndFilterPDFText filtre les lignes illisibles issues de polices PDF CIDFont sans table ToUnicode
+// (ex. "& H Q W U H 1 D W L R Q D O" ou fragments cassés "e s a nomalies c ongé nit a les").
+func SanitizeAndFilterPDFText(raw string) string {
+	if strings.TrimSpace(raw) == "" {
+		return ""
+	}
+	lines := strings.Split(raw, "\n")
+	var kept []string
+	for _, line := range lines {
+		cleaned := stripControlAndBoxes(line)
+		if cleaned == "" {
+			continue
+		}
+		if isReadableLine(cleaned) {
+			kept = append(kept, cleaned)
+		}
+	}
+	result := strings.TrimSpace(strings.Join(kept, "\n"))
+	// Si moins de 80 caractères lisibles ont survécu, le PDF est probablement un scan ou CID pur : ne rien injecter
+	if len([]rune(result)) < 80 {
+		return ""
+	}
+	return result
+}
+
+func stripControlAndBoxes(s string) string {
+	var sb strings.Builder
+	for _, r := range s {
+		if r == '\uFFFD' || r == '\u25A1' || r == '\u25A0' || (r >= 0xE000 && r <= 0xF8FF) {
+			sb.WriteRune(' ')
+			continue
+		}
+		if unicode.IsControl(r) && r != '\t' {
+			sb.WriteRune(' ')
+			continue
+		}
+		sb.WriteRune(r)
+	}
+	return strings.TrimSpace(strings.Join(strings.Fields(sb.String()), " "))
+}
+
+func isReadableLine(line string) bool {
+	tokens := strings.Fields(line)
+	if len(tokens) == 0 {
+		return false
+	}
+
+	singleCharTokens := 0
+	realWords := 0
+	letters := 0
+	weirdSymbols := 0
+	mixedSymbolWords := 0
+
+	for _, tok := range tokens {
+		rCount := utf8.RuneCountInString(tok)
+		if rCount == 1 {
+			singleCharTokens++
+		}
+		hasLetter := false
+		hasStrange := false
+		letterCount := 0
+		for _, r := range tok {
+			if unicode.IsLetter(r) {
+				letters++
+				letterCount++
+				hasLetter = true
+			} else if !unicode.IsDigit(r) && !strings.ContainsRune(".,;:!?()[]'\"’-/°%€«»–—", r) {
+				weirdSymbols++
+				hasStrange = true
+			}
+		}
+		if hasLetter && hasStrange {
+			mixedSymbolWords++
+		}
+		if letterCount >= 3 && !hasStrange {
+			realWords++
+		}
+	}
+
+	// Rejeter les lignes composées majoritairement de lettres isolées espacées ("& H Q W U H 1 D W L R Q D O")
+	if len(tokens) >= 4 && float64(singleCharTokens)/float64(len(tokens)) >= 0.45 {
+		return false
+	}
+	// Rejeter les lignes avec trop de symboles bizarres (&, $, @, #, etc.) ou mélangés aux lettres
+	if weirdSymbols > 0 && float64(weirdSymbols)/float64(letters+weirdSymbols+1) > 0.12 {
+		return false
+	}
+	if mixedSymbolWords >= 2 {
+		return false
+	}
+	// Exiger au moins quelques vrais mots lisibles sur les lignes longues
+	if len(tokens) >= 5 && realWords < 2 {
+		return false
+	}
+	return letters >= 3
 }

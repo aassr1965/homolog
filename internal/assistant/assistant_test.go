@@ -146,3 +146,22 @@ func TestFoldAccentsAndRelaxedQuery(t *testing.T) {
 		t.Fatalf("expected history enrichment, got %q", enriched)
 	}
 }
+
+func TestSanitizeAndFilterPDFTextRemovesCIDGibberish(t *testing.T) {
+	garbled := `
+& H Q W U H □ 1 D W L R Q D O
+G H □ 3 K D U P D F R Y L J L O D Q F H
+H W □ G H □ P D W « U L R Y L J L O D Q F H
+$ J H Q F H □ 1 D W L R Q D O H □ G H V
+e s a nomalies c ongé nit a les.
+`
+	if got := SanitizeAndFilterPDFText(garbled); got != "" {
+		t.Fatalf("expected empty output for CID gibberish, got %q", got)
+	}
+
+	mixed := garbled + "\nArticle 1er : Le présent décret exécutif fixe les conditions d'agrément des établissements pharmaceutiques de fabrication et d'importation en Algérie.\n"
+	got := SanitizeAndFilterPDFText(mixed)
+	if !strings.Contains(got, "Article 1er") || strings.Contains(got, "H Q W U H") {
+		t.Fatalf("expected clean article kept and gibberish stripped, got %q", got)
+	}
+}
