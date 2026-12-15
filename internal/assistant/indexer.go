@@ -1,0 +1,428 @@
+package assistant
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"log"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"homolog/internal/ged"
+)
+
+const (
+	chunkTargetChars  = 1200
+	chunkOverlapChars = 160
+	maxChunksPerDoc   = 140
+)
+
+// IndexStats résume l'état de l'index de connaissances Sanad Assistant.
+type IndexStats struct {
+	TotalChunks     int `json:"total_chunks"`
+	RegulatoryPDFs  int `json:"regulatory_pdfs"`
+	GuideEntries    int `json:"guide_entries"`
+	IndexedWatchPDF int `json:"indexed_watch_pdfs"`
+	Errors          int `json:"errors"`
+}
+
+// ReindexAll indexe (de manière idempotente) les fiches du guide SANAD, les barèmes actifs
+// et tous les PDF officiels présents dans regulatory_watch_documents.
+func ReindexAll(ctx context.Context, pool *pgxpool.Pool) (*IndexStats, error) {
+	if pool == nil {
+		return &IndexStats{}, fmt.Errorf("pool PostgreSQL non initialisé")
+	}
+	stats := &IndexStats{}
+
+	// 1. Indexation des fiches opératoires et synthèses SLA/Redevances embarquées
+	for _, entry := range BuiltinGuideEntries {
+		if err := upsertChunksForSource(ctx, pool, entry.SourceType, entry.Key, nil, entry.Title, entry.LegalReference, entry.SectionLabel, entry.Content); err != nil {
+			log.Printf("[SanadAssistant] Erreur indexation guide %s: %v", entry.Key, err)
+			stats.Errors++
+		} else {
+			stats.GuideEntries++
+		}
+	}
+
+	// 2. Indexation dynamique des PDF officiels de la Base Juridique Globale (regulatory_watch_items + regulatory_watch_documents)
+	rows, err := pool.Query(ctx, `
+		SELECT
+			w.id,
+			COALESCE(w.title_fr, ''),
+			COALESCE(w.legal_reference, ''),
+			COALESCE(w.category, ''),
+			COALESCE(w.summary_fr, '') || CASE WHEN COALESCE(w.impact_analysis, '') <> '' THEN E'\n' || w.impact_analysis ELSE '' END,
+			COALESCE(w.document_filename, ''),
+			COALESCE(w.document_pdf, d.document_pdf)
+		FROM regulatory_watch_items w
+		LEFT JOIN regulatory_watch_documents d ON d.document_filename = w.document_filename
+		WHERE w.organization_id IS NULL
+		ORDER BY w.id
+	`)
+	if err != nil {
+		return stats, fmt.Errorf("lecture regulatory_watch_items: %w", err)
+	}
+	defer rows.Close()
+
+	type watchDoc struct {
+		ID       uuid.UUID
+		Title    string
+		LegalRef string
+		Category string
+		Summary  string
+		FileName string
+		PDFBytes []byte
+	}
+	var docs []watchDoc
+	for rows.Next() {
+		var wd watchDoc
+		if err := rows.Scan(&wd.ID, &wd.Title, &wd.LegalRef, &wd.Category, &wd.Summary, &wd.FileName, &wd.PDFBytes); err != nil {
+			continue
+		}
+		docs = append(docs, wd)
+	}
+	rows.Close()
+
+	for _, wd := range docs {
+		var sb strings.Builder
+		if wd.Title != "" {
+			sb.WriteString(wd.Title)
+			sb.WriteString("\n")
+		}
+		if wd.LegalRef != "" {
+			sb.WriteString("Référence officielle : ")
+			sb.WriteString(wd.LegalRef)
+			sb.WriteString("\n")
+		}
+		if wd.Summary != "" {
+			sb.WriteString("Synthèse : ")
+			sb.WriteString(wd.Summary)
+			sb.WriteString("\n\n")
+		}
+		if len(wd.PDFBytes) > 0 {
+			extracted := SanitizeAndFilterPDFText(ged.ExtractText(wd.FileName, wd.PDFBytes))
+			if extracted != "" {
+				sb.WriteString(extracted)
+				stats.IndexedWatchPDF++
+			}
+		}
+		fullText := strings.TrimSpace(sb.String())
+		if fullText == "" {
+			continue
+		}
+		watchID := wd.ID
+		sourceKey := "watch:" + wd.ID.String()
+		if err := upsertChunksForSource(ctx, pool, "regulatory_pdf", sourceKey, &watchID, wd.Title, wd.LegalRef, wd.Category, fullText); err != nil {
+			log.Printf("[SanadAssistant] Erreur indexation PDF %s (%s): %v", wd.LegalRef, wd.FileName, err)
+			stats.Errors++
+		} else {
+			stats.RegulatoryPDFs++
+		}
+	}
+
+	_ = pool.QueryRow(ctx, `SELECT COUNT(*) FROM assistant_knowledge_chunks`).Scan(&stats.TotalChunks)
+	log.Printf("[SanadAssistant] Indexation terminée : %d chunks (%d textes officiels dont %d PDF extraits, %d fiches guide, %d erreurs).",
+		stats.TotalChunks, stats.RegulatoryPDFs, stats.IndexedWatchPDF, stats.GuideEntries, stats.Errors)
+	return stats, nil
+}
+
+func upsertChunksForSource(ctx context.Context, pool *pgxpool.Pool, sourceType, sourceKey string, watchItemID *uuid.UUID, title, legalRef, sectionLabel, fullText string) error {
+	chunks := SplitIntoChunks(fullText, chunkTargetChars, chunkOverlapChars, maxChunksPerDoc)
+	if len(chunks) == 0 {
+		return nil
+	}
+
+	// Vérifier si le hash global du document a changé (via chunk 0 + count) pour éviter des écritures inutiles au démarrage
+	docHash := sha256Hex(title + "|" + legalRef + "|" + fullText)
+	var existingCount int
+	var existingHash string
+	err := pool.QueryRow(ctx, `
+		SELECT COUNT(*), COALESCE(MAX(CASE WHEN chunk_index = 0 THEN content_hash ELSE '' END), '')
+		FROM assistant_knowledge_chunks
+		WHERE source_key = $1
+	`, sourceKey).Scan(&existingCount, &existingHash)
+	if err == nil && existingCount == len(chunks) && existingHash == docHash {
+		return nil
+	}
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	if _, err := tx.Exec(ctx, `DELETE FROM assistant_knowledge_chunks WHERE source_key = $1`, sourceKey); err != nil {
+		return err
+	}
+
+	for idx, chunkText := range chunks {
+		h := docHash
+		if idx > 0 {
+			h = sha256Hex(chunkText)
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO assistant_knowledge_chunks
+				(source_type, source_key, watch_item_id, title, legal_reference, section_label, chunk_index, content, content_hash, updated_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
+		`, sourceType, sourceKey, watchItemID, title, legalRef, sectionLabel, idx, chunkText, h)
+		if err != nil {
+			return err
+		}
+	}
+
+	return tx.Commit(ctx)
+}
+
+// SplitIntoChunks découpe un texte long en segments propres (~targetChars) avec chevauchement UTF-8 sûr.
+func SplitIntoChunks(text string, targetChars, overlapChars, maxChunks int) []string {
+	clean := strings.TrimSpace(text)
+	if clean == "" {
+		return nil
+	}
+	if targetChars <= 200 {
+		targetChars = 1000
+	}
+	if overlapChars < 0 || overlapChars >= targetChars/2 {
+		overlapChars = 150
+	}
+	if maxChunks <= 0 {
+		maxChunks = 100
+	}
+
+	runes := []rune(clean)
+	n := len(runes)
+	if n <= targetChars {
+		return []string{clean}
+	}
+
+	var out []string
+	start := 0
+	for start < n && len(out) < maxChunks {
+		end := start + targetChars
+		if end >= n {
+			end = n
+		} else {
+			// Reculer jusqu'à une frontière de paragraphe, phrase ou espace si raisonnable
+			best := end
+			minBreak := start + (targetChars * 65 / 100)
+			for i := end; i > minBreak; i-- {
+				if runes[i] == '\n' || runes[i] == '.' || runes[i] == '!' || runes[i] == '?' {
+					best = i + 1
+					break
+				}
+			}
+			if best == end {
+				for i := end; i > minBreak; i-- {
+					if runes[i] == ' ' {
+						best = i
+						break
+					}
+				}
+			}
+			end = best
+		}
+
+		seg := strings.TrimSpace(string(runes[start:end]))
+		if seg != "" && utf8.ValidString(seg) {
+			out = append(out, seg)
+		}
+		if end >= n {
+			break
+		}
+		nextStart := end - overlapChars
+		if nextStart <= start {
+			nextStart = end
+		}
+		start = nextStart
+	}
+	return out
+}
+
+func sha256Hex(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+// SanitizeAndFilterPDFText filtre les lignes illisibles issues de polices PDF CIDFont sans table ToUnicode
+// (ex. "& H Q W U H 1 D W L R Q D O" ou fragments cassés "e s a nomalies c ongé nit a les").
+func SanitizeAndFilterPDFText(raw string) string {
+	if strings.TrimSpace(raw) == "" {
+		return ""
+	}
+	lines := strings.Split(raw, "\n")
+	var kept []string
+	for _, line := range lines {
+		cleaned := stripControlAndBoxes(line)
+		if cleaned == "" {
+			continue
+		}
+		if isReadableLine(cleaned) {
+			kept = append(kept, cleaned)
+		}
+	}
+	result := strings.TrimSpace(strings.Join(kept, "\n"))
+	// Si moins de 80 caractères lisibles ont survécu, le PDF est probablement un scan ou CID pur : ne rien injecter
+	if len([]rune(result)) < 80 {
+		return ""
+	}
+	return result
+}
+
+func stripControlAndBoxes(s string) string {
+	var sb strings.Builder
+	for _, r := range s {
+		if r == '\uFFFD' || r == '\u25A1' || r == '\u25A0' || (r >= 0xE000 && r <= 0xF8FF) {
+			sb.WriteRune(' ')
+			continue
+		}
+		if unicode.IsControl(r) && r != '\t' {
+			sb.WriteRune(' ')
+			continue
+		}
+		sb.WriteRune(r)
+	}
+	return strings.TrimSpace(strings.Join(strings.Fields(sb.String()), " "))
+}
+
+var validFrenchShortWords = map[string]bool{
+	"a": true, "à": true, "y": true, "d": true, "l": true, "n": true, "s": true, "c": true, "m": true, "t": true, "j": true, "u": true,
+	"de": true, "du": true, "le": true, "la": true, "un": true, "en": true, "au": true, "et": true, "ou": true, "où": true,
+	"si": true, "se": true, "ce": true, "ne": true, "il": true, "on": true, "vu": true, "sa": true, "ma": true, "ta": true,
+	"me": true, "te": true, "ni": true, "or": true, "je": true, "tu": true, "es": true, "va": true, "an": true, "n°": true,
+	"dm": true, "pv": true, "aq": true, "cq": true, "dt": true, "bv": true, "ce.": true, "be": true, "de.": true,
+}
+
+func isLatinVowel(r rune) bool {
+	switch unicode.ToLower(r) {
+	case 'a', 'e', 'i', 'o', 'u', 'y', 'à', 'â', 'ä', 'é', 'è', 'ê', 'ë', 'î', 'ï', 'ô', 'ö', 'ù', 'û', 'ü', 'ÿ', 'œ', 'æ':
+		return true
+	}
+	return false
+}
+
+func isReadableLine(line string) bool {
+	tokens := strings.Fields(line)
+	if len(tokens) == 0 {
+		return false
+	}
+
+	singleCharTokens := 0
+	invalidShortFragments := 0
+	realWords := 0
+	latinLetters := 0
+	latinVowels := 0
+	latinUpper := 0
+	arabicLetters := 0
+	weirdSymbols := 0
+	mixedWeirdWords := 0
+
+	for _, tok := range tokens {
+		cleanTok := strings.Trim(tok, ".,;:!?()[]'\"’-/«»–—")
+		rCount := utf8.RuneCountInString(cleanTok)
+		if rCount == 1 {
+			singleCharTokens++
+		}
+		if rCount >= 1 && rCount <= 2 {
+			low := strings.ToLower(cleanTok)
+			isNum := true
+			for _, r := range cleanTok {
+				if !unicode.IsDigit(r) {
+					isNum = false
+					break
+				}
+			}
+			if !isNum && !validFrenchShortWords[low] {
+				invalidShortFragments++
+			}
+		}
+
+		hasLetter := false
+		hasStrange := false
+		hasUpper := false
+		hasLower := false
+		letterCount := 0
+		upperThenLowerThenUpper := false
+		prevLower := false
+
+		for i, r := range tok {
+			if unicode.Is(unicode.Arabic, r) {
+				arabicLetters++
+				letterCount++
+				hasLetter = true
+			} else if unicode.IsLetter(r) {
+				latinLetters++
+				letterCount++
+				hasLetter = true
+				if isLatinVowel(r) {
+					latinVowels++
+				}
+				if unicode.IsUpper(r) {
+					latinUpper++
+					if i > 0 && prevLower {
+						upperThenLowerThenUpper = true
+					}
+					hasUpper = true
+					prevLower = false
+				} else {
+					hasLower = true
+					prevLower = true
+				}
+			} else if !unicode.IsDigit(r) && !strings.ContainsRune(".,;:!?()'\"’-/°%€«»–—", r) {
+				weirdSymbols++
+				hasStrange = true
+			}
+		}
+		if hasLetter && (hasStrange || upperThenLowerThenUpper || (hasUpper && hasLower && latinUpper > 2 && rCount >= 4)) {
+			mixedWeirdWords++
+		}
+		if letterCount >= 3 && !hasStrange && !upperThenLowerThenUpper {
+			realWords++
+		}
+	}
+
+	totalLetters := latinLetters + arabicLetters
+	if totalLetters < 4 {
+		return false
+	}
+
+	// 1. Rejeter les lignes composées majoritairement de lettres isolées espacées ("& H Q W U H 1 D W L R Q D O")
+	if len(tokens) >= 4 && float64(singleCharTokens)/float64(len(tokens)) >= 0.35 {
+		return false
+	}
+
+	// 2. Rejeter le texte cassé par kerning PDF ("sé c urité iss ue s de donn é e s non c li niques")
+	if len(tokens) >= 5 && float64(invalidShortFragments)/float64(len(tokens)) >= 0.28 {
+		return false
+	}
+
+	// 3. Rejeter les symboles bizarres (¶, [, \, $, etc.) ou la casse aberrante ("3UpIDFH", "GRQQp")
+	if weirdSymbols > 0 && float64(weirdSymbols)/float64(totalLetters+weirdSymbols+1) > 0.08 {
+		return false
+	}
+	if mixedWeirdWords >= 2 {
+		return false
+	}
+
+	// 4. Pour les lignes latines (FR/EN), rejeter le charabia CID décalé (très peu de voyelles : < 22% vs ~44% en français)
+	if latinLetters >= 10 && arabicLetters == 0 {
+		vowelRatio := float64(latinVowels) / float64(latinLetters)
+		if vowelRatio < 0.22 {
+			return false
+		}
+		// Ratio de majuscules élevé + peu de voyelles (< 30%) = CID décalé
+		if float64(latinUpper)/float64(latinLetters) > 0.65 && vowelRatio < 0.30 {
+			return false
+		}
+	}
+
+	// 5. Exiger au moins quelques vrais mots lisibles sur les lignes longues
+	if len(tokens) >= 5 && realWords < 2 {
+		return false
+	}
+	return true
+}

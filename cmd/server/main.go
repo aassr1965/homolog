@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/cors"
 
 	"homolog/internal/api"
+	"homolog/internal/assistant"
 	"homolog/internal/audit"
 	"homolog/internal/auth"
 	"homolog/internal/config"
@@ -82,6 +83,7 @@ func main() {
 	var anppDraftHandler *api.ANPPDraftHandler
 	var anppTemplateHandler *api.ANPPTemplateHandler
 	var encryptionHandler *api.EncryptionHandler
+	var assistantHandler *api.AssistantHandler
 
 	db, err = database.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -213,6 +215,17 @@ func main() {
 
 		superAdminHandler = api.NewSuperAdminHandler(db.Pool, storageProvider, auditService)
 		encryptionHandler = api.NewEncryptionHandler(db.Pool, encStorage, encKeyResolver, auditService, string(cfg.DeploymentMode))
+		assistantService := assistant.NewService(db.Pool, cfg.JWTSecret)
+		assistantHandler = api.NewAssistantHandler(assistantService, auditService)
+
+		// Indexation asynchrone de la base documentaire Sanad Assistant (Jalon 3.10 — 43 PDF officiels + Guides SANAD)
+		go func() {
+			bgCtx, bgCancel := context.WithTimeout(context.Background(), 3*time.Minute)
+			defer bgCancel()
+			if _, err := assistantService.Reindex(bgCtx); err != nil {
+				log.Printf("[SanadAssistant] Avertissement indexation démarrage : %v", err)
+			}
+		}()
 
 		// Indexation rétroactive FTS (Jalon 2.8) des documents GED existants
 		go func() {
@@ -798,7 +811,21 @@ func main() {
 					sr.Post("/demo-passes/{id}/extend", demoHandler.ExtendDemoPass)
 					sr.Post("/demo-passes/{id}/revoke", demoHandler.RevokeDemoPass)
 					sr.Delete("/demo-passes/{id}", demoHandler.DeleteDemoPass)
+
+					// Jalon 3.10 : Configuration Super-Admin Sanad Assistant (Clé API chiffrée AES-256-GCM, Test, Réindexation)
+					if assistantHandler != nil {
+						sr.Get("/assistant/settings", assistantHandler.GetSuperAdminSettings)
+						sr.Put("/assistant/settings", assistantHandler.UpdateSuperAdminSettings)
+						sr.Post("/assistant/test", assistantHandler.TestSuperAdminConnection)
+						sr.Post("/assistant/reindex", assistantHandler.ReindexKnowledgeBase)
+					}
 				})
+
+				// Jalon 3.10 : Endpoints Sanad Assistant (Lecture seule GxP pour tous les utilisateurs authentifiés)
+				if assistantHandler != nil {
+					protected.Get("/api/v1/assistant/status", assistantHandler.GetStatus)
+					protected.Post("/api/v1/assistant/ask", assistantHandler.Ask)
+				}
 
 				protected.Get("/api/v1/tenant/subscription", superAdminHandler.GetMySubscription)
 				protected.Get("/api/v1/tenant/onboarding-status", superAdminHandler.GetTenantOnboardingStatus)
