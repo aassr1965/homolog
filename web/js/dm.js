@@ -856,7 +856,7 @@ async function openDCEWorkbenchModal() {
                 <span class="status-tag" style="font-size:10px; background:${l.is_first_marketed_lot ? '#0284c7' : '#64748b'}; color:#fff;">${l.is_first_marketed_lot ? '1er Lot Commercialisé' : 'Routine'}</span>
             </div>
             <div style="font-size:11px; color:var(--text-dim);">
-                DE/DH : <code>${escapeHTML(l.homologation_or_de_ref || '—')}</code> · Scellé : <code>${escapeHTML(l.seal_number || '—')}</code> · ${l.cold_chain_required ? (l.temp_excursion ? '⚠️ Excursion +2/+8°C' : '❄️ Chaîne froid OK') : '🌡️ Ambiant'}
+                DE/DH : <code>${escapeHTML(l.homologation_or_de_ref || '—')}</code> · Scellé : <code>${escapeHTML(l.seal_number || '—')}</code> · ${l.cold_chain_required ? (l.temp_excursion ? '⚠️ Excursion +2/+8°C' : '❄️ Chaîne froid OK') : '🌡️ Ambiant'}${l.shelf_life_ratio_pct !== undefined && l.shelf_life_ratio_pct !== null ? ` · <span style="font-weight:700; color:${l.meets_two_thirds_rule ? '#15803d' : '#dc2626'};">${l.meets_two_thirds_rule ? '✅' : '⛔'} Validité ${Number(l.shelf_life_ratio_pct).toFixed(1)}% (Arr. 14/02/2021)</span>` : ''}
             </div>
             <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:2px;">
                 <a class="btn-pill" href="/api/v1/lot-releases/${encodeURIComponent(l.id)}/es-reg-05" target="_blank" style="text-decoration:none;">🖨️ ES-REG-05</a>

@@ -62,6 +62,7 @@ func (h *LotReleaseHandler) ListLotReleases(w http.ResponseWriter, r *http.Reque
 		       COALESCE(galenic_route, ''), lot_size, COALESCE(calculated_samples_summary, ''),
 		       cold_chain_required, COALESCE(seal_number, ''), COALESCE(datalogger_ref, ''),
 		       temp_min_c, temp_max_c, temp_excursion, COALESCE(lncpp_receipt_ref, ''), lncpp_received_at,
+		       customs_arrival_date, shelf_life_ratio_pct, COALESCE(meets_two_thirds_rule, TRUE),
 		       status, created_by, signed_by_pdt_id, signed_at, created_at, updated_at
 		FROM import_lot_releases
 		WHERE organization_id = $1
@@ -94,8 +95,19 @@ func (h *LotReleaseHandler) ListLotReleases(w http.ResponseWriter, r *http.Reque
 			&it.GalenicRoute, &it.LotSize, &it.CalculatedSamplesSummary,
 			&it.ColdChainRequired, &it.SealNumber, &it.DataloggerRef,
 			&it.TempMinC, &it.TempMaxC, &it.TempExcursion, &it.LNCPPReceiptRef, &it.LNCPPReceivedAt,
+			&it.CustomsArrivalDate, &it.ShelfLifeRatioPct, &it.MeetsTwoThirdsRule,
 			&it.Status, &it.CreatedBy, &it.SignedByPDTID, &it.SignedAt, &it.CreatedAt, &it.UpdatedAt,
 		); err == nil {
+			// Calcul dynamique si la colonne historique n'était pas encore renseignée
+			if it.ShelfLifeRatioPct == nil && it.DDF != nil && it.DDP != nil {
+				refDate := it.CreatedAt
+				if it.CustomsArrivalDate != nil {
+					refDate = *it.CustomsArrivalDate
+				}
+				rPct, ok, _ := domain.EvaluateImportTwoThirdsRule(*it.DDF, *it.DDP, refDate)
+				it.ShelfLifeRatioPct = &rPct
+				it.MeetsTwoThirdsRule = ok
+			}
 			items = append(items, it)
 		}
 	}
@@ -149,7 +161,7 @@ func (h *LotReleaseHandler) CreateLotRelease(w http.ResponseWriter, r *http.Requ
 		overrideBy = &user.UserID
 	}
 
-	var ddf, ddp *time.Time
+	var ddf, ddp, customsArrival *time.Time
 	if strings.TrimSpace(req.DDF) != "" {
 		if t, err := time.Parse("2006-01-02", strings.TrimSpace(req.DDF)); err == nil {
 			ddf = &t
@@ -158,6 +170,37 @@ func (h *LotReleaseHandler) CreateLotRelease(w http.ResponseWriter, r *http.Requ
 	if strings.TrimSpace(req.DDP) != "" {
 		if t, err := time.Parse("2006-01-02", strings.TrimSpace(req.DDP)); err == nil {
 			ddp = &t
+		}
+	}
+	if strings.TrimSpace(req.CustomsArrivalDate) != "" {
+		if t, err := time.Parse("2006-01-02", strings.TrimSpace(req.CustomsArrivalDate)); err == nil {
+			customsArrival = &t
+		}
+	}
+
+	// Arrêté du 14 février 2021 : Règle impérative des 2/3 de validité résiduelle à l'entrée/dédouanement
+	var shelfLifeRatio *float64
+	meetsTwoThirds := true
+	if ddf != nil && ddp != nil {
+		arrivalRef := time.Now().UTC()
+		if customsArrival != nil {
+			arrivalRef = *customsArrival
+		}
+		ratioPct, ok, msg := domain.EvaluateImportTwoThirdsRule(*ddf, *ddp, arrivalRef)
+		shelfLifeRatio = &ratioPct
+		meetsTwoThirds = ok
+		if !ok {
+			if user.Role != "directeur_technique" || overrideReason == "" {
+				writeJSON(w, http.StatusConflict, map[string]any{
+					"code":                 "ARR_14_02_2021_TWO_THIRDS_VIOLATION",
+					"error":                fmt.Sprintf("%s (ratio calculé : %.1f %% < 66,7 %%). Seul le Pharmacien Directeur Technique peut autoriser une dérogation motivée.", msg, ratioPct),
+					"shelf_life_ratio_pct": ratioPct,
+					"meets_two_thirds":     false,
+					"pdt_override_only":    true,
+				})
+				return
+			}
+			overrideBy = &user.UserID
 		}
 	}
 
@@ -202,6 +245,7 @@ func (h *LotReleaseHandler) CreateLotRelease(w http.ResponseWriter, r *http.Requ
 			is_first_marketed_lot, lcq_validation_number, lcq_validation_date,
 			galenic_route, lot_size, calculated_samples_summary,
 			cold_chain_required, seal_number, datalogger_ref, temp_min_c, temp_max_c, temp_excursion, lncpp_receipt_ref,
+			customs_arrival_date, shelf_life_ratio_pct, meets_two_thirds_rule,
 			pdt_override_reason, pdt_override_by, status, created_by
 		) VALUES (
 			$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
@@ -209,7 +253,8 @@ func (h *LotReleaseHandler) CreateLotRelease(w http.ResponseWriter, r *http.Requ
 			$21,$22,$23,$24,$25,$26,$27,$28,
 			$29,NULLIF($30,''),$31,NULLIF($32,''),$33,NULLIF($34,''),
 			$35,NULLIF($36,''),NULLIF($37,''),$38,$39,$40,NULLIF($41,''),
-			$42,$43,'brouillon',$44
+			$42,$43,$44,
+			$45,$46,'brouillon',$47
 		)
 	`, id, user.OrganizationID, kind, req.MedicalDeviceID, req.MedicineID,
 		strings.TrimSpace(req.CommercialName), strings.TrimSpace(req.Designation), strings.TrimSpace(req.FormAspect),
@@ -224,6 +269,7 @@ func (h *LotReleaseHandler) CreateLotRelease(w http.ResponseWriter, r *http.Requ
 		strings.TrimSpace(req.GalenicRoute), req.LotSize, strings.TrimSpace(req.CalculatedSamplesSummary),
 		req.ColdChainRequired, strings.TrimSpace(req.SealNumber), strings.TrimSpace(req.DataloggerRef),
 		req.TempMinC, req.TempMaxC, tempExcursion, strings.TrimSpace(req.LNCPPReceiptRef),
+		customsArrival, shelfLifeRatio, meetsTwoThirds,
 		overrideReason, overrideBy, user.UserID,
 	)
 	if err != nil {
@@ -256,6 +302,8 @@ func (h *LotReleaseHandler) CreateLotRelease(w http.ResponseWriter, r *http.Requ
 		"is_first_marketed_lot": isFirstMarketedLot,
 		"temp_excursion":        tempExcursion,
 		"lcq_validation_number": lcqNum,
+		"shelf_life_ratio_pct":  shelfLifeRatio,
+		"meets_two_thirds_rule": meetsTwoThirds,
 	})
 }
 

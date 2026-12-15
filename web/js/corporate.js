@@ -897,8 +897,20 @@ async function renderCorporateAppPreview(appId) {
             contentHtml = renderMIPHTabHtml(app);
         }
 
+        const isFabCat = String(app.category || '').toUpperCase() === 'FABRICATION';
+        let icpeBannerHtml = '';
+        if (isFabCat) {
+            const icpeDeadline = new Date('2027-06-11T00:00:00Z');
+            const daysLeftICPE = Math.ceil((icpeDeadline.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+            const icpeDone = (app.checklist_items || []).some(it => it.item_code === 'FAB.ENV.01' && (it.status === 'valide' || it.status === 'approuve'));
+            icpeBannerHtml = icpeDone
+                ? `<div style="margin-bottom:12px; padding:8px 12px; border-radius:8px; background:#dcfce7; border:1px solid #86efac; color:#166534; font-size:11.5px;">✅ <strong>Note 13/MIPP/2026 (Décret 24-196)</strong> : Autorisation d'établissement classé (<code>FAB.ENV.01</code>) conforme avant l'échéance du 11 juin 2027.</div>`
+                : `<div style="margin-bottom:12px; padding:9px 12px; border-radius:8px; background:#fef3c7; border:1px solid #f59e0b; color:#92400e; font-size:11.5px;">⚠️ <strong>Note n° 13/MIPP/2026 — Établissement Classé (Décret 24-196)</strong> : Régularisation environnementale obligatoire (<code>FAB.ENV.01</code>) avant le <strong>11 juin 2027</strong> (<strong>J-${Math.max(0, daysLeftICPE)}</strong>).</div>`;
+        }
+
         preview.innerHTML = `
             <div style="padding:16px;">
+                ${icpeBannerHtml}
                 <!-- En-tête de la demande -->
                 <div style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:8px; padding:14px; margin-bottom:12px;">
                     <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:8px;">

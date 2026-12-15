@@ -124,6 +124,7 @@ func (db *DB) RunMigrations(ctx context.Context) error {
 		"migrations/065_sanad_assistant_kb.sql",
 		"migrations/066_assistant_fuzzy_unaccent_search.sql",
 		"migrations/067_joradp_arretes_2020_2021_and_notes_anpp_2026.sql",
+		"migrations/068_conformite_notes_anpp_2026.sql",
 	}
 
 	for _, file := range migrationFiles {
