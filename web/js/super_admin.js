@@ -75,6 +75,9 @@ async function loadSuperAdminSection(section) {
         case 'demo_passes':
             await renderSuperAdminDemoPasses();
             break;
+        case 'assistant_ia':
+            await renderSuperAdminAssistantConfig();
+            break;
         default:
             await renderSuperAdminDashboard();
             break;
@@ -98,7 +101,8 @@ function renderSuperAdminTree() {
         { id: 'invoices', icon: '💳', label: 'Facturation DZD & Preuves', badge: proofsAlertCount },
         { id: 'leads', icon: '📣', label: 'Leads Vitrine & Demandes', badge: leadsAlertCount },
         { id: 'watch', icon: '📚', label: 'Base Juridique & Veille', badge: 0 },
-        { id: 'demo_passes', icon: '🎟️', label: 'Pass Démo Prospects', badge: 0 }
+        { id: 'demo_passes', icon: '🎟️', label: 'Pass Démo Prospects', badge: 0 },
+        { id: 'assistant_ia', icon: '🤖', label: 'Assistant IA (Clé API)', badge: 0 }
     ];
 
     root.innerHTML = items.map(it => {
@@ -2000,6 +2004,235 @@ async function deleteDemoPassSA(id, name) {
         }
         showToast('Pass Démo supprimé définitivement.', 'success');
         await renderSuperAdminDemoPasses();
+    } catch (e) {
+        showToast('Erreur réseau : ' + e.message, 'error');
+    }
+}
+
+// ============================================================================
+// Jalon 3.10 : Configuration Super-Admin Sanad Assistant (Clé API AES-256-GCM)
+// ============================================================================
+
+async function renderSuperAdminAssistantConfig() {
+    const tbody = document.getElementById('doc-tbody');
+    const thead = document.getElementById('table-head');
+    const preview = document.getElementById('preview-body');
+    const toolbar = document.getElementById('dynamic-toolbar');
+    const title = document.getElementById('view-title');
+
+    if (title) title.textContent = '🤖 Sanad Assistant — Configuration IA & Clé API (Jalon 3.10)';
+    if (toolbar) {
+        toolbar.innerHTML = `
+            <button class="btn-pill btn-primary" onclick="saveAssistantSettingsSA()">💾 Enregistrer</button>
+            <button class="btn-pill" onclick="testAssistantConnectionSA()">🧪 Tester la connexion</button>
+            <button class="btn-pill" onclick="reindexAssistantKBSA()">🔄 Réindexer les 43+ PDF</button>
+            <button class="btn-pill" onclick="if(typeof openSanadAssistantModal==='function') openSanadAssistantModal()">🤖 Ouvrir le Chatbot</button>
+        `;
+    }
+
+    thead.innerHTML = `<tr>
+        <th>Paramètre</th>
+        <th>Valeur / Configuration</th>
+    </tr>`;
+    tbody.innerHTML = `<tr><td colspan="2" style="text-align:center;padding:18px;color:var(--text-dim);">Chargement de la configuration Sanad Assistant…</td></tr>`;
+
+    try {
+        const res = await fetch('/api/v1/super-admin/assistant/settings');
+        const data = await res.json();
+        if (!res.ok) {
+            tbody.innerHTML = `<tr><td colspan="2" style="color:#dc2626;padding:16px;">${escapeSA(data.error || 'Erreur chargement')}</td></tr>`;
+            return;
+        }
+        const cfg = data.settings || {};
+        const st = data.stats || {};
+
+        if (preview) {
+            const modeLabel = (cfg.provider && cfg.provider !== 'local' && (cfg.has_api_key || cfg.provider === 'ollama'))
+                ? `✨ IA ${cfg.provider.toUpperCase()} (${cfg.model_name || ''})`
+                : '⚡ Mode Local Hors-Ligne (100 % autonome)';
+            preview.innerHTML = `
+                <div style="padding:12px;display:flex;flex-direction:column;gap:12px;">
+                    <h3 style="margin:0;font-size:14px;">🤖 État de Sanad Assistant</h3>
+                    <div class="mf-kpi-grid">
+                        <div style="padding:10px;border:1px solid var(--border-color);border-radius:8px;background:var(--bg-surface);">
+                            <div style="font-size:11px;color:var(--text-dim);">Mode actif</div>
+                            <div style="font-size:13px;font-weight:800;margin-top:4px;">${escapeSA(modeLabel)}</div>
+                        </div>
+                        <div style="padding:10px;border:1px solid var(--border-color);border-radius:8px;background:var(--bg-surface);">
+                            <div style="font-size:11px;color:var(--text-dim);">Base indexée</div>
+                            <div style="font-size:13px;font-weight:800;margin-top:4px;">${st.regulatory_docs || 0} textes ANPP · ${st.guide_docs || 0} guides · ${st.indexed_chunks || 0} extraits</div>
+                        </div>
+                    </div>
+                    <div id="ast-sa-test-result" style="font-size:12px;"></div>
+                    <div style="font-size:11.5px;color:var(--text-dim);line-height:1.5;border-top:1px solid var(--border-color);padding-top:10px;">
+                        <strong>Sécurité &amp; GxP :</strong><br>
+                        • La clé API est chiffrée en base de données (<strong>AES-256-GCM</strong>) et n'est jamais renvoyée au navigateur.<br>
+                        • Tous les appels IA partent uniquement du backend Go.<br>
+                        • Seuls les extraits publics des textes ANPP/JORADP et du guide SANAD sont transmis (zéro donnée dossier CTD ou patient).<br>
+                        • Si aucune clé n'est configurée ou en cas de panne API, l'assistant bascule automatiquement sur le <strong>Mode Local</strong>.
+                    </div>
+                </div>
+            `;
+        }
+
+        const keyBadge = cfg.has_api_key
+            ? `<span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;background:#dcfce7;color:#166534;">🔑 Clé enregistrée : ${escapeSA(cfg.api_key_hint || '••••')} (${cfg.api_key_source === 'env' ? 'Variable .env' : 'Base chiffrée AES-256'})</span>`
+            : `<span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;background:#f1f5f9;color:#475569;">Aucune clé API enregistrée</span>`;
+
+        tbody.innerHTML = `
+            <tr>
+                <td style="font-weight:700;width:260px;">Activation globale</td>
+                <td>
+                    <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;">
+                        <input type="checkbox" id="ast-sa-enabled" ${cfg.enabled !== false ? 'checked' : ''}>
+                        <span>Activer le bouton <strong>🤖 Sanad Assistant</strong> pour tous les utilisateurs</span>
+                    </label>
+                </td>
+            </tr>
+            <tr>
+                <td style="font-weight:700;">Fournisseur IA (LLM)</td>
+                <td>
+                    <select id="ast-sa-provider" onchange="onAssistantProviderChangeSA()" style="width:100%;max-width:380px;padding:8px;border:1px solid var(--border-color);border-radius:6px;background:var(--bg-surface);color:var(--text-main);">
+                        <option value="local" ${cfg.provider === 'local' ? 'selected' : ''}>⚡ Local seul (100 % hors-ligne, aucune clé API)</option>
+                        <option value="gemini" ${cfg.provider === 'gemini' ? 'selected' : ''}>✨ Google Gemini (Recommandé — gemini-2.5-flash)</option>
+                        <option value="openai" ${cfg.provider === 'openai' ? 'selected' : ''}>🧠 OpenAI (gpt-4o-mini / gpt-4.1-mini)</option>
+                        <option value="ollama" ${cfg.provider === 'ollama' ? 'selected' : ''}>🏠 Ollama Local / On-Premise (serveur interne)</option>
+                    </select>
+                </td>
+            </tr>
+            <tr>
+                <td style="font-weight:700;">Modèle</td>
+                <td>
+                    <input type="text" id="ast-sa-model" value="${escapeSA(cfg.model_name || 'gemini-2.5-flash')}" placeholder="Ex: gemini-2.5-flash" style="width:100%;max-width:380px;padding:8px;border:1px solid var(--border-color);border-radius:6px;background:var(--bg-surface);color:var(--text-main);">
+                    <div style="font-size:11px;color:var(--text-dim);margin-top:4px;">Exemples : <code>gemini-2.5-flash</code>, <code>gemini-2.5-pro</code>, <code>gpt-4o-mini</code>, <code>llama3.1</code></div>
+                </td>
+            </tr>
+            <tr>
+                <td style="font-weight:700;">Clé API (Gemini / OpenAI)</td>
+                <td>
+                    <div style="margin-bottom:6px;">${keyBadge}</div>
+                    <input type="password" id="ast-sa-apikey" value="" autocomplete="new-password" placeholder="Collez une nouvelle clé API (laisser vide pour conserver l'actuelle)" style="width:100%;max-width:440px;padding:8px;border:1px solid var(--border-color);border-radius:6px;background:var(--bg-surface);color:var(--text-main);">
+                    ${cfg.has_api_key && cfg.api_key_source === 'database' ? `<div style="margin-top:6px;"><label style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:#dc2626;cursor:pointer;"><input type="checkbox" id="ast-sa-clear-key"> Effacer la clé API enregistrée lors de la sauvegarde</label></div>` : ''}
+                </td>
+            </tr>
+            <tr>
+                <td style="font-weight:700;">URL de base (optionnel / Ollama)</td>
+                <td>
+                    <input type="text" id="ast-sa-baseurl" value="${escapeSA(cfg.api_base_url || '')}" placeholder="Laisser vide par défaut (ou http://127.0.0.1:11434 pour Ollama)" style="width:100%;max-width:440px;padding:8px;border:1px solid var(--border-color);border-radius:6px;background:var(--bg-surface);color:var(--text-main);">
+                </td>
+            </tr>
+            <tr>
+                <td style="font-weight:700;">Extraits de contexte &amp; Température</td>
+                <td>
+                    <div class="mf-grid-2" style="max-width:440px;">
+                        <div>
+                            <label style="font-size:11px;display:block;margin-bottom:2px;">Max extraits (2–12)</label>
+                            <input type="number" id="ast-sa-maxchunks" min="2" max="12" value="${cfg.max_context_chunks || 6}" style="width:100%;padding:7px;border:1px solid var(--border-color);border-radius:6px;">
+                        </div>
+                        <div>
+                            <label style="font-size:11px;display:block;margin-bottom:2px;">Température (0.0–1.0)</label>
+                            <input type="number" id="ast-sa-temp" min="0" max="1" step="0.05" value="${cfg.temperature !== undefined ? cfg.temperature : 0.15}" style="width:100%;padding:7px;border:1px solid var(--border-color);border-radius:6px;">
+                        </div>
+                    </div>
+                </td>
+            </tr>
+            <tr>
+                <td style="font-weight:700;">Actions rapides</td>
+                <td>
+                    <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                        <button type="button" class="btn-pill btn-primary" onclick="saveAssistantSettingsSA()">💾 Enregistrer la configuration</button>
+                        <button type="button" class="btn-pill" onclick="testAssistantConnectionSA()">🧪 Tester la connexion IA</button>
+                        <button type="button" class="btn-pill" onclick="reindexAssistantKBSA()">🔄 Réindexer la base documentaire</button>
+                    </div>
+                </td>
+            </tr>
+        `;
+        if (window.SanadUI && typeof window.SanadUI.syncTableLabels === 'function') window.SanadUI.syncTableLabels();
+    } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="2" style="color:#dc2626;padding:16px;">Erreur réseau : ${escapeSA(e.message)}</td></tr>`;
+    }
+}
+
+function onAssistantProviderChangeSA() {
+    const prov = document.getElementById('ast-sa-provider')?.value || 'local';
+    const modelInput = document.getElementById('ast-sa-model');
+    if (!modelInput) return;
+    if (prov === 'gemini') modelInput.value = 'gemini-2.5-flash';
+    else if (prov === 'openai') modelInput.value = 'gpt-4o-mini';
+    else if (prov === 'ollama') modelInput.value = 'llama3.1';
+}
+
+function collectAssistantFormSA() {
+    return {
+        provider: document.getElementById('ast-sa-provider')?.value || 'local',
+        model_name: (document.getElementById('ast-sa-model')?.value || '').trim(),
+        api_base_url: (document.getElementById('ast-sa-baseurl')?.value || '').trim(),
+        api_key: (document.getElementById('ast-sa-apikey')?.value || '').trim(),
+        clear_api_key: Boolean(document.getElementById('ast-sa-clear-key')?.checked),
+        enabled: Boolean(document.getElementById('ast-sa-enabled')?.checked),
+        max_context_chunks: parseInt(document.getElementById('ast-sa-maxchunks')?.value || '6', 10) || 6,
+        temperature: parseFloat(document.getElementById('ast-sa-temp')?.value || '0.15')
+    };
+}
+
+async function saveAssistantSettingsSA() {
+    try {
+        const payload = collectAssistantFormSA();
+        const res = await fetch('/api/v1/super-admin/assistant/settings', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            showToast(data.error || 'Erreur enregistrement', 'error');
+            return;
+        }
+        showToast('Configuration Sanad Assistant enregistrée (clé chiffrée AES-256-GCM).', 'success');
+        await renderSuperAdminAssistantConfig();
+    } catch (e) {
+        showToast('Erreur réseau : ' + e.message, 'error');
+    }
+}
+
+async function testAssistantConnectionSA() {
+    const out = document.getElementById('ast-sa-test-result');
+    if (out) out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;background:#eff6ff;color:#1e40af;">⏳ Test de connexion en cours…</div>`;
+    try {
+        const payload = collectAssistantFormSA();
+        const res = await fetch('/api/v1/super-admin/assistant/test', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+            const msg = data.error || 'Échec du test de connexion';
+            if (out) out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;background:#fee2e2;color:#991b1b;">❌ ${escapeSA(msg)}</div>`;
+            showToast(msg, 'error');
+            return;
+        }
+        const okMsg = `✅ Connexion réussie (${data.latency_ms} ms) — Réponse : « ${data.reply} »`;
+        if (out) out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;background:#dcfce7;color:#166534;font-weight:600;">${escapeSA(okMsg)}</div>`;
+        showToast(okMsg, 'success');
+    } catch (e) {
+        if (out) out.innerHTML = `<div style="padding:8px 10px;border-radius:6px;background:#fee2e2;color:#991b1b;">❌ Erreur réseau : ${escapeSA(e.message)}</div>`;
+        showToast('Erreur réseau : ' + e.message, 'error');
+    }
+}
+
+async function reindexAssistantKBSA() {
+    showToast('Réindexation des 43+ PDF officiels et guides en cours…', 'info');
+    try {
+        const res = await fetch('/api/v1/super-admin/assistant/reindex', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) {
+            showToast(data.error || 'Erreur réindexation', 'error');
+            return;
+        }
+        const st = data.stats || {};
+        showToast(`Indexation terminée : ${st.total_chunks || 0} extraits (${st.regulatory_pdfs || 0} textes ANPP, ${st.guide_entries || 0} guides).`, 'success');
+        await renderSuperAdminAssistantConfig();
     } catch (e) {
         showToast('Erreur réseau : ' + e.message, 'error');
     }

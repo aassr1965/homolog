@@ -121,6 +121,7 @@ func (db *DB) RunMigrations(ctx context.Context) error {
 		"migrations/062_joradp_importation_2025.sql",
 		"migrations/063_promote_joradp_to_global_watch.sql",
 		"migrations/064_complete_100pct_watch_pdfs.sql",
+		"migrations/065_sanad_assistant_kb.sql",
 	}
 
 	for _, file := range migrationFiles {

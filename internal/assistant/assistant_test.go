@@ -1,0 +1,116 @@
+package assistant
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestAPIKeyEncryptionRoundtripAndMask(t *testing.T) {
+	key := DeriveSecretKey("test-super-secret-jwt-2026")
+	plain := "AIzaSyDemoKeyExample1234567890X9kQ"
+
+	enc, err := EncryptAPIKey(plain, key)
+	if err != nil {
+		t.Fatalf("EncryptAPIKey failed: %v", err)
+	}
+	if len(enc) == 0 {
+		t.Fatal("expected non-empty ciphertext")
+	}
+	if strings.Contains(string(enc), plain) {
+		t.Fatal("ciphertext must not contain plaintext key")
+	}
+
+	dec, err := DecryptAPIKey(enc, key)
+	if err != nil {
+		t.Fatalf("DecryptAPIKey failed: %v", err)
+	}
+	if dec != plain {
+		t.Fatalf("expected %q, got %q", plain, dec)
+	}
+
+	wrongKey := DeriveSecretKey("another-secret")
+	if _, err := DecryptAPIKey(enc, wrongKey); err == nil {
+		t.Fatal("expected error when decrypting with wrong key")
+	}
+
+	if got := MaskAPIKey(plain); got != "••••••X9kQ" {
+		t.Fatalf("unexpected mask: %q", got)
+	}
+	if got := MaskAPIKey("abc"); got != "••••" {
+		t.Fatalf("unexpected short mask: %q", got)
+	}
+}
+
+func TestSplitIntoChunksUTF8FrenchArabic(t *testing.T) {
+	para := "Décret exécutif n° 21-82 relatif aux établissements pharmaceutiques. الجريدة الرسمية للجمهورية الجزائرية. "
+	longText := strings.Repeat(para, 30)
+
+	chunks := SplitIntoChunks(longText, 500, 80, 20)
+	if len(chunks) < 3 {
+		t.Fatalf("expected at least 3 chunks, got %d", len(chunks))
+	}
+	for i, c := range chunks {
+		if len(strings.TrimSpace(c)) == 0 {
+			t.Fatalf("chunk %d is empty", i)
+		}
+	}
+}
+
+func TestCallGeminiWithMockServer(t *testing.T) {
+	var capturedKey string
+	var capturedPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		capturedKey = r.Header.Get("x-goog-api-key")
+		capturedPath = r.URL.Path
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"candidates": []map[string]any{
+				{
+					"content": map[string]any{
+						"parts": []map[string]string{
+							{"text": "OK SANAD."},
+						},
+					},
+				},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	cfg := &LLMSettings{
+		Provider:     ProviderGemini,
+		ModelName:    "gemini-2.5-flash",
+		APIBaseURL:   srv.URL,
+		decryptedKey: "AIzaSyMockTestKey9999",
+		Temperature:  0.15,
+	}
+
+	reply, _, err := TestConnection(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("TestConnection failed: %v", err)
+	}
+	if reply != "OK SANAD." {
+		t.Fatalf("expected 'OK SANAD.', got %q", reply)
+	}
+	if capturedKey != "AIzaSyMockTestKey9999" {
+		t.Fatalf("expected x-goog-api-key header to be sent, got %q", capturedKey)
+	}
+	if !strings.Contains(capturedPath, "/v1beta/models/gemini-2.5-flash:generateContent") {
+		t.Fatalf("unexpected Gemini endpoint path: %s", capturedPath)
+	}
+}
+
+func TestLocalModeTestConnection(t *testing.T) {
+	cfg := &LLMSettings{Provider: ProviderLocal}
+	reply, _, err := TestConnection(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("expected nil error in local mode, got %v", err)
+	}
+	if !strings.Contains(reply, "Mode Local actif") {
+		t.Fatalf("unexpected local reply: %q", reply)
+	}
+}
