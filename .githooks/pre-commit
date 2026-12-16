@@ -1,0 +1,53 @@
+#!/bin/sh
+# Hook pre-commit SANAD PHARMA (active via : git config core.hooksPath .githooks)
+# Contourner exceptionnellement : git commit --no-verify
+
+set -e
+
+if command -v powershell.exe >/dev/null 2>&1; then
+    exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "scripts/pre-commit.ps1"
+elif command -v pwsh >/dev/null 2>&1; then
+    exec pwsh -NoProfile -File "scripts/pre-commit.ps1"
+fi
+
+# Fallback POSIX (Linux / macOS)
+STAGED=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$STAGED" ] && exit 0
+
+KB_CHANGED=0
+GO_CHANGED=0
+for f in $STAGED; do
+    case "$f" in
+        web/index.html|internal/domain/*.go|docs/validation/PROTOCOLE_QUALIFICATION_OQ_PQ_SANAD.md|internal/assistant/kbgen/*|cmd/gen-assistant-kb/*)
+            KB_CHANGED=1
+            ;;
+    esac
+    case "$f" in
+        *.go) GO_CHANGED=1 ;;
+    esac
+done
+
+if [ "$KB_CHANGED" -eq 1 ]; then
+    echo "==> [pre-commit] Regeneration de la base Sanad Assistant (go generate)..."
+    go generate ./internal/assistant/...
+    git add internal/assistant/generated/app_knowledge.json
+    go test ./internal/assistant/kbgen/...
+fi
+
+if [ "$GO_CHANGED" -eq 1 ]; then
+    GO_FILES=$(git diff --cached --name-only --diff-filter=ACMR -- '*.go')
+    UNFMT=$(gofmt -l $GO_FILES)
+    if [ -n "$UNFMT" ]; then
+        echo "[ERREUR] Fichiers Go non formates (gofmt -w) :"
+        echo "$UNFMT"
+        exit 1
+    fi
+    go vet ./...
+fi
+
+JS_FILES=$(git diff --cached --name-only --diff-filter=ACMR -- 'web/js/*.js' 'web/portal/*.js')
+if [ -n "$JS_FILES" ] && command -v node >/dev/null 2>&1; then
+    for f in $JS_FILES; do
+        node --check "$f"
+    done
+fi
