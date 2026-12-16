@@ -15,6 +15,61 @@
         history: []
     };
 
+    const AST_VIEW_LABELS = {
+        ref: 'Référentiel Pharmaceutique',
+        corporate: 'Sanad Corporate (Agréments & Tabadol)',
+        ctd: 'Dossiers CTD',
+        deficiencies: 'Compléments ANPP',
+        variations: 'Variations Post-AMM',
+        dm: 'Dispositifs Médicaux',
+        pv: 'Pharmacovigilance',
+        ged: 'GED & Assurance Qualité',
+        admin: 'Administration Laboratoire',
+        sys: 'Infrastructure & Sécurité',
+        'super-admin': 'Console Super-Admin'
+    };
+
+    const AST_VIEW_CHIPS = {
+        ctd: ['🔒 Pourquoi le scellement du RCP (1.P.1) est-il bloqué ?', '✍️ Comment fonctionne le circuit Maker-Checker-PDT ?'],
+        deficiencies: ['📩 Comment répondre à une lettre de compléments ANPP ?'],
+        variations: ['🔄 Quelle différence entre variation Type IA, IB et II ?'],
+        dm: ['🩺 Comment se déroule l\'homologation d\'un dispositif médical ?'],
+        pv: ['⏱️ Quels délais BPPV v2.0 pour un effet indésirable grave ?'],
+        ged: ['🗂️ Quels sont les statuts d\'un document de la GED ?'],
+        corporate: ['🏛️ Quelles pièces pour un agrément d\'établissement ?'],
+        admin: ['👤 Pourquoi un module n\'apparaît pas dans mon menu ?']
+    };
+
+    // Écran actif = module de la barre latérale (bureau) ou du menu mobile ; jamais une donnée métier.
+    function getActiveView() {
+        const btn = document.querySelector('.act-btn.active') || document.querySelector('.mob-dom-btn.active');
+        if (!btn || !btn.id) return '';
+        const view = btn.id.replace(/^mob-act-/, '').replace(/^act-/, '');
+        return Object.prototype.hasOwnProperty.call(AST_VIEW_LABELS, view) ? view : '';
+    }
+
+    function refreshAssistantContext() {
+        const view = getActiveView();
+        const badge = document.getElementById('ast-context-badge');
+        if (badge) {
+            badge.style.display = view ? 'block' : 'none';
+            badge.textContent = view ? `📍 Écran actif : ${AST_VIEW_LABELS[view]} — réponses priorisées pour ce module` : '';
+        }
+        const chips = document.getElementById('ast-chips');
+        if (!chips) return;
+        chips.querySelectorAll('.ast-chip-ctx').forEach(el => el.remove());
+        (AST_VIEW_CHIPS[view] || []).slice().reverse().forEach(label => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'ast-chip ast-chip-ctx';
+            b.style.fontWeight = '700';
+            b.textContent = label;
+            const question = label.replace(/^[^\p{L}\p{N}]+/u, '').trim();
+            b.addEventListener('click', () => window.askSanadAssistantQuick(question));
+            chips.insertBefore(b, chips.firstChild);
+        });
+    }
+
     function escAst(str) {
         if (str === null || str === undefined) return '';
         return String(str)
@@ -277,9 +332,11 @@
                     <button type="button" class="ast-scope-pill active" data-scope="all" onclick="setSanadAssistantScope('all')">🌐 Tout</button>
                     <button type="button" class="ast-scope-pill" data-scope="regulatory" onclick="setSanadAssistantScope('regulatory')">⚖️ Textes ANPP &amp; Lois</button>
                     <button type="button" class="ast-scope-pill" data-scope="guide" onclick="setSanadAssistantScope('guide')">📘 Guide SANAD</button>
+                    <button type="button" class="ast-scope-pill" data-scope="usage" onclick="setSanadAssistantScope('usage')">💻 Utilisation SANAD</button>
                     <button type="button" class="ast-scope-pill" data-scope="fees_sla" onclick="setSanadAssistantScope('fees_sla')">💰 Redevances &amp; Délais</button>
                 </div>
-                <div class="ast-chips">
+                <div id="ast-context-badge" style="display:none;padding:5px 14px;font-size:11px;font-weight:700;color:#1e40af;background:#eff6ff;border-bottom:1px solid #bfdbfe;word-break:break-word;"></div>
+                <div class="ast-chips" id="ast-chips">
                     <button type="button" class="ast-chip" onclick="askSanadAssistantQuick('Quels sont les délais de déclaration pharmacovigilance BPPV v2.0 ?')">⏱️ Délais BPPV v2.0</button>
                     <button type="button" class="ast-chip" onclick="askSanadAssistantQuick('Quelles pièces pour un agrément d\\'établissement de fabrication ?')">🏭 Agrément fabrication</button>
                     <button type="button" class="ast-chip" onclick="askSanadAssistantQuick('Comment créer un dossier CTD et exporter le ZIP ANPP ?')">📂 Dossier CTD &amp; ZIP</button>
@@ -373,6 +430,7 @@
             if (ov) ov.style.display = 'flex';
         }
         await refreshAssistantStatus();
+        refreshAssistantContext();
         const inp = document.getElementById('ast-question-input');
         if (inp) setTimeout(() => inp.focus(), 100);
     };
@@ -437,7 +495,7 @@
             const res = await fetch('/api/v1/assistant/ask', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ question: q, scope: assistantState.scope, history: recentHistory })
+                body: JSON.stringify({ question: q, scope: assistantState.scope, history: recentHistory, current_view: getActiveView() })
             });
             const data = await res.json();
             if (!res.ok) {

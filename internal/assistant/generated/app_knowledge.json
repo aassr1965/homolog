@@ -1,0 +1,963 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "key": "app:oq:oq-2026-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Attestation Fiscale Apurée Obligatoire (Note ANPP n° 44-2026) (OQ-2026-01)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Attestation Fiscale Apurée Obligatoire (Note ANPP n° 44-2026) » (OQ-2026-01).\nÉtapes :\n1. Créer ou ouvrir un dossier CTD (`NI`/`NF`/`RI`/`MI`) et vérifier la présence de la pièce `1.A.10` (*Attestation de situation fiscale apurée des taxes*).\n2. Créer ou ouvrir un dossier DM et vérifier la présence de `DM.A.6`."
+    },
+    {
+      "key": "app:oq:oq-2026-02",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Levée Globale Obligatoire des Réserves DM (Note ANPP n° 39-2026) (OQ-2026-02)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Levée Globale Obligatoire des Réserves DM (Note ANPP n° 39-2026) » (OQ-2026-02).\nÉtapes :\n1. Ouvrir une lettre de compléments rattachée à un dossier Dispositif Médical contenant au moins 2 réserves dont une non visée PDT.\n2. Cliquer sur `📤 Contrôler \u0026 Soumettre ANPP`."
+    },
+    {
+      "key": "app:oq:oq-2026-03",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Règle des 2/3 de Validité Résiduelle à l'Importation (Arrêté du 14/02/2021) (OQ-2026-03)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Règle des 2/3 de Validité Résiduelle à l'Importation (Arrêté du 14/02/2021) » (OQ-2026-03).\nÉtapes :\n1. Dans `🩺 Dispositifs Médicaux` → `🧪 Atelier DCE`, créer un lot importé avec `DDF = 2024-01-01` et `DDP = 2027-01-01` (ratio restant `\u003c 66,7 %`).\n2. Répéter avec un lot récent (`≥ 66,7 %`)."
+    },
+    {
+      "key": "app:oq:oq-2026-04",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Établissement Classé ICPE — Échéance 11 juin 2027 (Décret 24-196 \u0026 Note 13/MIPP/2026) (OQ-2026-04)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Établissement Classé ICPE — Échéance 11 juin 2027 (Décret 24-196 \u0026 Note 13/MIPP/2026) » (OQ-2026-04).\nÉtapes :\n1. Ouvrir `🏛️ Établissements \u0026 Agréments` sur une demande de catégorie **Fabrication**.\n2. Vérifier le bandeau d'échéance `11 juin 2027` et la présence de l'item `[E]` `FAB.ENV.01`."
+    },
+    {
+      "key": "app:oq:oq-2026-05",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Transferts Analytiques Locaux (Note 60-2026) \u0026 Stabilité DM/DMDIV (Note 62-2026) (OQ-2026-05)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Transferts Analytiques Locaux (Note 60-2026) \u0026 Stabilité DM/DMDIV (Note 62-2026) » (OQ-2026-05).\nÉtapes :\n1. Vérifier `3.2.R.2.TA` `[E]` sur un dossier CTD Fabrication Locale (`NF`/`MF`) et `DCE-09` dans la checklist 1er lot DCE.\n2. Vérifier `DM.T.4` `[E]` (*Études de stabilité DM/DMDIV temps réel, accélérée, après ouverture \u0026 transport*) sur un dossier DM."
+    },
+    {
+      "key": "app:oq:oq-ast-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Ouverture \u0026 Interrogation de Sanad Assistant en Mode Local Hors-Ligne (Jalon 3.10) (OQ-AST-01)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Ouverture \u0026 Interrogation de Sanad Assistant en Mode Local Hors-Ligne (Jalon 3.10) » (OQ-AST-01).\nÉtapes :\n1. Se connecter en tant que Pharmacien Directeur Technique (PDT) ou Chargé Affaires Réglementaires.\n2. Cliquer sur le bouton flottant `🤖 Sanad Assistant` en bas à droite.\n3. Vérifier que la modale est déplaçable (glisser-déposer par l'en-tête) et redimensionnable, sans débordement horizontal sur mobile `390px`.\n4. Cliquer sur la suggestion `⏱️ Délais BPPV v2.0` ou saisir `Quelles pièces pour un agrément de fabrication ?` puis cliquer `Envoyer ➤`."
+    },
+    {
+      "key": "app:oq:oq-ast-02",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Filtrage par Périmètre, Langage Naturel / Accents / Fautes (`pg_trgm`) \u0026 Mémoire de Suivi (OQ-AST-02)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "super_admin",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Filtrage par Périmètre, Langage Naturel / Accents / Fautes (`pg_trgm`) \u0026 Mémoire de Suivi » (OQ-AST-02).\nÉtapes :\n1. Dans la modale `🤖 Sanad Assistant`, basculer successivement entre les filtres `🌐 Tout`, `⚖️ Textes ANPP \u0026 Lois`, `📘 Guide SANAD` et `💰 Redevances \u0026 Délais`.\n2. Saisir des requêtes **sans accents**, avec faute légère (`agrement etablissement`, `decret 21-82`, `pharmacovigilence`) et en **langage naturel spontané sans jargon** (*« Combien ça coûte de déposer un générique ? »*, *« Un patient a fait une allergie grave, j'ai combien de temps ? »*), puis poser une question de suivi courte (*« Et pour un produit importé ? »*).\n3. En Super-Admin, ouvrir `🌐 SaaS Éditeur` → `🤖 Assistant IA (Clé API)` et cliquer sur `🔄 Réindexer la base documentaire`."
+    },
+    {
+      "key": "app:oq:oq-ast-03",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Configuration Super-Admin de la Clé API Gemini (Chiffrement AES-256-GCM) \u0026 Test de Connexion (OQ-AST-03)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "super_admin",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Configuration Super-Admin de la Clé API Gemini (Chiffrement AES-256-GCM) \u0026 Test de Connexion » (OQ-AST-03).\nÉtapes :\n1. Connecté en Super-Admin Éditeur, ouvrir `🌐 SaaS Éditeur` → `🤖 Assistant IA (Clé API)`.\n2. Sélectionner le fournisseur `✨ Google Gemini`, vérifier le modèle par défaut `gemini-2.5-flash`, coller une clé API dans le champ masqué (`type=\"password\"`) et cliquer `💾 Enregistrer`.\n3. Rafraîchir la page et vérifier l'affichage de la clé.\n4. Cliquer sur `🧪 Tester la connexion IA`.\n5. Vérifier l'Audit Trail (`ASSISTANT_LLM_SETTINGS_UPDATED`)."
+    },
+    {
+      "key": "app:oq:oq-ast-04",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Bascule Automatique (Fallback) vers le Mode Local en Cas d'Indisponibilité IA (OQ-AST-04)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "super_admin",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Bascule Automatique (Fallback) vers le Mode Local en Cas d'Indisponibilité IA » (OQ-AST-04).\nÉtapes :\n1. En Super-Admin, configurer un fournisseur externe avec une clé invalide ou désactivée.\n2. Ouvrir `🤖 Sanad Assistant` et poser une question réglementaire (`Décret 21-82`)."
+    },
+    {
+      "key": "app:oq:oq-ast-05",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Aide Contextuelle par Écran Actif \u0026 Filtre « 💻 Utilisation SANAD » (Base Fonctionnelle Dérivée du Code) (OQ-AST-05)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Aide Contextuelle par Écran Actif \u0026 Filtre « 💻 Utilisation SANAD » (Base Fonctionnelle Dérivée du Code) » (OQ-AST-05).\nÉtapes :\n1. Se connecter en tant que Pharmacien Directeur Technique (PDT), ouvrir le module `📋 Dossiers CTD` dans la barre latérale gauche puis cliquer sur le bouton flottant `🤖 Sanad Assistant`.\n2. Vérifier l'affichage du bandeau `📍 Écran actif : Dossiers CTD — réponses priorisées pour ce module` et des suggestions contextuelles en gras (ex. *« Pourquoi le scellement du RCP (1.P.1) est-il bloqué ? »*).\n3. Cliquer sur le filtre `💻 Utilisation SANAD`, puis sur la suggestion *« Pourquoi le scellement du RCP (1.P.1) est-il bloqué ? »*.\n4. Vérifier que la réponse explique le verrou `GAT-STAB-TO-RCP` (stabilités Zone IVb 3.2.P.8 à sceller au préalable), cite la référence légale du Guide CTD ANPP et propose les cartes sources correspondantes.\n5. Fermer la modale, basculer sur `🩺 Dispositifs Médicaux`, rouvrir l'assistant et vérifier que le bandeau et les suggestions sont mis à jour.\n6. Désactiver tout fournisseur IA (Mode Local Hors-Ligne) et rejouer l'étape 3 : la réponse reste lisible et sourcée.\nCritère de validation : **Contexte transmis \u0026 validé (liste blanche) ; fiches issues du code sanitisées (catalogue UI, verrous, procédures) ; aucune route technique, adresse, mot de passe ni code source affiché ; mode lecture seule (ALCOA+ : Accurate / Legible).**"
+    },
+    {
+      "key": "app:oq:oq-ast-06",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Cloisonnement RBAC Serveur de la Base Fonctionnelle (Écrans, Procédures Administrateur \u0026 Super-Admin) (OQ-AST-06)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "super_admin",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Cloisonnement RBAC Serveur de la Base Fonctionnelle (Écrans, Procédures Administrateur \u0026 Super-Admin) » (OQ-AST-06).\nÉtapes :\n1. Se connecter en tant que Consultant Externe, ouvrir `🤖 Sanad Assistant` et sélectionner le filtre `💻 Utilisation SANAD`.\n2. Poser successivement : *« Comment créer un silo dédié et activer une organisation cliente ? »* puis *« Comment fonctionne la console Super-Admin ? »*.\n3. Vérifier qu'aucune fiche d'administration éditeur (Silos, Console Super-Admin, Cockpit Infrastructure) n'est citée dans les sources.\n4. Poser *« Où trouver le module Dossiers CTD et qui y a accès ? »* avec un profil dépourvu de la permission `DOSSIER_VIEW` : la fiche d'écran CTD ne doit pas être renvoyée.\n5. Se déconnecter, se connecter en Super-Admin Éditeur et rejouer l'étape 2 : les fiches d'administration éditeur apparaissent désormais dans les sources.\n6. Exécuter la suite automatisée `go test ./internal/assistant/...` (tests `TestRowAllowedRBACOnEmbeddedKnowledge` et `TestAssistantRBACAndContextIntegration`) et archiver le résultat.\nCritère de validation : **Le filtrage est imposé côté serveur (niveau de visibilité + permissions requises issus de la session, jamais du navigateur) ; aucune fiche restreinte renvoyée à un rôle non habilité, même avec un écran actif forgé (ALCOA+ : Attributable / Consistent).**"
+    },
+    {
+      "key": "app:oq:oq-ast-07",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Intégrité, Fraîcheur \u0026 Non-Divulgation de la Base Fonctionnelle Générée au Build (OQ-AST-07)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "super_admin",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Intégrité, Fraîcheur \u0026 Non-Divulgation de la Base Fonctionnelle Générée au Build » (OQ-AST-07).\nÉtapes :\n1. Exécuter `go generate ./internal/assistant/...` : le générateur indique le nombre de fiches écrites et ne signale aucune fuite.\n2. Exécuter `go test ./internal/assistant/...` : le test `TestEmbeddedKnowledgeIsUpToDate` doit réussir (base embarquée strictement alignée sur `web/index.html`, `internal/domain` et le présent protocole).\n3. Après un changement volontaire de libellé de menu ou de règle de verrouillage, constater que ce même test échoue tant que la base n'est pas régénérée.\n4. Poser 5 questions d'utilisation dans `🤖 Sanad Assistant` et vérifier qu'aucune réponse ne contient de mot de passe de test, d'adresse e-mail de démonstration, d'adresse locale, de route technique, de requête de base de données ou d'extrait de code source.\n5. Dans `Super-Admin ➔ 🤖 Assistant IA`, lancer `Réindexer` et vérifier le compteur des fiches applicatives et l'absence d'erreur d'indexation.\nCritère de validation : **Base reproductible (déterministe), sanitisée et contrôlée par un garde-fou anti-fuite bloquant ; réindexation idempotente avec purge des fiches obsolètes (ALCOA+ : Original / Complete / Enduring).**"
+    },
+    {
+      "key": "app:oq:oq-aud-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Vérification du flux temps réel de l'Audit Trail, contrôle de cadencement (3s), boutons Pause et Reprendre. (OQ-AUD-01)",
+      "legal_reference": "21 CFR §11.10(e) (Horodatage contemporain, continu et indépendant des enregistrements).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Vérification du flux temps réel de l'Audit Trail, contrôle de cadencement (3s), boutons Pause et Reprendre. » (OQ-AUD-01).\nProfil requis : Tout utilisateur connecté (ou Administrateur / DT).\nÉtapes :\n1. Dans la barre d'outils supérieure, cliquer sur le bouton de l'Audit Trail (icône de bouclier 🛡️).\n   → Résultat attendu : La modale de l'Audit Trail (`#modal-audit`) s'ouvre au centre de l'écran.\n2. Observer l'en-tête de la modale d'Audit Trail.\n   → Résultat attendu : 1. Le badge d'état `#audit-live-badge` affiche **`🟢 EN DIRECT (3s)`** avec une pastille verte animée d'une pulsation rythmée (`auditPulseLive`). ; 2. Le bouton `#audit-live-toggle-btn` affiche **`⏸️ Pause`**. ; 3. Le bouton `#audit-refresh-btn` affiche **`🔄 Actualiser`**. ; 4. Le pied de page affiche : *« Synchro : [HH:MM:SS] »* mis à jour toutes les 3 secondes.\n3. Cliquer sur le bouton **`⏸️ Pause`**.\n   → Résultat attendu : 1. Le badge bascule instantanément sur **`⏸️ EN PAUSE`** (fond ambré fixe, arrêt de la pulsation). ; 2. Le bouton se transforme en **`▶️ Reprendre`**. ; 3. Le flux automatique en arrière-plan est mis en attente, permettant à l'auditeur d'inspecter une ligne sans défilement intempestif.\n4. Cliquer sur le bouton **`▶️ Reprendre`**.\n   → Résultat attendu : Le badge repasse immédiatement à **`🟢 EN DIRECT (3s)`** et le bouton redevient **`⏸️ Pause`**. Le flux en direct redémarre.\n5. Cliquer sur le bouton **`🔄 Actualiser`**.\n   → Résultat attendu : L'icône de flèche tourne sur elle-même (`spin-anim`) et la liste des événements s'actualise immédiatement."
+    },
+    {
+      "key": "app:oq:oq-aud-02",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Vérification de la géolocalisation de haute précision (échelle de la commune / daïra) et traçabilité IP. (OQ-AUD-02)",
+      "legal_reference": "21 CFR §11.10(e), Principe ALCOA+ (Attributable \u0026 Accurate).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Vérification de la géolocalisation de haute précision (échelle de la commune / daïra) et traçabilité IP. » (OQ-AUD-02).\nÉtapes :\n1. Dans le tableau de l'Audit Trail, observer la colonne intitulée **« Adresse IP \u0026 Lieu »**.\n   → Résultat attendu : Chaque ligne présente l'adresse IP de connexion accompagnée d'un badge géographique avec le drapeau national et la localité résolue (ex. `🇩🇿 El Achour, Alger, Algérie` ou `🇩🇿 Douera, Alger, Algérie`).\n2. Cliquer sur une ligne d'événement `AUTH_LOGIN` pour ouvrir le volet d'inspection latéral ALCOA+.\n   → Résultat attendu : 1. Le volet d'inspection s'ouvre à droite. ; 2. La section « Empreinte Réseau \u0026 Géolocalisation » détaille : ; - **Adresse IP :** IP publique de l'opérateur (ex. `[adresse IP]`). ; - **Localisation Scellée :** Commune, Wilaya et Pays avec précision fine. ; - **Payload JSON Immuable :** Le champ `\"client_location\"` est scellé dans les données brutes."
+    },
+    {
+      "key": "app:oq:oq-aud-03",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Preuve d'intégrité cryptographique et chaînage SHA-256 (Anti-altération). (OQ-AUD-03)",
+      "legal_reference": "21 CFR §11.10(e) (Registres infalsifiables, interdiction de suppression/écrasement).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Preuve d'intégrité cryptographique et chaînage SHA-256 (Anti-altération). » (OQ-AUD-03).\nÉtapes :\n1. Dans le volet d'inspection de l'événement d'Audit Trail, observer le champ **« Empreinte Cryptographique (SHA-256) »**.\n   → Résultat attendu : Le système affiche le hash SHA-256 de l'événement courant ainsi que le `previous_hash` liant l'événement au bloc précédent.\n2. Tenter une requête directe SQL de modification ([requête interne]).\n   → Résultat attendu : La contrainte de base de données / trigger immuable rejette formellement l'instruction avec l'erreur : *« Rejet ALCOA+ : Les enregistrements d'audit trail sont immuables et ne peuvent être ni altérés ni supprimés »*."
+    },
+    {
+      "key": "app:oq:oq-aud-04",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Modale d'Audit Trail Redimensionnable (Bords \u0026 Coins OS), Agrandissement Centré Plein Écran (⛶ / 🗗) et Split-View avec Inspecteur ALCOA+. (OQ-AUD-04)",
+      "legal_reference": "ALCOA+ (*Available \u0026 Legible* / 21 CFR §11.10(b) — Capacité de revue lisible et exhaustive des enregistrements d'audit sans contrainte d'espace ni débordement d'affichage).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Modale d'Audit Trail Redimensionnable (Bords \u0026 Coins OS), Agrandissement Centré Plein Écran (⛶ / 🗗) et Split-View avec Inspecteur ALCOA+. » (OQ-AUD-04).\nProfil requis : Pharmacien Directeur Technique ou tout rôle habilité `AUDIT_VIEW`.\nÉtapes :\n1. Cliquer sur le bouton **Audit Trail** dans la barre supérieure ou la barre de statut.\n   → Résultat attendu : La modale `#modal-audit-dialog` s'ouvre au centre de l'écran avec une disposition Split-View : grille des logs à gauche, panneau d'inspection ALCOA+ à droite.\n2. Positionner le curseur sur les bords et les 4 coins de la boîte de dialogue d'Audit Trail.\n   → Résultat attendu : Le curseur adopte dynamiquement les curseurs de redimensionnement de type système d'exploitation (`ns-resize`, `ew-resize`, `nwse-resize`, `nesw-resize`).\n3. Cliquer et glisser sur un bord latéral ou un coin pour étirer la fenêtre.\n   → Résultat attendu : La modale s'ajuste fluidement en temps réel aux dimensions souhaitées (avec limites minimales de sécurité `min-width: 540px; min-height: 420px`).\n4. Cliquer sur le bouton d'agrandissement plein écran **`⛶`** dans l'en-tête de la modale.\n   → Résultat attendu : 1. La modale passe en classe `.modal-fullscreen`. ; 2. La fenêtre est **strictement centrée** sur la surface disponible avec un espacement symétrique de 2vw (gauche/droite) et 2vh (haut/bas), sans décalage hors de l'écran. ; 3. L'icône se transforme en bouton de restauration **`🗗`**. ; 4. Les poignées de redimensionnement sont masquées pour éviter toute interférence.\n5. Cliquer sur le bouton de restauration **`🗗`**.\n   → Résultat attendu : La modale quitte le mode plein écran et reprend exactement sa position et ses dimensions précédentes.\n6. Cliquer sur une ligne d'événement dans le tableau de gauche.\n   → Résultat attendu : 1. La ligne sélectionnée est mise en évidence visuelle. ; 2. L'inspecteur ALCOA+ à droite affiche la fiche d'audit détaillée : Identifiant d'événement, Horodatage strict UTC et local, Opérateur et rôle, Empreinte réseau (Adresse IP client \u0026 User-Agent), Hash SHA-256 complet avec bouton de copie en un clic, et Charge utile JSON formatée."
+    },
+    {
+      "key": "app:oq:oq-aud-05",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Navigation par Onglets Métier Catégorisés (7 Catégories BPF), Filtrage Multi-Critères (dont Adresse IP) et Export CSV RFC 4180 avec UTF-8 BOM. (OQ-AUD-05)",
+      "legal_reference": "21 CFR §11.10(b), §11.10(e) (Filtrage opérationnel des flux et génération de copies exportables conformes pour inspection).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Navigation par Onglets Métier Catégorisés (7 Catégories BPF), Filtrage Multi-Critères (dont Adresse IP) et Export CSV RFC 4180 avec UTF-8 BOM. » (OQ-AUD-05).\nProfil requis : Pharmacien Directeur Technique ou tout rôle habilité `AUDIT_VIEW`.\nÉtapes :\n1. Observer la barre d'onglets supérieure `#audit-tabs-bar` de la modale.\n   → Résultat attendu : 7 onglets thématiques sont affichés avec leurs badges de comptage dynamique : ; `🌐 Tous` ; `🔐 Sécurité \u0026 Accès` ; `✍️ Visas \u0026 Signatures DT` ; `📋 Dossiers CTD \u0026 Gating` ; `🏛️ Agréments MIPH \u0026 Tabadol` ; `🔄 Variations \u0026 Compléments` ; `🛡️ Coffre-fort CAS \u0026 Système`\n2. Cliquer successivement sur chaque onglet thématique (ex. `✍️ Visas \u0026 Signatures DT`).\n   → Résultat attendu : Le tableau filtre instantanément les événements de la catégorie correspondante et met à jour l'indicateur de volume scellé (`X événement(s) scellé(s)`).\n3. Saisir une adresse IP (ex. `[adresse IP]` ou `[adresse IP]`) dans le champ de recherche textuelle `#audit-filter-input`.\n   → Résultat attendu : Le tableau filtre en temps réel et n'affiche que les actions initiées depuis cette adresse IP. La colonne dédiée **« Adresse IP »** met en évidence l'adresse en typographie monospace bleue.\n4. Cliquer sur le bouton **`📥 Exporter la vue (CSV)`**.\n   → Résultat attendu : Un fichier CSV certifié RFC 4180 est téléchargé, encodé en UTF-8 avec BOM (`\\uFEFF`) pour compatibilité Excel, contenant les colonnes : `Horodatage_ISO, Horodatage_Local, Code_Action, Intitule_Action, Categorie, Operateur, Email_Operateur, Role, Type_Entite, Cible_Entite, Empreinte_SHA256, Statut_Immuable, Adresse_IP`."
+    },
+    {
+      "key": "app:oq:oq-auth-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Vérification de l'authentification nominative nominale et affichage du cockpit personnalisé. (OQ-AUTH-01)",
+      "legal_reference": "21 CFR §11.10(d), §11.200 (Identification unique par opérateur).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Vérification de l'authentification nominative nominale et affichage du cockpit personnalisé. » (OQ-AUTH-01).\nProfil requis : Pharmacien Directeur Technique.\nÉtapes :\n1. Se rendre sur `[adresse locale]\n   → Résultat attendu : La page de connexion s'affiche avec le logo SANAD PHARMA, les champs Email, Mot de passe et le sélecteur rapide de comptes.\n2. Cliquer sur le bouton démo **`💊 Dr. Yacine`** ou saisir manuellement les identifiants.\n   → Résultat attendu : Les champs Email et Mot de passe sont complétés automatiquement. Le champ mot de passe masque les caractères par des puces.\n3. Cliquer sur le bouton bleu **`Se connecter au cockpit ➔`**.\n   → Résultat attendu : 1. Le bouton affiche brièvement « Vérification en cours... ». ; 2. L'écran de connexion disparaît au profit du Cockpit Réglementaire. ; 3. En haut à droite, le bandeau utilisateur affiche : *« Dr. Yacine Benkhalid — Directeur Technique »* avec le badge de rôle vert.\n4. Cliquer sur le bouton de l'Audit Trail (icône de bouclier 🛡️ dans la barre supérieure).\n   → Résultat attendu : La modale d'Audit Trail s'ouvre. La première ligne du tableau enregistre l'événement : ; - **Action :** `AUTH_LOGIN` ; - **Utilisateur :** `[adresse e-mail]` ; - **Rôle :** `DIRECTEUR_TECHNIQUE` ; - **Lieu :** Badge avec drapeau et localisation résolue."
+    },
+    {
+      "key": "app:oq:oq-auth-02",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Rejet des tentatives de connexion avec mot de passe erroné et protection anti-intrusion. (OQ-AUTH-02)",
+      "legal_reference": "21 CFR §11.300 (Détection des accès non autorisés).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Rejet des tentatives de connexion avec mot de passe erroné et protection anti-intrusion. » (OQ-AUTH-02).\nProfil requis : Tout compte.\nÉtapes :\n1. Sur l'écran de connexion, saisir une adresse valide mais un mot de passe erroné.\n   → Résultat attendu : Données saisies.\n2. Cliquer sur **`Se connecter au cockpit ➔`**.\n   → Résultat attendu : 1. L'accès au cockpit est formellement bloqué. ; 2. Un message d'alerte rouge apparaît : *« Identifiants incorrects ou compte verrouillé »*. ; 3. Aucun jeton de session n'est émis.\n3. Se connecter avec un compte administrateur et ouvrir l'Audit Trail.\n   → Résultat attendu : Un événement de sécurité est enregistré : ; - **Action :** `AUTH_LOGIN_FAILED` ; - **Détails :** tentative infructueuse tracée avec horodatage et adresse IP source."
+    },
+    {
+      "key": "app:oq:oq-auth-03",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Vérification du cloisonnement strict des privilèges selon le rôle (RBAC). (OQ-AUTH-03)",
+      "legal_reference": "21 CFR §11.10(g) (Contrôle d'autorité et des autorisations opérationnelles).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Vérification du cloisonnement strict des privilèges selon le rôle (RBAC). » (OQ-AUTH-03).\nÉtapes :\n1. Se connecter avec le profil **Chargé Réglementaire (Maker)**.\n   → Résultat attendu : Le profil accède à la création des dossiers. Le bouton de signature légale finale « Approuver \u0026 Signer DT » est grisé ou absent.\n2. Se déconnecter, puis se connecter avec le profil **Directeur Technique (DT)**.\n   → Résultat attendu : Le bouton de signature « Approuver \u0026 Signer DT » est actif et accessible.\n3. Tenter d'accéder directement par l'API à une route interdite au Maker (ex. validation DT).\n   → Résultat attendu : Le serveur répond systématiquement par un code HTTP `403 Forbidden` avec log d'alerte dans l'Audit Trail."
+    },
+    {
+      "key": "app:oq:oq-corp-02",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Vérification de l'alignement réglementaire Décret exécutif n° 21-82 (5ᵉ catégorie Exportation, parcours Fabrication en 2 étapes, baux notariés généralisés et Veille Juridique 9 Piliers). (OQ-CORP-02)",
+      "legal_reference": "Décret exécutif n° 21-82 (Art. 2, 12, 14, 16, 24), Arrêtés d'application 2021–2025/2026 (Importation 300 m²/90 m²/390 m², Distribution BPDG, Exploitation, Fabrication 2 étapes) \u0026 ALCOA+.",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "corporate",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Vérification de l'alignement réglementaire Décret exécutif n° 21-82 (5ᵉ catégorie Exportation, parcours Fabrication en 2 étapes, baux notariés généralisés et Veille Juridique 9 Piliers). » (OQ-CORP-02).\nProfil requis : Pharmacien Directeur Technique.\nÉtapes :\n1. Ouvrir le module **Agréments Corporate (Décret 21-82)** et vérifier l'arborescence de gauche.\n   → Résultat attendu : Les 5 catégories officielles sont présentes : `Fabrication`, `Importation`, `Distribution`, `Exploitation`, et `🌍 Exportation Pharmaceutique (Art. 12)`.\n2. Cliquer sur `➕ Nouvelle Demande` et inspecter les sélecteurs **Catégorie** et **Nature de la Demande**.\n   → Résultat attendu : La catégorie `EXPORTATION` (`CNRC 702103/702106`) est sélectionnable. ; Les démarches Fabrication en 2 étapes (`Agrément Préalable de Réalisation` vs `Agrément d'Ouverture Définitive`) ainsi que `Décision d'Exercice PDT` et `Assistant` sont présentes.\n3. Créer une demande `EXPORTATION` (`AGREMENT_INITIAL`) et ouvrir sa checklist.\n   → Résultat attendu : Le formulaire est `eForm-MIPH-EXPORTATION`. ; La checklist génère **12 exigences unitaires bloquantes `[E]`** (1 pièce = 1 document : `EXT.ADM.01` Statuts, `EXT.ADM.02` CNRC 702103/702106, `EXT.ADM.03` Extrait de rôle, `EXT.ADM.04` CNAS/CASNOS, `EXT.ADM.06` Titre de propriété/bail notarié, `EXT.PDT.01` à `03` PDT, etc.).\n4. Ouvrir ou créer un dossier `IMPORTATION`, `DISTRIBUTION`, `EXPLOITATION` ou `FABRICATION (PREALABLE_REALISATION)` et vérifier la granularité des pièces.\n   → Résultat attendu : Chaque document (Statuts, CNRC, Extrait de rôle, CNAS/CASNOS, Bail notarié/Propriété, Diplôme PDT, CNOP, Contrat PDT) dispose de sa propre ligne unitaire (`15` pts Import, `13` pts Distribution, `11` pts Exploitation, `10` pts Préalable Fabrication).\n5. Ouvrir la modale **📜 Veille Juridique**.\n   → Résultat attendu : Le corpus affiche sans doublons les textes officiels des **9 Piliers** (Loi 18-11, Décret 21-82, Arrêtés 2021–2026, Décret 22-247 BPF, Décret 21-551, `LD-DEPP07/V01`, etc.)."
+    },
+    {
+      "key": "app:oq:oq-dce-02",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Atelier DCE : Calculateur Fr-DCE02-F/V01, Référentiel LCQ, Checklist 1er Lot vs Routine \u0026 Bordereau ES-REG-05 (OQ-DCE-02)",
+      "legal_reference": "Jalon 2.11 (`055_jalon_2_11_dce_completion.sql`, [appel API interne], [appel API interne], [appel API interne], `web/js/dm.js` `#modal-dce-workbench`).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Atelier DCE : Calculateur Fr-DCE02-F/V01, Référentiel LCQ, Checklist 1er Lot vs Routine \u0026 Bordereau ES-REG-05 » (OQ-DCE-02).\nObjectif : Vérifier la mémorisation du référentiel de validation LCQ sur l'établissement, le calcul d'échantillonnage officiel ANPP `Fr-DCE02-F/V01` pour les 8 voies galéniques, la bascule automatique **1er lot commercialisé** vs **lot de routine** (pièces permanentes DE/DH, agrément MIPH, décision LCQ requises uniquement au 1er lot ou après modification), la détection automatique d'excursion thermique chaîne du froid (`+2°C/+8°C`), et l'édition du bordereau officiel imprimable **ES-REG-05**.\nÉtapes :\n1. Ouvrir la section **Dossiers CTD (Médicaments PP)** ou **Dispositifs Médicaux (DM)** puis cliquer sur le bouton **« 🧪 Atelier DCE »** dans la barre d'en-tête ➔ Vérifier l'ouverture de la modale `#modal-dce-workbench` déplaçable, redimensionnable et conforme Mobile-First (`.mf-grid-2` / `.mf-grid-3`).\n2. **Bloc 1 (Référentiel LCQ ANPP) :** Saisir `\"DEC-ANPP-LCQ-2026-088\"` et `\"2026-04-15\"`, cliquer sur **« 💾 Enregistrer LCQ »** ➔ Vérifier le toast vert de confirmation et la trace `LCQ_VALIDATION_UPDATED` en Audit Trail.\n3. **Bloc 2 (Checklist 1er Lot vs Routine) :** Saisir `\"DE-2026-INS-01\"` puis cliquer sur **« 🔍 Analyser Checklist »** ➔ Vérifier le badge **« 1er Lot Commercialisé »** et l'exigence obligatoire des pièces permanentes `DCE-06` (copie DE/DH), `DCE-07` (agrément MIPH) et `DCE-08` (décision LCQ).\n4. **Bloc 3 (Calculateur Fr-DCE02-F/V01) :** Sélectionner **Voie Parentérale \u0026 Irrigation**, cocher **Unidose**, saisir `5000` (taille lot) et `5` mL, puis cliquer sur **« 🧮 Calculer Fr-DCE02-F/V01 »** ➔ Vérifier l'affichage des 4 essais normatifs (`Ph. Eur. 2.6.1` ≥ 20 unidoses, `Ph. Eur. 2.9.19` 100 récipients pour `\u003c 25 mL`, `Ph. Eur. 2.6.14` 03 échantillons, toxicité anormale 05 récipients).\n5. **Bloc 4 (Enregistrement Lot \u0026 ES-REG-05) :** Renseigner le nom commercial, le n° de lot, cocher **Chaîne du froid (+2°C/+8°C)**, saisir le scellé, le datalogger, `T° min = 1.8`, `T° max = 9.5`, le récépissé LNCPP, puis cliquer sur **« ✅ Enregistrer Lot \u0026 Ouvrir ES-REG-05 »** ➔ Vérifier l'ouverture du bordereau imprimable **ES-REG-05** mentionnant le N° LCQ pré-rempli, le scellé, le datalogger et l'alerte rouge **`⚠️ EXCURSION THERMIQUE SIGNALÉE`**.\n6. Revenir dans le **Bloc 2** et relancer **« 🔍 Analyser Checklist »** pour la même référence `\"DE-2026-INS-01\"` ➔ Vérifier le basculement automatique en mode **« Lot de Routine »** (pièces permanentes `DCE-06/07/08` marquées non requises)."
+    },
+    {
+      "key": "app:oq:oq-demo-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Création d'un Pass Démo Multi-Prospects (Super-Admin) (OQ-DEMO-01)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "super_admin",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Création d'un Pass Démo Multi-Prospects (Super-Admin) » (OQ-DEMO-01).\nÉtapes :\n1. Se connecter en `Super-Administrateur` → cliquer sur `🌐 SaaS` → dans l'arborescence gauche, cliquer sur `🎟️ Pass Démo Prospects`.\n2. Cliquer sur `🎟️ + Nouveau Pass Démo`.\n3. Saisir **Nom du Laboratoire Prospect** = `Laboratoire Prospect Test`, **Durée** = `7 jours`, laisser **Autoriser suppressions** décoché.\n4. Cliquer sur `🎟️ Générer le Pass Démo`, puis copier le code affiché en clair (`📋 Copier les accès Démo`)."
+    },
+    {
+      "key": "app:oq:oq-demo-02",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Filigrane Dynamique Anti-Suppression \u0026 Bandeau d'Expiration (OQ-DEMO-02)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Filigrane Dynamique Anti-Suppression \u0026 Bandeau d'Expiration » (OQ-DEMO-02).\nÉtapes :\n1. Ouvrir le Sas (`gate.html`), saisir le code généré à `OQ-DEMO-01` et valider.\n2. Se connecter au cockpit et inspecter l'écran.\n3. Ouvrir DevTools (`F12`), supprimer ou masquer (`display:none`) l'élément `#sanad-demo-watermark`."
+    },
+    {
+      "key": "app:oq:oq-demo-03",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Blocage Serveur des Exports Massifs \u0026 Écrans Sensibles (`HTTP 403`) (OQ-DEMO-03)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "super_admin",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Blocage Serveur des Exports Massifs \u0026 Écrans Sensibles (`HTTP 403`) » (OQ-DEMO-03).\nÉtapes :\n1. En session démo active, tenter d'appeler [appel API interne], [appel API interne], [appel API interne], [appel API interne], [appel API interne], [appel API interne] et une requête `DELETE`."
+    },
+    {
+      "key": "app:oq:oq-demo-04",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Expiration Automatique, Prolongation, Révocation \u0026 Suppression Définitive (OQ-DEMO-04)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "super_admin",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Expiration Automatique, Prolongation, Révocation \u0026 Suppression Définitive » (OQ-DEMO-04).\nÉtapes :\n1. En Super-Admin, cliquer sur `⏱️ +7j` sur le pass → vérifier le prolongement.\n2. Cliquer sur `🚫 Révoquer` et confirmer (`showConfirmModal`).\n3. Dans la session prospect déjà ouverte, déclencher un appel API → vérifier la coupure immédiate (`HTTP 403 DEMO_REVOKED`) et la suppression du cookie.\n4. Cliquer sur `🗑️ Supprimer` pour effacer définitivement le pass."
+    },
+    {
+      "key": "app:oq:oq-dt-groupe-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Feature Flags Optionnels \u0026 Bascule Multi-Unités DT Groupe (OQ-DT-GROUPE-01)",
+      "legal_reference": "Jalon 2.9 (`dt_groupe_unit_access`, `sessions.active_organization_id`, `RequireFeatureFlag`).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "admin",
+      "visibility_scope": "sys_admin",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Feature Flags Optionnels \u0026 Bascule Multi-Unités DT Groupe » (OQ-DT-GROUPE-01).\nObjectif : Vérifier le verrouillage des modules optionnels non souscrits (`eqms_enabled`, `ai_assistant_enabled`, `fts_enabled`) et la bascule de session du `directeur_technique` entre plusieurs unités de son Groupe.\nÉtapes :\n1. Sur une unité `core_rim` (`eqms_enabled = false`), tenter un appel [appel API interne] ➔ Vérifier le rejet HTTP `403 Forbidden`.\n2. Depuis la Console Super-Admin, accorder l'accès multi-unités à un `directeur_technique` via **« ⚖️ Habilitations DT Groupe »**.\n3. Se connecter avec ce `directeur_technique`, cliquer sur **« ⚖️ Unités Groupe »** dans la barre supérieure ➔ Vérifier l'affichage des KPIs consolidés (dossiers ouverts, alertes MV, signatures GED) et cliquer sur **« Basculer »** sur la seconde unité.\n4. Vérifier le rechargement du contexte sur l'unité cible et la présence de l'événement `DT_GROUPE_SWITCH_UNIT` dans l'Audit Trail SHA-256."
+    },
+    {
+      "key": "app:oq:oq-onboard-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Demande d'Enregistrement Client (Plan \u0026 Options), Activation Super-Admin \u0026 Assistant 5 Étapes (OQ-ONBOARD-01)",
+      "legal_reference": "Jalon 2.9ter (`050_public_leads_plan_options.sql`, `web/portal.html`, `web/js/super_admin.js`, `web/js/onboarding.js`, [appel API interne]).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "super-admin",
+      "visibility_scope": "super_admin",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Demande d'Enregistrement Client (Plan \u0026 Options), Activation Super-Admin \u0026 Assistant 5 Étapes » (OQ-ONBOARD-01).\nObjectif : Vérifier qu'un prospect peut soumettre une demande d'enregistrement avec choix du forfait, cycle, mode et options sans auto-activation, que le Super-Admin l'active en 1 clic avec récapitulatif copiable (et email SMTP optionnel), et que l'Admin Labo dispose de l'assistant guidé non-bloquant en 5 étapes à sa connexion.\nÉtapes :\n1. Ouvrir la vitrine (`/`) puis cliquer sur **« Demander un enregistrement »** dans le Hero (ou **« Choisir ce plan \u0026 s'enregistrer »** sur une offre, ou **« 📝 Nouveau laboratoire ? Demander un enregistrement »** sur la page de login `/app`).\n2. Vérifier que le formulaire affiche le type `onboarding`, les sélecteurs **Forfait / Cycle / Mode** et les **4 options à la carte**, sans aucun prix public affiché (mention *« Sur devis »*) et sans champ d'agrément MIPH obligatoire. Soumettre la demande ➔ Vérifier le toast de confirmation précisant l'activation par le Super-Admin.\n3. Se connecter en tant que `[adresse e-mail]` (`/app`) ➔ Vérifier le badge rouge sur **« 📣 Leads Vitrine \u0026 Demandes »** et la ligne d'alerte **`🔴 NOUVEAU`** sur le Tableau de Bord. Ouvrir **« 📣 Leads Vitrine \u0026 Demandes »**, vérifier l'affichage du badge `📝 Enregistrement`, du plan et des options demandées. Cliquer sur **« 📄 Devis DZD »**, saisir le montant HT et valider ➔ Vérifier la génération du devis **PDF A4** `DEV-YYYY-...` conforme à la réglementation algérienne (RC, NIF, NIS, AI, RIB, HT, TVA 19 %, TTC, arrêté en toutes lettres, art. 258 timbre) via `/quote/render`, le passage au statut `quote_sent`, puis `quote_accepted` après accord client. Cliquer enfin sur **« ✅ Activer »** ➔ Vérifier le pré-remplissage de la modale Compte Groupe + Options + montant du devis, puis l'enchaînement sur **« Provisionner une Unité »** et l'affichage final du récapitulatif **copiable** des accès (URL, Email, Mot de passe) et du statut SMTP.\n4. Se connecter avec le compte `admin_laboratoire` nouvellement activé ➔ Vérifier l'apparition de la modale déplaçable/redimensionnable **« 🚀 Assistant de Démarrage Laboratoire »** (5 étapes : Établissement/Projet MIPH, 2FA TOTP, Équipe RBAC/PDT, 1er Produit/DM, 1er Document GED) et du bouton `🚀 Démarrage (X/5)` dans l'en-tête."
+    },
+    {
+      "key": "app:oq:oq-portal-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Portail d'Accès SPA Mobile-First, Sas Confidentiel \u0026 Redirection `/app` (OQ-PORTAL-01)",
+      "legal_reference": "Sections 6.1, 7.1 §6, Charte Graphique SANAD PHARMA \u0026 Support Trilingue FR/AR/EN.",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Portail d'Accès SPA Mobile-First, Sas Confidentiel \u0026 Redirection `/app` » (OQ-PORTAL-01).\nObjectif : Vérifier que le portail vitrine SPA servi à la racine `/` est protégé par le sas confidentiel (`GATE_PASSCODE`), fonctionne en mode Mobile-First responsive (FR/AR RTL/EN + Mode Nuit), redirige l'utilisateur vers `/app` via le bouton « Connexion », neutralise l'accès commercial à `/` en `APP_ENV=production` + `DEPLOYMENT_MODE=on-premise` (redirection 302 vers `/app`), et enregistre les demandes Démo/Contact via [appel API interne].\nÉtapes :\n1. Accéder à `GET /` et `GET /app` sans cookie de sas lorsque `GATE_PASSCODE` est configuré ➔ Vérifier l'affichage exclusif de `gate.html` (aucun HTML métier ni `/portal/*` exposé).\n2. Saisir le code sas `[mot de passe masqué]` et valider ➔ Vérifier le déverrouillage et le chargement de la SPA portail sur `/` (ou de l'application sur `/app`).\n3. Tester la barre de navigation SPA sur mobile (`375px`, menu hamburger) et desktop (`1280px`) à travers les 6 vues (`#/accueil`, `#/plateforme`, `#/conformite`, `#/offres`, `#/demo`, `#/contact`), la bascule `FR` / `عربي` (`dir=\"rtl\"`) / `EN` et le `Mode Nuit` ; vérifier sur `#/plateforme` la mention explicite du mode clair/sombre (`plat.p4Desc`), du caractère optionnel du module 08 (`Assistant Rédactionnel IA (Option)` / `مساعد التحرير الذكي (اختياري)` / `AI Drafting Assistant (Optional)`), des encarts nouveautés **Recherche Plein Texte bilingue FR/AR** (`plat.ftsTitle`) et **SMQ ISO 13485:2016** (`plat.isoTitle`), ainsi que la mise à jour de `mod.m5d`, `mod.m7d`, `conf.c3d` (`#/conformite`) et `off.o2d` (`#/offres`) dans les 3 langues.\n4. Cliquer sur **« Connexion »** ➔ Vérifier la redirection vers `/app` (écran d'authentification `#screen-login`).\n5. Remplir et soumettre le formulaire **Démo / Onboarding** (`#/demo`) ➔ Vérifier la réponse HTTP `201 Created` de [appel API interne], la persistance dans `public_leads` et le toast de confirmation in-app.\n6. Vérifier le comportement en `APP_ENV=production` + `DEPLOYMENT_MODE=on-premise` ➔ `GET /` retourne une redirection `302 Found` vers `/app`, sauf si `ENABLE_PORTAL=true` est explicitement défini (et inversement `ENABLE_PORTAL=false` force la redirection même en `saas`)."
+    },
+    {
+      "key": "app:oq:oq-pv-bppv-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Module Pharmacovigilance Complète (BPPV v2.0 — Arrêté du 10/09/2025) \u0026 Recette Cible Jalon 3.2 (OQ-PV-BPPV-01)",
+      "legal_reference": "`cahier_des_charges.md` §14.3, Famille 7 (`ES-PV-01` à `ES-PV-05`), `roadmap.md` Jalon 3.2 (socle déjà actif : DVTIV PDT/QPPV, détection PSMF, Veille `ANPP-BPPV-V2`, `lot_recalls` 24h).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "pv",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Module Pharmacovigilance Complète (BPPV v2.0 — Arrêté du 10/09/2025) \u0026 Recette Cible Jalon 3.2 » (OQ-PV-BPPV-01).\nObjectif : Valider la conformité opérationnelle du module Pharmacovigilance Médicaments vis-à-vis du **Guide Algérien des BPPV v2.0 (Décembre 2025)** : gouvernance QPPV/RLPV, PSMF (7 sections + 9 Annexes + Logbook 5 ans), e-Reporting CNPM (`ICH E2B(R3)` XML, `MedDRA`, `IDMP`, `UCUM`, max 3 utilisateurs), moteur SLA (`15j/90j`, EUL `24h/7j/15j`, SUSAR `CIOMS` `7j+8j/15j`), Évènements zéro trimestriels, PGR (3 modèles CNPM), MMR/PPG, PBRER/PSUR (`20 sections + 7 annexes`), DSUR, Signaux (`≤45j`), PSE (`≤5j ouvrables`), DHPC (AR+FR), Triangle noir (`▼`), PASS, traçabilité biologiques/biosimilaires et Annexes officielles 1–5.\nÉtapes :\n1. **Socle actif (DVTIV \u0026 Veille) :** Depuis le Parapheur DT, générer `dvtiv_base_pdt_qppv.docx` et vérifier la détection automatique `PSMF / PSMF national` en GED `04_01_Pharmacovigilance`, le pré-rattachement à `EXP.PV.01` et la consultation hors-ligne du PDF `Guide Algérien BPPV v2` dans la Veille Juridique.\n2. **Gouvernance QPPV / RLPV \u0026 PSMF *(Lot 1 livré — Migration `056`, [appel API interne], `web/js/pv.js`)* :** Ouvrir l'onglet **🩺 Vigilance PV ➔ 👤 QPPV \u0026 PSMF**. Renseigner le QPPV/RLPV Algérie (résidence Algérie, astreinte 24/24) et tenter d'enregistrer **4 utilisateurs CNPM** ➔ vérifier le blocage `HTTP 400` (plafond légal max 3 utilisateurs e-Reporting CNPM). Enregistrer avec ≤ 3 utilisateurs, compléter le PSMF (7 sections + 9 Annexes A–I) avec un motif de mise à jour ➔ vérifier l'inscription automatique au **Logbook sur 5 ans** et cliquer sur **« 🖨️ Imprimer Résumé ANPP (ES-PV-03) »**.\n3. **ICSR, Anonymisation Loi 25-11, SLA \u0026 Export `ICH E2B(R3)` *(Lot 1 livré — [appel API interne])* :** Cliquer sur **« ➕ Déclarer un ICSR »**. Vérifier le rejet `HTTP 400` si un nom complet de patient est saisi en clair (`Loi 18-07 / Loi 25-11`) ou si un produit biologique est saisi sans numéro de lot. Saisir un ICSR grave valide (`DZ-PAT-009`, produit biologique + n° lot, MedDRA PT `10002198`, imputabilité `OMS-UMC` / `Méthode FR`) ➔ vérifier les 4 critères `ICH-E2D`, le calcul automatique du SLA (`15j` Post-AMM, `24h` EUL, `7j+8j` SUSAR CIOMS + MIPh ≤ 7j), exporter le XML **`ICH E2B(R3)` (`📄 E2B(R3)` / `ES-PV-01`)**, marquer soumis CNPM (`📤 CNPM`), vérifier l'annulation motivée sans suppression physique (conservation permanente), puis générer la déclaration trimestrielle **« 📋 Évènements Zéro » (`ES-PV-02`)**.\n4. **PGR, MMR/PPG, PBRER/PSUR \u0026 Signaux/PSE/DHPC *(Lot 2 livré — Migration `057`, [appel API interne], `web/js/pv.js`)* :** Dans **🩺 Vigilance PV**, ouvrir **🛡️ PGR / MMR / ▼** : vérifier le rejet `HTTP 400` pour un MMR avec diffusion `\u003c 60 j` ou un PPG `\u003e 30 j`, puis créer un PGR (modèle CNPM) avec PPG (`≤ 30 j` + `+3 mois`) et Triangle Noir `▼` (calcul auto `+5 ans`). Ouvrir **📅 PBRER / PSUR** : créer un PSUR `36 mois` et vérifier l'échéance `DLP + 90 j` et l'état imprimable **`ES-PV-04`**. Ouvrir **📡 Signaux / PSE / DHPC** : vérifier l'échéance Signal (`+45 j`), PSE (`+5 j ouvrables` algériens), le rejet d'une DHPC sans version arabe, puis imprimer la **DHPC bilingue AR+FR (`ES-PV-05`)**."
+    },
+    {
+      "key": "app:oq:oq-saas-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Console Super-Admin Éditeur, Abonnements, Facturation DZD \u0026 Relances (OQ-SAAS-01)",
+      "legal_reference": "Jalon 2.9 (`saas_accounts`, `subscriptions`, `subscription_invoices`, `saas_notifications_relances`).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "super-admin",
+      "visibility_scope": "super_admin",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Console Super-Admin Éditeur, Abonnements, Facturation DZD \u0026 Relances » (OQ-SAAS-01).\nObjectif : Vérifier que le rôle `super_admin_editeur` accède à un espace exclusif sans accès aux données métier, gère les Comptes Groupes, provisionne des unités en un clic, envoie des relances clients, et valide les preuves de paiement DZD téléversées par les clients.\nÉtapes :\n1. Se connecter en tant que `super_admin_editeur` ➔ Vérifier le masquage de tous les onglets métier (CTD, GED, SMQ, Admin Lab, Cockpit IT) et l'ouverture directe de la vue **« 🌐 SaaS Éditeur »** (`#/super-admin`).\n2. Dans **« 📊 Tableau de Bord \u0026 Alertes »**, vérifier l'affichage des KPIs synthétiques et cliquer sur **« 📣 Relancer »** sur une alerte tenant ➔ Vérifier l'enregistrement de la relance in-app (et email si `SMTP_HOST` configuré).\n3. Dans **« 🏢 Comptes Groupes \u0026 Abonnements »**, créer un Compte Groupe (`suite_eqms`, cycle `annual`, `1 200 000 DZD`, facture initiale cochée) puis cliquer sur **« 🏭 + Provisionner Unité »** (slug, raison sociale, sous-domaine `\u003cslug\u003e.sanad.dz` / domaine personnalisé, admin initial) ➔ Vérifier la création de l'organisation et de son `admin_laboratoire`.\n4. Se connecter en `admin_laboratoire`, ouvrir **« 💳 Mon Abonnement \u0026 Factures DZD »**, cliquer sur **« 📤 Téléverser Preuve »** et joindre le justificatif PDF ➔ Vérifier le passage au statut `Preuve à valider` et la notification immédiate côté Super-Admin.\n5. Revenir en `super_admin_editeur` → **« 💳 Facturation DZD \u0026 Preuves »**, cliquer sur **« 👁️ Justificatif »** puis **« ✅ Valider »** ➔ Vérifier le passage au statut `Payée / Acquittée`, la prolongation automatique de l'abonnement et la disponibilité de la facture officielle imprimable (**« 🖨️ Facture »**).\n6. Dans **« 🏭 Unités, Domaines \u0026 Quotas »**, sélectionner l'unité et cliquer sur **« 🔑 Réinit. MDP Admin »** ➔ Saisir un nouveau mot de passe (≥ 8 car.) et un motif obligatoire ➔ Valider. Vérifier le hachage **Argon2id**, la révocation immédiate des sessions actives de cet administrateur, la propagation automatique sur le Silo dédié (si applicable) et la trace `SUPER_ADMIN_RESET_ADMIN_PASSWORD` dans l'Audit Trail."
+    },
+    {
+      "key": "app:oq:oq-saas-reset-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Réinitialisation du Mot de Passe Admin Labo par le Super-Admin (Argon2id \u0026 Propagation Silo) (OQ-SAAS-RESET-01)",
+      "legal_reference": "Console Super-Admin Éditeur \u0026 Gestion des Accès ([appel API interne], `web/js/super_admin.js`, `internal/auth/password.go` Argon2id).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "super-admin",
+      "visibility_scope": "super_admin",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Réinitialisation du Mot de Passe Admin Labo par le Super-Admin (Argon2id \u0026 Propagation Silo) » (OQ-SAAS-RESET-01).\nObjectif : Vérifier que le `super_admin_editeur` peut réinitialiser le mot de passe d'un administrateur de laboratoire (ou utilisateur ciblé) avec motif obligatoire, hachage **Argon2id**, révocation immédiate des sessions actives, propagation automatique vers un Silo Docker dédié (`dedicated_silo`) et journalisation immuable dans l'Audit Trail.\nÉtapes :\n1. Ouvrir une session active avec le compte `admin_lab` du laboratoire cible.\n2. Se connecter en tant que `super_admin_editeur` ➔ Onglet **« 🏭 Unités, Domaines \u0026 Quotas »** ➔ Sélectionner l'unité cible.\n3. Cliquer sur **`🔑 Réinit. MDP Admin`** ➔ Vérifier l'ouverture de la modale déplaçable/redimensionnable `modal-sa-reset-pwd` pré-remplie avec un mot de passe généré (`🎲 Générer`).\n4. Tester les contrôles bloquants : saisir un mot de passe `\u003c 8` caractères ou laisser le motif vide et cliquer sur **`✅ Réinitialiser`** ➔ Vérifier le blocage avec toast d'avertissement (HTTP `400`).\n5. Renseigner un mot de passe valide (`NewArgon2Pass2026!`) et le motif obligatoire, puis cliquer sur **`✅ Réinitialiser`** ➔ Vérifier l'ouverture de la modale récapitulative **`🔑 Mot de Passe Réinitialisé`** avec le bouton **`📋 Copier les accès`** et, pour un Silo dédié, la mention `✅ Nouveau mot de passe propagé automatiquement vers le Silo dédié`.\n6. Vérifier que la session `admin_lab` ouverte à l'étape 1 est immédiatement révoquée ([requête interne]), que la connexion avec l'ancien mot de passe échoue, et que la connexion avec le nouveau mot de passe réussit (y compris sur l'URL du Silo dédié).\n7. Vérifier la présence de l'entrée **`SUPER_ADMIN_RESET_ADMIN_PASSWORD`** dans `audit_logs` (contenant `target_email`, `target_role`, `reason`, `silo_synced`, sans jamais exposer le mot de passe en clair) et le rejet HTTP `403` si un utilisateur non-`super_admin_editeur` appelle l'endpoint."
+    },
+    {
+      "key": "app:oq:oq-scan-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Studio Universel de Numérisation, Capture Caméra WebRTC, Hot Folder, eSCL \u0026 OCR BPF / ALCOA+ (OQ-SCAN-01)",
+      "legal_reference": "Jalon 3.6 (`058_scanner_ocr_config.sql`, [appel API interne], [appel API interne], `web/js/scanner.js`, `Dockerfile` Tesseract FR/AR/EN).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Studio Universel de Numérisation, Capture Caméra WebRTC, Hot Folder, eSCL \u0026 OCR BPF / ALCOA+ » (OQ-SCAN-01).\nObjectif : Vérifier la présence universelle des boutons **`📷 Capturer`** et **`📠 Numériser`** à côté de chaque champ d'upload (`\u003cinput type=\"file\"\u003e`) dans l'IHM (GED, CTD, Redevances BV1/BV2, Corporate MIPH, DM, DCE, Pharmacovigilance), l'assemblage multi-pages en PDF A4 scellé SHA-256, l'ingestion depuis un dossier surveillé (*Hot Folder*) avec archivage post-ingestion (`processed/`), la sonde scanner réseau `eSCL/AirScan` et la détection automatique du classement réglementaire (`1.A.4`, `1.A.5`, `DM.A`, `04_01`, `01_01`).\nÉtapes :\n1. Ouvrir une modale de dépôt de document (ex. **GED BPF ➔ ➕ Déposer Document**, ou une pièce **CTD / Corporate / DM**) ➔ Vérifier l'affichage automatique des boutons **`📷 Capturer`** et **`📠 Numériser`** juste sous le champ fichier.\n2. Cliquer sur **`📷 Capturer`** ➔ Vérifier l'ouverture de la modale Mobile-First déplaçable/redimensionnable `#modal-sanad-scanner` avec ses 4 onglets (*Caméra*, *Hot Folder*, *eSCL / USB*, *Paramètres \u0026 OCR*) et le badge d'état OCR serveur.\n3. Capturer ou ajouter 2 pages (profil *Quittances \u0026 Tampons ANPP N\u0026B*), tester la rotation `↻`, nommer `Quittance_BV1_ANPP.pdf`, puis cliquer sur **« ✅ Assembler PDF Scellé SHA-256 \u0026 Injecter »** ➔ Vérifier le toast vert indiquant le scellement SHA-256 + suggestion de classement `1.A.4`, l'injection automatique du PDF dans le champ fichier parent, et la trace `DOCUMENT_SCANNED_ALCOA` en Audit Trail.\n4. Ouvrir l'onglet **⚙️ Paramètres \u0026 OCR**, renseigner un chemin *Hot Folder* (`move_processed`) et enregistrer (`SCANNER_CONFIG_UPDATED`). Basculer sur **📁 Hot Folder / Copieur**, cliquer sur **« 📥 Importer \u0026 Injecter »** sur un scan présent ➔ Vérifier l'injection du fichier dans le formulaire et son déplacement automatique dans `processed/`.\n5. **Scanner USB Local (`cmd/scan-agent` / `sanad-scan-agent.exe`) :** Lancer `sanad-scan-agent.exe` sur le poste Windows (`[adresse IP]:9191`), ouvrir l'onglet **📠 Scanner Réseau eSCL / USB** ➔ Vérifier la détection automatique `🟢 Agent Scanner USB détecté`, sélectionner le scanner WIA, cliquer sur **« 🖨️ Lancer le scan USB maintenant »** et vérifier l'ajout direct de la page numérisée dans la file multi-pages du studio avant assemblage PDF + OCR."
+    },
+    {
+      "key": "app:oq:oq-sec-enc-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Chiffrement Applicatif GED AES-256-GCM au Repos, Rotation DEK \u0026 Séquestre Shamir 2-sur-3 (OQ-SEC-ENC-01)",
+      "legal_reference": "Jalon 2.12 (`054_ged_encryption_keys.sql`, `internal/storage/encryption.go`, `internal/storage/shamir.go`, `internal/storage/db_key_resolver.go`, [appel API interne], `web/js/admin.js`).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "sys_admin",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Chiffrement Applicatif GED AES-256-GCM au Repos, Rotation DEK \u0026 Séquestre Shamir 2-sur-3 » (OQ-SEC-ENC-01).\nObjectif : Vérifier le chiffrement transparent AES-256-GCM (IV 96 bits + tag GCM 128 bits + en-tête `SNDC01`) de tous les nouveaux documents GED sur disque, la rétrocompatibilité et la migration à chaud des anciens fichiers en clair, la rotation de clé DEK par tenant sans coupure, et la cérémonie de séquestre Shamir 2-sur-3 (PDT / DG / Séquestre).\nÉtapes :\n1. Déposer un document PDF en GED puis inspecter le fichier physique correspondant sous `data/storage/tenants/\u003corg_id\u003e/...` ➔ Vérifier que le fichier débute par `SNDC01` et ne contient aucun texte en clair, tandis que l'aperçu/téléchargement applicatif restitue le PDF intact et que le SHA-256 ALCOA+ correspond au fichier d'origine.\n2. Ouvrir **Administration Laboratoire ➔ Politiques BPF \u0026 PSSI ➔ Carte 5 (« 🔐 Gérer Chiffrement \u0026 Clés »)** ➔ Vérifier l'ouverture de la modale Mobile-First déplaçable/redimensionnable affichant `🟢 ACTIF — AES-256-GCM`, l'empreinte KEK, la version DEK active et les compteurs disque (`Total`, `Chiffrés SNDC01`, `Anciens en clair`).\n3. Cliquer sur **« 🔄 Rotation Clé DEK (N+1) »** ➔ Saisir le motif obligatoire (`showPromptModal`) ➔ Vérifier le passage à la version `v2`, la trace `STORAGE_KEY_ROTATED` en Audit Trail et la lisibilité intacte des documents chiffrés en `v1`.\n4. Cliquer sur **« 🔒 Chiffrer les fichiers en clair »** ➔ Confirmer (`showConfirmModal`) ➔ Vérifier le passage du compteur `Anciens en clair` à `0` et la trace `STORAGE_RETROACTIVE_ENCRYPTION`.\n5. Cliquer sur **« 🗝️ Cérémonie Shamir 2-sur-3 »** ➔ Confirmer ➔ Vérifier l'affichage des 3 parts indépendantes (`PDT`, `DG`, `Séquestre`) et le téléchargement `.key.txt`. Copier **Part #1** et **Part #3** dans la zone **« ✅ Tester / Vérifier 2 Parts Shamir »** puis cliquer sur **« 🔍 Vérifier la reconstruction 2-sur-3 »** ➔ Vérifier le toast vert de validation (`valid: true`)."
+    },
+    {
+      "key": "app:oq:oq-ses-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Déclenchement automatique de la modale de pré-avertissement après inactivité. (OQ-SES-01)",
+      "legal_reference": "21 CFR §11.10(d), Annexe 11 §12 (Verrouillage automatique de session sans surveillance).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Déclenchement automatique de la modale de pré-avertissement après inactivité. » (OQ-SES-01).\nProfil requis : Tout profil connecté.\nÉtapes :\n1. Se connecter au cockpit et rester totalement inactif (sans mouvement de souris ni frappe clavier).\n   → Résultat attendu : À l'approche de la fin de session, une modale d'alerte modale critique surgit au premier plan : **« Session bientôt expirée »**.\n2. Observer les informations présentées dans la modale.\n   → Résultat attendu : 1. Un compte à rebours dynamique s'égrène en secondes (ex. *« Déconnexion dans 60 secondes... »*). ; 2. Deux options sont offertes : bouton bleu **« Prolonger ma session »** et bouton gris **« Se déconnecter »**.\n3. Cliquer sur le bouton bleu **« Prolonger ma session »**.\n   → Résultat attendu : 1. La modale se referme instantanément. ; 2. Le jeton d'activité est réinitialisé avec succès. ; 3. L'utilisateur demeure dans son contexte de travail sans perte de saisie."
+    },
+    {
+      "key": "app:oq:oq-ses-02",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Déconnexion forcée automatique à l'issue du compte à rebours sans réponse. (OQ-SES-02)",
+      "legal_reference": "21 CFR §11.10(d).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Déconnexion forcée automatique à l'issue du compte à rebours sans réponse. » (OQ-SES-02).\nÉtapes :\n1. Laisser le compte à rebours de la modale d'inactivité arriver à zéro (0s).\n   → Résultat attendu : 1. Dès que le décompte atteint 0s, la session est révoquée côté client et serveur. ; 2. L'application bascule automatiquement sur l'écran de verrouillage / login. ; 3. Le message rouge d'information indique : *« Votre session a expiré pour cause d'inactivité (protection 21 CFR Part 11) »*. ; 4. L'utilisation du bouton « Précédent » du navigateur ne permet en aucun cas de recharger le cockpit sans ré-authentification."
+    },
+    {
+      "key": "app:oq:oq-sig-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Exécution d'une signature électronique légale avec double authentification et sélection obligatoire du motif. (OQ-SIG-01)",
+      "legal_reference": "21 CFR §11.50 (Manifestation de signature), §11.200 (Composants d'identification distincts).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Exécution d'une signature électronique légale avec double authentification et sélection obligatoire du motif. » (OQ-SIG-01).\nProfil requis : Pharmacien Directeur Technique.\nÉtapes :\n1. Sur un dossier en attente d'approbation (ex. `AMOXIPHARM`), cliquer sur **`Approuver et Apposer la Signature DT`**.\n   → Résultat attendu : La boîte de dialogue formelle de signature électronique 21 CFR Part 11 s'ouvre.\n2. Observer les champs obligatoires du formulaire de signature :\n   → Résultat attendu : La modale exige obligatoirement : ; 1. La ré-authentification par mot de passe du signataire. ; 2. La sélection impérative du motif légal dans une liste normalisée. ; 3. Le code 2FA TOTP (pour les actes critiques de libération).\n3. Tenter de signer en laissant le champ du motif vide ou sans saisir le mot de passe.\n   → Résultat attendu : Le système refuse l'action et met les champs manquants en évidence rouge : *« Le mot de passe et le motif légal sont obligatoires »*.\n4. Renseigner les éléments : ; - **Mot de passe :** ; - **Motif légal (Meaning) :**\n   → Résultat attendu : Champs validés.\n5. Cliquer sur le bouton **`Sceller et Apposer la Signature Électronique`**.\n   → Résultat attendu : 1. Le système vérifie les identifiants avec l'algorithme Argon2id. ; 2. La signature est calculée et scellée avec le hash du document. ; 3. La modale se referme et affiche la notification de succès verte : *« Signature 21 CFR Part 11 scellée avec succès »*.\n6. Vérifier dans l'Audit Trail.\n   → Résultat attendu : Événement enregistré : `DOSSIER_PDT_SIGN` avec : ; - **Signataire :** `[adresse e-mail]` ; - **Motif légal :** Libellé exact choisi ; - **Horodatage UTC/Local :** Timestamp de signature."
+    },
+    {
+      "key": "app:oq:oq-sig-02",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Vérification de la cartouche de signature visuelle sur les documents PDF exportés. (OQ-SIG-02)",
+      "legal_reference": "21 CFR §11.50(a), §11.50(b) (Visibilité de la signature sur tout format lisible par l'homme).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Vérification de la cartouche de signature visuelle sur les documents PDF exportés. » (OQ-SIG-02).\nÉtapes :\n1. Cliquer sur le bouton **`Exporter le Dossier Officiel \u0026 Attestation (PDF/A)`**.\n   → Résultat attendu : Le fichier PDF certifié est téléchargé.\n2. Ouvrir le document PDF téléchargé et se positionner sur la page finale d'approbation.\n   → Résultat attendu : Une cartouche officielle de signature électronique conforme 21 CFR Part 11 est visible et inamovible : ; ┌─────────────────────────────────────────────────────────────┐ ; │ **SIGNATURE ÉLECTRONIQUE CONFORME 21 CFR PART 11 / ALCOA+** │ ; │ **Signataire :** Dr. Yacine Benkhalid (Directeur Technique) │ ; │ **Date \u0026 Heure :** 2026-11-24 07:42:00 UTC+01:00 │ ; │ **Motif :** Approbation \u0026 Responsabilité Pharmaceutique │ ; │ **Empreinte Doc (SHA-256) :** `a4f8e91c...b29d83` │ ; │ **Certificat d'Intégrité :** SANAD-CA-2026-TRUSTED │ ; └─────────────────────────────────────────────────────────────┘"
+    },
+    {
+      "key": "app:oq:oq-silo-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Gestion des Silos Conteneurisés Dédiés (Control Plane ↔ Silo, 1-Clic \u0026 Cycle de Vie) (OQ-SILO-01)",
+      "legal_reference": "Jalon 2.9bis (`048_saas_tenant_isolation_mode.sql`, `053_silo_auto_provisioning.sql`, `deploy/docker-compose.silo.yml`, `cmd/silo-provisioner`, [appel API interne], [appel API interne]).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "super-admin",
+      "visibility_scope": "super_admin",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Gestion des Silos Conteneurisés Dédiés (Control Plane ↔ Silo, 1-Clic \u0026 Cycle de Vie) » (OQ-SILO-01).\nObjectif : Vérifier la création d'une unité en mode `dedicated_silo`, la génération du Kit `.env` (avec stockage chiffré AES-256-GCM du jeton côté Control Plane), le déploiement \u0026 synchronisation 1-clic sans SSH (`provision-silo` ➔ `/health` ➔ `sync-policy` + `sync-watch`), le pilotage du cycle de vie Docker (`status`, `logs`, `restart`, `start`, `stop`, `upgrade`) et le rejet `401` sans jeton `SILO_CONTROL_TOKEN`.\nÉtapes :\n1. Depuis la Console Super-Admin (`#/super-admin`), provisionner une unité en choisissant **« 🛡️ Silo Docker Dédié (DB séparée) »** et son `silo_base_url`.\n2. Dans **« 🏭 Unités, Domaines \u0026 Quotas »**, sélectionner l'unité et cliquer sur **« 🚀 Déployer \u0026 Sync (1-clic) »** ➔ Vérifier le démarrage du projet `sanad_\u003cslug\u003e` via `cmd/silo-provisioner`, l'attente automatique de `/health` (`UP`), la synchronisation automatique de la licence/utilisateurs et de la veille juridique, ainsi que la trace `SILO_DEPLOYED_AUTO`.\n3. Cliquer sur **« 📡 Ping /health »** et **« 🔄 Sync Licence \u0026 Métriques »** ➔ Vérifier la synchronisation directe **sans ressaisie manuelle du jeton** (déchiffrement `silo_control_token_enc`), la mise à jour des compteurs distants et le rejet `401` si le jeton est absent ou invalide côté Silo.\n4. Tester les boutons **Cycle de vie Docker** : **« 📊 État »** (`status`), **« 📜 Logs »** (`logs`), **« 🔄 Redémarrer »** (`restart`), **« ⏹️ Stopper »** (`stop`), **« ▶️ Démarrer »** (`start`) et **« ⬆️ Mettre à jour »** (`upgrade`) ➔ Vérifier l'affichage de la sortie dans la modale déplaçable/redimensionnable et l'audit trail `SILO_LIFECYCLE_*`.\n5. *(Mode manuel de secours)* Cliquer sur **« 🔑 Kit Silo (.env + Docker) »** ➔ Vérifier la génération du `.env.\u003cslug\u003e` et de la commande `docker compose`."
+    },
+    {
+      "key": "app:oq:oq-ui-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Vérification de l'intégrité visuelle ALCOA+ (Lisibilité / Non-scission des boutons et badges) et adaptabilité multi-résolutions. (OQ-UI-01)",
+      "legal_reference": "ALCOA+ (*Legible / Lisible* — Les données réglementaires, statuts et contrôles doivent rester non tronqués, sans scission anarchique de texte, quelle que soit la résolution du poste de travail).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Vérification de l'intégrité visuelle ALCOA+ (Lisibilité / Non-scission des boutons et badges) et adaptabilité multi-résolutions. » (OQ-UI-01).\nProfil requis : Pharmacien Directeur Technique.\nÉtapes :\n1. Se connecter en Directeur Technique à la résolution 1920×1080 et naviguer sur le module **Dossiers d'Enregistrement (CTD)**.\n   → Résultat attendu : Carte de dossier : Le code dossier (`DOS-2026-PARAC-NF`), le délai (`J-48`) et le statut (`EN PRÉPARATION`) sont affichés sur une seule ligne sans scission de texte. ; Barre d'outils centrale : Alignée sur une seule ligne fluide. ; Frise Smart Planning : Les 6 jalons (`J-240` à `J-0`) forment un ruban chronologique continu. ; Volet d'Aperçu : Les onglets (`📄 Pièce`, `📋 Fiche ANPP`, `🛠️ Atelier \u0026 Visa`) et le bouton `✕ Alt+P` sont nets et alignés sans chevauchement ni débordement. ; Cartes de paramétrage Admin Lab \u0026 aperçus GED (`.pdf-sim-page`) : Les textes longs et empreintes SHA-256 restent strictement confinés à l'intérieur de leur card sans déborder sur les cards adjacentes.\n2. Redimensionner le navigateur à la résolution Laptop Standard (**1366×768**).\n   → Résultat attendu : Les boutons de barres d'outils restent strictement sur 1 rangée horizontale défilante (aucun empilement vertical parasite sur 3 ou 7 lignes). ; Aucun badge ou bouton ne subit de retour à la ligne au milieu d'un mot ou d'un chiffre.\n3. Naviguer vers le module **Dispositifs Médicaux (DDM)** et tester la résolution **1200×800**.\n   → Résultat attendu : Les boutons de filtre de classe (`Classe I`, `Classe IIa`, `Classe IIb`, `Classe III`) sont affichés d'un seul bloc, sans coupure en syllabes (`CLAS` / `SE I`). ; Les badges du tableau (`Classe IIa`, `🏭 Fabrication Locale`, `En Enregistrement`) conservent leur intégrité visuelle sans retour à la ligne. ; Le volet d'aperçu latéral se convertit en **slide-over drawer** rétractable (`Alt+P`), préservant 100% de la largeur utile du tableau central.\n4. Tester la résolution **992×768** sur le module **Agréments Corporate (Décret 21-82)**.\n   → Résultat attendu : Le sélecteur de rôle démo se masque automatiquement pour éviter l'écrasement de la barre supérieure. ; Le pied de page masque les métriques secondaires pour ne conserver que l'heure UTC+1 d'Alger. ; Les badges `[S] Standard`, `[E] Éliminatoire Tabadol` et `J-180 / J-90` ne sont jamais coupés."
+    },
+    {
+      "key": "app:oq:oq-ui-02",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Vérification de l'affichage des intitulés réglementaires officiels complets au survol (Infobulles GxP). (OQ-UI-02)",
+      "legal_reference": "ALCOA+ (*Accurate / Exact* \u0026 *Legible / Lisible*) \u0026 GAMP 5 — Tout texte législatif ou réglementaire cité de façon compacte dans l'interface (badge, bouton, tableau, barre d'outils ou Veille Juridique) doit permettre à l'utilisateur de consulter son intitulé officiel intégral (numéro, dates hégirienne et grégorienne, référence JORADP) au survol sans encombrer l'espace de travail.",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Vérification de l'affichage des intitulés réglementaires officiels complets au survol (Infobulles GxP). » (OQ-UI-02).\nProfil requis : Pharmacien Directeur Technique.\nÉtapes :\n1. Sur le module **Dossiers d'Enregistrement (CTD)**, survoler avec la souris un badge réglementaire dans l'arborescence ou le tableau (ex. `Décret 20-325`, `Arrêté 10 Mai`, `Décret 20-324`).\n   → Résultat attendu : Le curseur prend l'aspect d'aide (`cursor: help`) et un soulignement pointillé discret apparaît. ; Une infobulle native (`title`) affiche l'intitulé officiel complet du texte ainsi que sa référence JORADP.\n2. Ouvrir la modale **📜 Veille Juridique**, survoler une référence légale et cliquer sur le bouton **« 📄 PDF (… Ko) »** d'une ligne directrice ANPP (`LD-DVIV04/V01`, `ANPP-BPPV-V2`, etc.).\n   → Résultat attendu : Chaque ligne du corpus affiche la référence et son titre ; le survol révèle l'intitulé complet enrichi. ; Les **19 Guidelines officielles ANPP** sont indexées avec leur fichier PDF complet stocké en base (`regulatory_watch_items.document_pdf` + SHA-256), ouvrable hors-ligne via [appel API interne] (**HTTP 200**, `application/pdf`).\n3. Naviguer vers **Agréments Corporate (Décret 21-82)** et **Variations (LD-DEPP07/V01)** et survoler les mentions réglementaires.\n   → Résultat attendu : Les mentions dynamiques (`Décret 21-82`, `LD-DEPP07/V01`, `Arrêté 22/09/2025`, `21 CFR Part 11`) reçoivent automatiquement leur intitulé officiel complet au survol via le `MutationObserver`.\n4. Ouvrir la modale **🛡️ Audit Trail**, saisir la poignée droite d'un en-tête de colonne (`Horodatage UTC` ou `Cible / Entité`) et la faire glisser horizontalement, puis double-cliquer sur une poignée.\n   → Résultat attendu : Le curseur passe en `col-resize` et la colonne s'élargit ou se rétrécit en temps réel (minimum 60px) avec persistance dans `localStorage`. ; Le double-clic sur une poignée réinitialise toutes les largeurs par défaut.\n5. Consulter les checklists dans **Dossiers CTD**, **Agréments Corporate (Décret 21-82)** et la **Grille de Recevabilité DM (13 points)**.\n   → Résultat attendu : Chaque pièce éliminatoire (`requirement_level = 'E'` / obligatoire) affiche un badge discret `.badge-eliminatoire-discret` (`Éliminatoire` ou `[E] Éliminatoire`) avec infobulle explicative au survol, sans encombrer la ligne.\n6. Sur les écrans **Dossiers CTD** et **Agréments Corporate (Décret 21-82)** à `1366×768`, vérifier la barre d'outils centrale (`#main-toolbar`), les menus déroulants (`▾`) et les sous-onglets du volet d'aperçu Corporate.\n   → Résultat attendu : Tous les boutons de `#main-toolbar` (CTD : `✍️ Visa PDT`, `🚀 E-Services ▾`, `💰 Redevances ▾`, `⚙️ Dossier ▾` ; Corporate : `📁 Vues ▾`, `📤 Pièces ▾`, `🏛️ Tabadol ▾`, `🔄`, `🔐`, `👁️`) tiennent intégralement dans la largeur visible sans débordement. ; Les 4 sous-onglets du volet Corporate (`📋 Checklist`, `📝 e-Form`, `🌐 Tabadol`, `🏛️ MIPH`) restent visibles sans troncature. ; Chaque menu déroulant s'ouvre proprement au-dessus du contenu et se ferme au clic extérieur ou sur `Échap`.\n7. Tester l'accès à l'**Audit Trail** (`AUDIT_VIEW`) avec un compte **Pharmacien Assistant** (`pharmacien_assistant`) hors période d'intérim, puis durant un mandat d'intérim DT actif (`dt_delegations`).\n   → Résultat attendu : **Hors intérim :** L'accès à [appel API interne] est bloqué (**HTTP 403**) et le bouton Audit Trail n'est pas actif. ; **Durant un intérim DT actif :** La permission `AUDIT_VIEW` est dynamiquement octroyée pour la durée du mandat (`start_date` à `end_date`) et révoquée automatiquement dès la clôture/révocation du mandat.\n8. Tester la signature GED ([appel API interne]) par le **DT intérimaire** (`pharmacien_assistant` avec mandat actif) sur un document *Qualité / Production* (`02_Assurance_Qualite`, `03_Developpement_Production`, `04_Controle_Qualite`) vs un document *Affaires Réglementaires* (`01_Affaires_Reglementaires`).\n   → Résultat attendu : **Qualité \u0026 Production (`02_`, `03_`, `04_`) :** Signature acceptée (**HTTP 200**) avec mention `[Intérim DT — Mandat ...]` dans la déclaration scellée. ; **Hors périmètre (`01_Affaires_Reglementaires`) ou hors intérim :** Bloqué (**HTTP 403**).\n9. Hors période d'intérim : dans la modale **Registre des Mandats \u0026 Habilitations** du Parapheur DT, créer une **Délégation Permanente Ciblée** (`NOTE-HAB-DT-2026-01`) au profit d'un `pharmacien_assistant` sur `02_Assurance_Qualite` et `03_Developpement_Production`, puis tester la signature GED depuis l'interface GED.\n   → Résultat attendu : **Création avec `01_Affaires_Reglementaires` :** Refusée (**HTTP 400**). ; **Signature GED sur `02_` / `03_` :** Bouton \u0026 modale de signature accessibles en GED, scellement réussi (**HTTP 200**) avec mention `[Par délégation permanente DT — Réf. NOTE-HAB-DT-2026-01]`. ; **Après révocation ou sur `01_` :** Bloqué (**HTTP 403**).\n10. Déclencher une confirmation, une saisie de motif et une notification de succès/erreur dans les modules (ex. création/révocation de délégation, changement de rôle Admin, soumission/scellement workflow, veille réglementaire, frais ANPP).\n   → Résultat attendu : **Zéro boîte native :** Aucune fenêtre native du navigateur (`alert`, `confirm`, `prompt`) n'apparaît. ; Toutes les confirmations et saisies passent par la modale unifiée `#modal-universal-dialog` (`showConfirmModal` / `showPromptModal`) ou `#modal-revoke-delegation`, et les retours utilisent `showToast(...)` ou `showNotifyModal(...)`.\n11. Dans les modules **Dispositifs Médicaux (DDM)** et **Dossiers CTD (DEPP)**, cliquer sur **« 📥 ANPP (.docx) »**, **« 💶 BV (.docx) »**, **« 📊 Canevas Officiel (.xlsx) »**, **« 📥 DEPP02 (.docx) »**, **« 📥 Pré-soumission (.docx) »**, **« 🧾 Structure Prix (.docx) »** et **« 📋 Récépissé PP (.docx) »**.\n   → Résultat attendu : Téléchargement effectif de fichiers `.docx` et `.xlsx` basés sur les gabarits officiels téléchargés depuis `anpp.dz` (dont le bordereau de versement homologation DM `300 000 DA`, la déclaration journalière DM `.xlsx` et les 9 formulaires DEPP incluant `Pré-soumission`, `Structure de prix` et `Récépissé PP`, embarqués et pré-remplis côté serveur avec les données de l'établissement, du produit et des cases cochées `☑`). ; Archivage automatique en GED (`01_06_Correspondances_ANPP`, statut `BROUILLON`) des bordereaux de versement (`bv-*`) et des formulaires DEPP officiels (hors modèle `Structure Prix`) avec notification toast du code GED.\n12. Dans **Dispositifs Médicaux (DDM)**, cliquer sur **« 📦 Lot DCE »**, saisir un lot importé (`LOT-2026-881`), cocher **« 🤝 Reliance Tests Labo (ANPP) »** (`EDQM` / `OMCL-2026-77`), soumettre et tester les boutons **Autres Formulaires \u0026 Canevas Officiels DCE (ANPP)** ; puis dans la barre du **Parapheur DT**, cliquer sur **« 📥 Fiche DVTIV PDT/QPPV (.docx) »** et vérifier la GED (`04.01 Pharmacovigilance`) ainsi que la checklist Exploitation (`EXP.PV.01`).\n   → Résultat attendu : Enregistrement [appel API interne] (**HTTP 201**) avec persistance `is_reliance_lab` / `reliance_lab_authority` et téléchargement du bordereau officiel DCE (`ANPP-DCE-Reception-DM-Importes_*.docx`) pré-rempli + archivage GED (`02_02_Certificats_BPF_ISO`, `BROUILLON`), ainsi que des certificats/déclarations DCE (`01_06_Correspondances_ANPP`, `BROUILLON`), tandis que `Composition Dossier` et `CA SR Secondaire` restent des modèles en téléchargement direct. ; Téléchargement direct de la fiche officielle DVTIV (`ANPP-DVTIV-Base-PDT-QPPV_*.docx`) pré-remplie (nom, adresse/wilaya, mentions de statut inutiles et options PSMF/PSMF national `Présence`/`Absence` barrées via `\u003cw:strike/\u003e`, titres protégés contre les orphelins via `\u003cw:keepNext/\u003e`), **archivage automatique en GED** au statut `BROUILLON` (*À signer*), **pré-rattachement** automatique à l'item `EXP.PV.01` au statut `rattache` (sans validation automatique avant signature/revue qualité), et notification toast de confirmation.\n13. Dans un **Dossier CTD**, cliquer sur **« 🤝 Reliance »**, activer le parcours Confiance Réglementaire (`EMA`, `enregistrement`, `EMEA/H/C/005432`) et enregistrer.\n   → Résultat attendu : Enregistrement [appel API interne] (**HTTP 200**), journalisation `DOSSIER_RELIANCE_UPDATED` dans l'Audit Trail et affichage du badge **`🤝 Reliance (EMA)`** dans l'en-tête du dossier.\n14. Ouvrir le menu utilisateur puis **« 🚨 Rappels de Lots 24h (ANPP) »**, déclarer un rappel ou exercice à blanc (`CLASSE_I`), cliquer sur **« 📢 Notifier ANPP (24h) »** puis **« 🔒 Clôturer \u0026 PV GED »**.\n   → Résultat attendu : Création ([appel API interne], **HTTP 201**), horodatage ANPP (`within_24h_sla: true`) et clôture avec **archivage automatique du PV de retrait/destruction dans la GED (`04_03_Rappels_Lots`)** et traçabilité Audit Trail.\n15. Ouvrir le menu utilisateur puis **« 🔍 Inspections \u0026 CAPA (LD-DVIV04) »**, enregistrer un écart `CRITIQUE`, soumettre le **Plan CAPA** puis cliquer sur **« 🔒 Clôturer \u0026 GED »**.\n   → Résultat attendu : Création ([appel API interne], **HTTP 201**), soumission CAPA (`capa_soumis`) et clôture avec **archivage automatique de la fiche CAPA dans la GED (`02_04_CAPA_Deviations`)** et traçabilité Audit Trail.\n16. Passer un produit au statut **`suspendu`** ([appel API interne]), tenter une libération de lot DCE sans motif, puis contourner en tant que **PDT** avec un motif justifié.\n   → Résultat attendu : Sans motif ou hors rôle PDT : blocage **HTTP 409 Conflict** (`pdt_override_only: true`). ; Avec rôle **PDT** et `pdt_override_reason` saisi via `showPromptModal` : création autorisée (**HTTP 201**) avec persistance du motif de dérogation et trace Audit Trail.\n17. Cliquer sur **`✏️ Saisir Structure Prix`** (dans un dossier PP), **`✏️ Compléter QPPV/PSMF`** (dans le Parapheur DT), **`✏️ Compléter SA / Lots`** ou **`✏️ Saisir CA SR Secondaire`** (dans la modale DCE) -\u003e Renseigner les champs, cliquer sur **Enregistrer brouillon**, fermer puis réouvrir le formulaire, modifier une valeur et cliquer sur **Enregistrer \u0026 Générer document**.\n   → Résultat attendu : Les données restent en statut **`brouillon`** (toujours modifiables sans verrouillage), persistent entre deux ouvertures (`GET`/[appel API interne]) et sont injectées automatiquement dans le `.docx`/`.xlsx` officiel téléchargé.\n18. Dans la modale **Veille Réglementaire**, dans le menu utilisateur ou dans le **Cockpit IT** (`super_admin_editeur` / `admin_systeme_local`), cliquer sur **`📄 Gabarits ANPP (.docx/.xlsx)`**, cliquer sur **`👁️ Visualiser`** pour prévisualiser un modèle `.docx`/`.xlsx`, remplacer un gabarit (portée `Établissement` pour RA/PDT ou `🌐 Global` pour SuperAdmin SaaS) avec motif puis cliquer sur **`↩️ Défaut`**.\n   → Résultat attendu : L'aperçu structuré (paragraphes, tableaux Word ou feuilles Excel) s'affiche en modale ([appel API interne]) ; le nouveau modèle est stocké en base (`SHA-256` + version + auteur) et utilisé immédiatement **sans recompilation ni redémarrage**, avec journalisation Audit Trail et restauration possible vers `go:embed`.\n19. Ouvrir n'importe quelle modale de l'application (ex. *Veille Réglementaire*, *Gabarits ANPP*, *Brouillon ANPP*, *Parapheur DT*, *Rappels de Lots*, *Confirmation*), puis la déplacer par sa barre d'en-tête et la redimensionner par ses bords/angles.\n   → Résultat attendu : Chaque modale se déplace librement dans la fenêtre via glisser-déposer sur `.modal-header` et se redimensionne sur les 8 directions (`.modal-resize-edge`) sans sortir du viewport."
+    },
+    {
+      "key": "app:oq:oq-ui-mobile-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Ergonomie Mobile-First, Grilles Responsives \u0026 Accessibilité Tactile (OQ-UI-MOBILE-01)",
+      "legal_reference": "Interface Responsive Mobile-First (`web/css/style.css` : `100dvh`, `env(safe-area-inset-bottom)`, `.mf-grid-2`, `.mf-grid-3`, `.mf-kpi-grid`, `.table-scroll-x`, `data-card-mode=\"labeled\"`, `web/js/app.js` `SanadUI`, et modules `super_admin.js`, `corporate.js`, `deficiencies.js`, `regulatory_watch.js`, `variations.js`).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Ergonomie Mobile-First, Grilles Responsives \u0026 Accessibilité Tactile » (OQ-UI-MOBILE-01).\nObjectif : Vérifier que l'interface applicative s'adapte proprement aux écrans smartphones (`360×800`, `390×844`) et tablettes (`768×1024`) sans débordement horizontal, avec passage automatique des grilles en 1 colonne, cartes automatiques libellées (`data-label`) sur les tableaux secondaires, zones tactiles ≥ 38 px, champs `16px` anti-zoom iOS et modales *Bottom Sheet* respectant la barre gestuelle (`safe-area`).\nÉtapes :\n1. Ouvrir l'application en viewport `360×800` ➔ Vérifier l'affichage de `.mobile-bottom-nav` en bas sans masquer le contenu (`.workspace` en `100dvh`) et l'absence de défilement horizontal (`scrollWidth \u003c= innerWidth`).\n2. Ouvrir une modale contenant une grille `.mf-grid-2` (ex. **« + Nouveau Compte Groupe »**, **« 🏭 Provisionner une Unité »**, **« ✏️ Modifier Texte Privé »**, **« Nouvelle Réserve ANPP »**, **« Corporate MIPH »**) ➔ Vérifier que les champs s'empilent proprement en **1 colonne** sur `360×800`, puis passent en **2 colonnes** à `768×1024`.\n3. Ouvrir un tableau secondaire dans `#doc-table` (ex. **Super-Admin Unités/Factures**, **Veille Juridique**, **Audit Trail**) sur `360×800` ➔ Vérifier que `SanadUI.syncTableLabels` génère automatiquement les attributs `data-label` et `data-card-mode=\"labeled\"` et que chaque ligne s'affiche en carte avec `LIBELLÉ : valeur` + barre d'actions en pied de carte.\n4. Toucher un champ `\u003cinput\u003e` ou `\u003cselect\u003e` dans une modale ou le volet de prévisualisation ➔ Vérifier que la taille calculée est `16px` (pas de zoom automatique iOS) et que les boutons `.btn-pill` offrent une hauteur tactile ≥ `38px`.\n5. Vérifier l'ouverture du tiroir d'arborescence (`toggleMobileTree`), du volet `.pane-preview.slide-open` et des modales *Bottom Sheet* (`max-height: 88dvh`)."
+    },
+    {
+      "key": "app:oq:oq-watch-02",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Consultation Hors-Ligne des Textes Officiels JORADP (A4 Mono-Colonne) \u0026 Notes ANPP 2026 (OQ-WATCH-02)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "super_admin",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Consultation Hors-Ligne des Textes Officiels JORADP (A4 Mono-Colonne) \u0026 Notes ANPP 2026 » (OQ-WATCH-02).\nÉtapes :\n1. Ouvrir `📋 Dossiers CTD` → `⚙️ Dossier ▾` → `📜 Veille Juridique (JORADP)` (ou `🌐 SaaS Éditeur` → `📚 Base Juridique \u0026 Veille`).\n2. Repérer les textes JORADP majeurs (**Décrets 24-112, 24-196, 20-325, 21-82**, **Loi 25-11**, **Arrêtés 26/12/2020 Pré-soumission \u0026 CEIM**, **14/02/2021 Importation**, **10/05/2021 Renouvellement DE \u0026 DM**, **3 \u0026 4/10/2021 Variations \u0026 Bioéquivalence**, **4 Arrêtés Agréments 2025/2026**) ainsi que les **Notes ANPP 2026** (`28, 29, 30, 31, 36, 37, 39, 42, 43, 44, 60, 62, 63-2026` et `13/MIPP/2026`).\n3. Cliquer sur le bouton `📄 PDF` sur chacune de ces fiches et interroger **`🤖 Sanad Assistant`** sur la *Note 44-2026 (situation fiscale)* ou *Note 60-2026 (transferts analytiques)*."
+    },
+    {
+      "key": "app:oq:oq-watch-02~2",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Veille Juridique Centralisée (Socle Global Sans Duplication), Textes Privés \u0026 Diffusion Silos / `.pkg` (OQ-WATCH-02)",
+      "legal_reference": "Veille Juridique Centralisée \u0026 Hybride (`052_global_regulatory_watch.sql`, `tenant_watch_assessments`, [appel API interne], [appel API interne], `web/js/super_admin.js`, `web/js/regulatory_watch.js`).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "super_admin",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Veille Juridique Centralisée (Socle Global Sans Duplication), Textes Privés \u0026 Diffusion Silos / `.pkg` » (OQ-WATCH-02).\nObjectif : Vérifier que le Super-Admin SaaS publie et met à jour les textes officiels (JORADP / Guidelines ANPP + PDF) depuis un point unique (`organization_id IS NULL`) sans duplication entre tenants mutualisés (`shared_db`), que chaque laboratoire conserve sa propre évaluation de conformité et peut gérer ses textes privés en toute isolation, et que la diffusion vers les Silos dédiés (`sync-watch`) et l'export `.pkg` sont opérationnels.\nÉtapes :\n1. Se connecter en tant que `[adresse e-mail]` ➔ Ouvrir l'onglet **« 📚 Base Juridique \u0026 Veille »**.\n2. Cliquer sur **« ➕ Publier un Texte Officiel »** ➔ Saisir une référence (ex. `Note-ANPP-2026-01`), un intitulé, une date, un résumé et joindre un fichier PDF ➔ Valider. Vérifier l'apparition de la ligne et du bouton **`📄 PDF`** qui ouvre le document dans la modale visionneuse in-app (`modal-doc-preview`, déplaçable, redimensionnable et dotée du bouton plein écran **`⛶ Agrandir`**).\n3. Se connecter sur le tenant **Labo Alpha** ➔ Ouvrir **« Veille Juridique »**. Vérifier que `Note-ANPP-2026-01` apparaît avec le badge **`🌐 Officiel ANPP/JORADP`**, sans bouton `✏️` ni `🗑️` de suppression de texte, et avec le bouton **`📝 Évaluer`**. Cliquer sur **`📝 Évaluer`**, passer le statut à `Conforme` avec l'analyse `\"SOP mise à jour chez Alpha\"` et enregistrer.\n4. Toujours sur **Labo Alpha**, créer un texte privé via le formulaire (`SOP-INTERNE-ALPHA`) ➔ Vérifier le badge **`🏢 Texte Privé Labo`** et la présence des boutons **`✏️`** et **`🗑️`**. Tester la modification (`✏️`) puis la suppression (`🗑️` via modale `showConfirmModal`). Vérifier également qu'un appel `DELETE` sur un texte global retourne `HTTP 403`.\n5. Se connecter sur le tenant **Labo Beta** ➔ Ouvrir **« Veille Juridique »**. Vérifier que `Note-ANPP-2026-01` est bien visible avec le statut `En vigueur` (non écrasé par l'évaluation d'Alpha) et que le texte privé `SOP-INTERNE-ALPHA` n'est **pas** visible.\n6. Revenir sur `[adresse e-mail]` ➔ Onglet **« 📚 Base Juridique \u0026 Veille »** : cliquer sur **« 📡 Diffuser vers les Silos »** (vérifier le rapport de synchronisation par Silo) puis sur **« 📦 Exporter Paquet .pkg »** (vérifier le téléchargement du fichier `.pkg` contenant l'empreinte `package_sha256`)."
+    },
+    {
+      "key": "app:oq:pq-conf-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Vérification de l'occultation des données confidentielles pour le profil Consultant Externe (Black-Box). (PQ-CONF-01)",
+      "legal_reference": "21 CFR §11.10(d), Protection du Secret Industriel et Commercial.",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Vérification de l'occultation des données confidentielles pour le profil Consultant Externe (Black-Box). » (PQ-CONF-01).\nProfil requis : Consultant Externe CRO.\nÉtapes :\n1. Se connecter avec le compte invité **Consultant Externe**.\n   → Résultat attendu : L'interface s'adapte en mode restreint « Invité / Auditeur ».\n2. Ouvrir la fiche détaillée du médicament `AMOXIPHARM` et naviguer vers le Module 3 (Composition \u0026 Formule unitaire).\n   → Résultat attendu : 1. Les quantités exactes des principes actifs, les procédés de synthèse confidentiels et les coûts de revient sont remplacés par des bandeaux noirs hachurés marqués : **`[CONFIDENTIEL - SECRET INDUSTRIEL MASQUÉ]`**. ; 2. Les boutons de téléchargement brut des sources ou d'export de masse sont totalement inaccessibles. ; 3. Chaque consultation d'écran est consignée avec le tag `DOC_VIEW_RESTRICTED` dans l'Audit Trail."
+    },
+    {
+      "key": "app:oq:pq-corp-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Contrôle de validité des agréments corporate et préparation de la télésoumission Tabadol. (PQ-CORP-01)",
+      "legal_reference": "Décrets Ministère de l'Industrie Pharmaceutique (MIPH) / Plateforme Tabadol.",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "corporate",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Contrôle de validité des agréments corporate et préparation de la télésoumission Tabadol. » (PQ-CORP-01).\nProfil requis : Pharmacien Directeur Technique.\nÉtapes :\n1. Cliquer sur l'onglet **« Agréments Corporate \u0026 Tabadol »** (icône 🏛️).\n   → Résultat attendu : L'espace des agréments institutionnels s'ouvre.\n2. Vérifier l'état de l'Agrément d'Établissement Pharmaceutique de Fabrication.\n   → Résultat attendu : La fiche affiche le numéro d'agrément ministériel, la date de délivrance et le statut de validité.\n3. Cliquer sur le bouton **`Préparer le Paquet Télésoumission Tabadol (gate.miph.gov.dz)`**.\n   → Résultat attendu : Le système compile les métadonnées et pièces requises au format structuré attendu par le guichet national Tabadol, avec bordereau d'export scellé cryptographiquement."
+    },
+    {
+      "key": "app:oq:pq-ctd-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Création d'un nouveau dossier d'enregistrement de médicament avec structure CTD complète. (PQ-CTD-01)",
+      "legal_reference": "Directives ICH CTD M4, Réglementation ANPP Dépôt d'Enregistrement.",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "ctd",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Création d'un nouveau dossier d'enregistrement de médicament avec structure CTD complète. » (PQ-CTD-01).\nProfil requis : Chargé Réglementaire ou Manager Réglementaire.\nÉtapes :\n1. Dans le menu de navigation gauche, cliquer sur l'onglet **« Dossiers d'Enregistrement »** (icône 📁).\n   → Résultat attendu : La vue des dossiers s'affiche avec la liste des produits en cours d'homologation.\n2. Cliquer sur le bouton vert **`+ Nouveau Dossier d'Enregistrement`** en haut à droite.\n   → Résultat attendu : La modale de création de dossier s'ouvre.\n3. Compléter les champs du formulaire : ; - **Nom de Spécialité :** ; - **DCI (Molécule) :** ; - **Dosage :** ; - **Forme Pharmaceutique :** ; - **Classe Thérapeutique :** ; - **Type de Procédure :**\n   → Résultat attendu : Tous les champs sont renseignés conformément. La validation du formulaire s'active.\n4. Cliquer sur le bouton **`Créer et Initialiser la Structure CTD`**.\n   → Résultat attendu : 1. Le dossier est créé avec succès avec un numéro de référence unique (ex. `DOS-2026-AMX-001`). ; 2. L'arborescence CTD s'initialise automatiquement avec les 5 modules ICH : ; - Module 1 : Informations Administratives \u0026 Régionales ANPP ; - Module 2 : Résumés et Synthèses du CTD ; - Module 3 : Qualité Pharmaceutique (CMC / Substance \u0026 Produit) ; - Module 4 : Rapports Précliniques ; - Module 5 : Rapports d'Études Cliniques \u0026 Bioéquivalence\n5. Vérifier dans l'Audit Trail.\n   → Résultat attendu : Événement enregistré : `DOSSIER_CREATE` avec identifiant du dossier, nom de spécialité et horodatage ALCOA+."
+    },
+    {
+      "key": "app:oq:pq-ctd-02",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Téléversement, contrôle d'intégrité et visualisation sécurisée d'une pièce jointe CTD. (PQ-CTD-02)",
+      "legal_reference": "21 CFR §11.10(b), §11.10(c) (Gestion de documents électroniques inaltérables).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "ctd",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Téléversement, contrôle d'intégrité et visualisation sécurisée d'une pièce jointe CTD. » (PQ-CTD-02).\nÉtapes :\n1. Dans le dossier créé, déplier le **Module 1 (Administratif)** \u003e Volet **1.2 Demande d'Enregistrement**.\n   → Résultat attendu : Le volet documentaire s'ouvre, affichant l'exigence de la lettre officielle de demande.\n2. Cliquer sur le bouton **`Téléverser un document`** et sélectionner un fichier PDF valide (ex. `Lettre_Demande_ANPP.pdf`).\n   → Résultat attendu : 1. Le système vérifie l'extension et le type MIME (`application/pdf`). ; 2. Une barre de progression s'affiche lors de l'envoi. ; 3. Le fichier est chiffré et consigné dans le coffre-fort numérique avec son hash SHA-256 calculé instantanément.\n3. Tenter de téléverser un fichier non autorisé (ex. `script.exe` ou `test.bat`).\n   → Résultat attendu : Le système rejette immédiatement le fichier avec un message d'erreur : *« Format non conforme aux spécifications eCTD (PDF uniquement) »*.\n4. Cliquer sur l'icône de l'œil (Visionneuse de document 👁️) en face du PDF téléversé.\n   → Résultat attendu : 1. La visionneuse sécurisée intégrée (`#modal-doc-viewer`) s'ouvre en superposition. ; 2. Le document est parfaitement lisible. ; 3. Un filigrane de sécurité dynamique affiche la mention : *« COPIE CONTRÔLÉE SANAD PHARMA — CONSULTÉ PAR [Nom Utilisateur] LE [Date/Heure] »* (empêchant la fuite d'informations)."
+    },
+    {
+      "key": "app:oq:pq-def-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Enregistrement d'une lettre d'observation ANPP avec calcul automatique du compte à rebours légal. (PQ-DEF-01)",
+      "legal_reference": "Réglementation ANPP sur le traitement des compléments d'information (Délai légal de réponse).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "deficiencies",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Enregistrement d'une lettre d'observation ANPP avec calcul automatique du compte à rebours légal. » (PQ-DEF-01).\nProfil requis : Manager Réglementaire ou Pharmacien DT.\nÉtapes :\n1. Dans le menu de gauche, cliquer sur l'onglet **« Lettres d'Observation ANPP »** (icône 📑).\n   → Résultat attendu : La table de suivi des fiches d'observations et demandes de compléments s'ouvre.\n2. Cliquer sur le bouton **`+ Enregistrer une Notification ANPP`**.\n   → Résultat attendu : La modale de création d'observation s'affiche.\n3. Renseigner les champs obligatoires : ; - **Dossier Concerné :** ; - **Réf. Courrier ANPP :** ; - **Date Réception :** ; - **Délai accordé par l'ANPP :** ; - **Objet de la demande :**\n   → Résultat attendu : Formulaire complété.\n4. Cliquer sur **`Enregistrer et Déclencher le Rétroplanning`**.\n   → Résultat attendu : 1. La lettre est enregistrée dans le système. ; 2. La date butoir légale est calculée automatiquement : `Date Réception + 90 jours ouvrés/calendaires`. ; 3. Un badge d'alerte temporel dynamique apparaît : affiche le nombre de jours restants avec un code couleur : ; - Vert (\u003e 30 jours) ; - Orange (entre 15 et 30 jours) ; - Rouge clignotant (\u003c 15 jours)."
+    },
+    {
+      "key": "app:oq:pq-dm-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Renseignement et validation du Formulaire Officiel d'Homologation DM en 6 sections normées (`ES-REG-02-DM`). (PQ-DM-01)",
+      "legal_reference": "Décret exécutif n° 20-324 \u0026 Arrêté du 10 mai 2021 (Composition du dossier d'homologation).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "dm",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Renseignement et validation du Formulaire Officiel d'Homologation DM en 6 sections normées (`ES-REG-02-DM`). » (PQ-DM-01).\nProfil requis : Responsable Affaires Réglementaires DM ou Pharmacien DT.\nÉtapes :\n1. Dans la barre d'activités gauche, cliquer sur l'icône Dispositifs Médicaux (icône 💉 ou seringue, `#act-dm`).\n   → Résultat attendu : Le cockpit DM s'ouvre avec les 3 onglets thématiques : *Portefeuille \u0026 6 Sections*, *Mesures Transitoires \u0026 Régularisation*, *Modifications Post-Homologation*.\n2. Dans l'onglet **« 🩺 Portefeuille \u0026 6 Sections »**, repérer le dispositif *« Cathéter intraveineux stérile »* et cliquer sur le bouton **`Fiche 6 Sections`**.\n   → Résultat attendu : La modale `#modal-dm-homologation` surgit, affichant le formulaire officiel `ES-REG-02-DM` structuré en 6 sections normées.\n3. Parcourir les 6 sections techniques : ; - **Sec. 1 (Administratif) :** Nomenclature GMDN, Classe de risque. ; - **Sec. 2 (Technique) :** Mode d'action, dimensions, stérilisation ETO. ; - **Sec. 3 (Fabricant \u0026 Sites) :** Sites de fabrication et d'assemblage. ; - **Sec. 4 (Toxicologie \u0026 Sécurité) :** Déclarations Latex Free, sans CMR, sans phtalates DEHP. ; - **Sec. 5 (Normes ISO) :** ISO 14971, ISO 10993, ISO 14155, ISO 11607. ; - **Sec. 6 (Échantillons) :** Lots pilotes LNCM.\n   → Résultat attendu : Les champs sont éditables avec contrôle de validité en temps réel.\n4. Cliquer sur le bouton bleu **`💾 Enregistrer la Fiche 6 Sections`**.\n   → Résultat attendu : 1. La fiche est mise à jour avec succès. ; 2. La modale se referme et affiche la notification verte : *« Données d'homologation 6 sections mises à jour »*. ; 3. L'événement est consigné dans l'Audit Trail."
+    },
+    {
+      "key": "app:oq:pq-dm-02",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Audit de recevabilité en 13 points (`ES-REG-03-DM`), scoring et scellement du Récépissé Officiel par visa 2FA du Pharmacien DT. (PQ-DM-02)",
+      "legal_reference": "Arrêté du 10 mai 2021 (Annexe II), 21 CFR §11.50 \u0026 §11.70.",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "dm",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Audit de recevabilité en 13 points (`ES-REG-03-DM`), scoring et scellement du Récépissé Officiel par visa 2FA du Pharmacien DT. » (PQ-DM-02).\nProfil requis : Pharmacien Directeur Technique.\nÉtapes :\n1. Dans l'onglet **« 🩺 Portefeuille \u0026 6 Sections »**, cliquer sur le bouton **`Évaluer Recevabilité`** en face du dossier de DM.\n   → Résultat attendu : La modale `#modal-dm-recevabilite` s'affiche, présentant la grille d'évaluation de la recevabilité en 13 points de contrôle éliminatoires de l'ANPP.\n2. Examiner le barème de recevabilité affiché :\n   → Résultat attendu : 1. Les 13 points de contrôle sont listés (lettre de demande, formulaire 6 sections, agrément MIPH, redevance BNA, CLV/FSC, marquage CE, ISO 13485, matières premières, matériovigilance, stérilisation, ISO 14971/10993, clinique ISO 14155, 04 exemplaires électroniques). ; 2. Le badge de score indique **`Score : 13/13 (100%) — COMPLET ET RECEVABLE`** (fond vert).\n3. Cliquer sur le bouton vert **`Sceller et Délivrer le Récépissé Officiel (Visa DT)`**.\n   → Résultat attendu : 1. Le système exige la confirmation de signature légale du Pharmacien DT. ; 2. Le Récépissé Officiel `ES-REG-03-DM` est scellé avec génération d'un numéro d'enregistrement DDM (ex. `ANPP/DDM/REC/2026/0148`). ; 3. Le hash cryptographique SHA-256 du récépissé est gravé et un événement `DM_RECEVABILITE_SEAL` est enregistré dans l'Audit Trail."
+    },
+    {
+      "key": "app:oq:pq-dm-03",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Suivi des Mesures Transitoires, quotas de distribution hospitalière vs officine et export du canevas dérogatoire ministériel. (PQ-DM-03)",
+      "legal_reference": "Dispositions transitoires du Décret 20-324, Canevas ministériel ANPP.",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "dm",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Suivi des Mesures Transitoires, quotas de distribution hospitalière vs officine et export du canevas dérogatoire ministériel. » (PQ-DM-03).\nProfil requis : Responsable Affaires Réglementaires DM ou Pharmacien DT.\nÉtapes :\n1. Dans le cockpit DM, cliquer sur le deuxième onglet : **`⏱️ Mesures Transitoires \u0026 Régularisation`**.\n   → Résultat attendu : Le tableau de bord de régularisation s'ouvre, affichant les indicateurs clés (Total DM en régularisation, volume trimestriel, alertes forclusion).\n2. Vérifier les données du tableau :\n   → Résultat attendu : 1. La liste affiche les DM en circulation sous dérogation (codes `REG-DM-...`). ; 2. Les colonnes détaillent : Statut dérogatoire, Accusé DDM, Échéance légale avec badge dynamique (ex. `J-22` ou `J-90`), Quotas Hôpitaux PCH (%) vs Officines (%).\n3. Cliquer sur le bouton bleu **`📊 Exporter Canevas Dérogatoire (.xlsx)`** dans la barre d'outils.\n   → Résultat attendu : Le fichier officiel de déclaration trimestrielle `CANEVAS_REGULARISATION_DM_ANPP.csv` / `.xlsx` est téléchargé instantanément, prêt pour télétransmission à la DDM de l'ANPP."
+    },
+    {
+      "key": "app:oq:pq-dm-04",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Gestion des Modifications Post-Homologation (Articles 22 à 25 du Décret 20-324) et matrice d'impact normatif ISO. (PQ-DM-04)",
+      "legal_reference": "Décret 20-324 (Articles 22 à 25), Ord. 21-07 Art. 31 (Redevance d'avenant).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "dm",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Gestion des Modifications Post-Homologation (Articles 22 à 25 du Décret 20-324) et matrice d'impact normatif ISO. » (PQ-DM-04).\nProfil requis : Responsable Affaires Réglementaires DM ou Pharmacien DT.\nÉtapes :\n1. Dans le cockpit DM, cliquer sur le troisième onglet : **`🔄 Modifications Post-Homologation`**.\n   → Résultat attendu : Le registre des demandes de modification s'affiche avec la répartition : Modifications Substantielles (avec demande d'avenant) vs Non-Substantielles (déclarations annuelles).\n2. Cliquer sur **`➕ Nouvelle Modification DM`**.\n   → Résultat attendu : La modale de saisie de modification post-homologation `#modal-dm-modification-new` s'ouvre.\n3. Renseigner les champs : ; - **Dispositif Médical :** ; - **Nature de la modification :** ; - **Catégorie :** ; - **Description :** ; - **Impact Normatif ISO :**\n   → Résultat attendu : Les champs sont renseignés et le montant de la redevance légale d'avenant est calculé automatiquement (150 000 DA).\n4. Cliquer sur **`Enregistrer la Déclaration de Modification`**.\n   → Résultat attendu : 1. La modification est enregistrée dans le système avec son code unique. ; 2. La matrice d'impact normatif ISO est gravée et l'événement est consigné dans l'Audit Trail."
+    },
+    {
+      "key": "app:oq:pq-dm-05",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Conformité SMQ ISO 13485:2016 — Circuit de Matériovigilance, Alertes Délais (48h/10j/30j) \u0026 Maîtrise des Réclamations DM. (PQ-DM-05)",
+      "legal_reference": "ISO 13485:2016 (Clauses 4.1.6, 4.2.3, 8.2.2, 8.2.3, 8.3, 8.5), Décret 20-324, Décret 98-43 (CNPM).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "dm",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Conformité SMQ ISO 13485:2016 — Circuit de Matériovigilance, Alertes Délais (48h/10j/30j) \u0026 Maîtrise des Réclamations DM. » (PQ-DM-05).\nProfil requis : Responsable Qualité DM ou Pharmacien DT.\nÉtapes :\n1. Dans le module **Dispositifs Médicaux**, cliquer sur le 4ᵉ onglet **`🛡️ SMQ ISO 13485:2016`**.\n   → Résultat attendu : Le cockpit SMQ ISO 13485 s'affiche avec les 4 tuiles KPIs (MDF en vigueur, Incidents Matériovigilance, Réclamations DM, CAPA avec VOE) et les 4 sections de gestion.\n2. Cliquer sur **`🚨 Déclarer Incident MV`** (dans le bandeau supérieur ou la section Matériovigilance).\n   → Résultat attendu : La modale `#modal-dm-qms-mv` s'ouvre, présentant les champs d'identification du produit (Dispositif Médical, n° lot, code UDI), du déclarant et le sélecteur de criticité SLA.\n3. Sélectionner la criticité : **`🚨 Menace grave pour la santé publique (SLA 48 heures)`**, renseigner le n° lot et la description de l'incident, puis valider.\n   → Résultat attendu : L'horloge de surveillance réglementaire calcule l'échéance légale maximale à H+48 et affiche le badge d'urgence rouge **`48h restantes (URGENT)`**.\n4. Cliquer sur **`📄 Fiche ANPP`** en face de l'incident créé.\n   → Résultat attendu : Le système ouvre la fiche officielle de notification d'incident DM ([appel API interne]) prête pour impression PDF et transmission à l'ANPP / CNPM.\n5. Cliquer sur **`✍️ Notifier ANPP`**, saisir la référence officielle et valider (avec rôle Pharmacien DT).\n   → Résultat attendu : 1. Le signalement passe en statut `notifie_anpp_cnpm` avec sceau SHA-256 21 CFR Part 11. ; 2. L'événement `DM_MV_INCIDENT_NOTIFY` est gravé dans l'Audit Trail. ; 3. Dans la section CAPA, vérifier qu'une clôture sans Vérification d'Efficacité (`VOE`) est bloquée en HTTP 422 (`Valider VOE` requis avant `🔒 Clôturer CAPA`)."
+    },
+    {
+      "key": "app:oq:pq-fee-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Calcul automatique des droits d'enregistrement et génération du bordereau de versement. (PQ-FEE-01)",
+      "legal_reference": "Décret interministériel fixant le tarif des redevances dues à l'ANPP.",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "ctd",
+      "visibility_scope": "lab_admin",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Calcul automatique des droits d'enregistrement et génération du bordereau de versement. » (PQ-FEE-01).\nProfil requis : Manager Réglementaire ou Admin Labo.\nÉtapes :\n1. Dans le menu de gauche, cliquer sur **« Redevances \u0026 Bordereaux ANPP »** (icône 💳).\n   → Résultat attendu : Le tableau de bord financier réglementaire s'affiche.\n2. Cliquer sur le bouton **`Générer un Bordereau de Paiement`**.\n   → Résultat attendu : La calculatrice réglementaire de redevance s'ouvre.\n3. Sélectionner le type d'acte : ; - **Nature de la demande :** `Enregistrement Initial Produit Fabriqué Localement` ; - **Nombre de dosages :** `1` ; - **Formes associées :** `Forme sèche classique`\n   → Résultat attendu : Le système applique automatiquement le barème légal officiel ANPP (montant en Dinars Algériens DZD). Le montant total hors taxes et TTC est calculé sans possibilité de modification manuelle arbitraire.\n4. Cliquer sur **`Éditer le Bordereau Officiel de Versement`**.\n   → Résultat attendu : 1. Un bordereau normalisé est généré au format PDF/A comportant le RIB officiel de l'ANPP, le numéro de référence unique de transaction et le code-barres d'identification. ; 2. L'événement `FEE_SLIP_GENERATED` est archivé dans l'Audit Trail."
+    },
+    {
+      "key": "app:oq:pq-ged-fts-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Moteur de Recherche Plein Texte Bilingue FR/AR (PostgreSQL FTS) dans le Coffre-Fort GED. (PQ-GED-FTS-01)",
+      "legal_reference": "Jalon 2.8, ALCOA+ (Facilité d'accès \u0026 Retrouvabilité), Protection RBAC / Zero-Trust.",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "ged",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Moteur de Recherche Plein Texte Bilingue FR/AR (PostgreSQL FTS) dans le Coffre-Fort GED. » (PQ-GED-FTS-01).\nProfil requis : Responsable Affaires Réglementaires ou Pharmacien DT.\nÉtapes :\n1. Ouvrir le module **`🗄️ GED BPF`** dans la barre latérale gauche.\n   → Résultat attendu : La barre d'outils affiche le champ de recherche plein texte **`🔍 Plein texte FR/AR (PDF, DOCX, XLSX)...`** et le bouton **`Chercher`**.\n2. Saisir un terme technique français présent dans un document PDF/DOCX (ex. `stériliser`) et cliquer sur **`Chercher`**.\n   → Résultat attendu : Le moteur PostgreSQL FTS retourne les documents correspondants (y compris les variantes lemmatisées comme `stérilisation`) avec l'extrait contextuel et le mot **surligné en jaune**.\n3. Saisir un terme arabe présent dans une notice bilingue (ex. `أموكسيسيلين`) et appuyer sur `Entrée`.\n   → Résultat attendu : Le système retourne les documents contenant ce terme arabe avec affichage RTL de l'extrait surligné.\n4. Cliquer sur **`👁️ Ouvrir`** sur une ligne de résultat.\n   → Résultat attendu : La pièce s'ouvre directement dans la visionneuse sécurisée in-app.\n5. Vérifier avec un compte `consultant_externe` ou `admin_systeme_local`.\n   → Résultat attendu : Le système bloque l'accès avec `HTTP 403 Forbidden` et journalise la tentative dans l'Audit Trail."
+    },
+    {
+      "key": "app:oq:pq-mc-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Soumission d'un jalon documentaire par le rédacteur (Maker) pour revue qualité. (PQ-MC-01)",
+      "legal_reference": "21 CFR §11.10(f) (Séquençage opérationnel obligatoire des étapes de validation).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "ctd",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Soumission d'un jalon documentaire par le rédacteur (Maker) pour revue qualité. » (PQ-MC-01).\nProfil requis : Chargé Réglementaire Maker.\nÉtapes :\n1. Connecté en tant que **Maker**, ouvrir le dossier `AMOXIPHARM`.\n   → Résultat attendu : L'état du dossier indique le badge gris `BROUILLON (EN COURS DE RÉDACTION)`.\n2. Cliquer sur le bouton orange **`Soumettre pour Revue Qualité \u0026 Approbation DT`**.\n   → Résultat attendu : Une boîte de confirmation s'affiche demandant la confirmation du dépôt et un commentaire facultatif.\n3. Saisir le commentaire : `Dossier complet, pièces Module 1 à 3 vérifiées` et valider.\n   → Résultat attendu : 1. L'état du dossier bascule immédiatement à `EN ATTENTE D'APPROBATION DT` (badge jaune ambré). ; 2. Les champs de saisie du dossier sont désormais verrouillés en écriture pour le Maker. ; 3. Un événement `DOSSIER_SUBMIT_FOR_APPROVAL` est consigné dans l'Audit Trail."
+    },
+    {
+      "key": "app:oq:pq-mc-02",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Règle de non-auto-approbation stricte (Ségrégation des tâches - SoD). (PQ-MC-02)",
+      "legal_reference": "GAMP 5, 21 CFR §11.10(f) (Interdiction d'approuver ses propres soumissions).",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "ctd",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Règle de non-auto-approbation stricte (Ségrégation des tâches - SoD). » (PQ-MC-02).\nProfil requis : Même utilisateur que l'étape précédente.\nÉtapes :\n1. Toujours connecté avec le profil du **Maker**, visualiser le dossier soumis.\n   → Résultat attendu : Le bouton vert **« Approuver et Signer (DT) »** est totalement inactif, grisé ou masqué.\n2. Tenter de forcer l'appel HTTP de signature avec le jeton du Maker.\n   → Résultat attendu : Le serveur rejette la requête avec l'erreur `403 Forbidden` : *« Ségrégation des tâches BPF : Le rédacteur du dossier ne peut pas être son approbateur »*."
+    },
+    {
+      "key": "app:oq:pq-mc-03",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Approbation formelle et scellement du dossier par le Directeur Technique (Checker). (PQ-MC-03)",
+      "legal_reference": "21 CFR §11.50, §11.70.",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "ctd",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Approbation formelle et scellement du dossier par le Directeur Technique (Checker). » (PQ-MC-03).\nProfil requis : Pharmacien Directeur Technique.\nÉtapes :\n1. Se déconnecter et se connecter avec le profil **Directeur Technique**.\n   → Résultat attendu : Le cockpit affiche le dossier `AMOXIPHARM` dans la section « Actions Requises / Approbations en Attente ».\n2. Ouvrir le dossier et cliquer sur le bouton vert **`Approuver et Apposer la Signature DT`**.\n   → Résultat attendu : Le modal de signature électronique 21 CFR Part 11 surgit (voir Module 11 pour le déroulé de signature).\n3. Après signature valide, observer le statut du dossier.\n   → Résultat attendu : 1. Le statut passe à `APPROUVÉ PAR LE DIRECTEUR TECHNIQUE - PRÊT POUR TÉLÉSOUMISSION ANPP` (badge vert vif). ; 2. L'empreinte cryptographique globale du dossier (Master Manifest Hash) est générée et scellée."
+    },
+    {
+      "key": "app:rule:gating:gat-module3-to-qos",
+      "source_type": "app_rules_workflow",
+      "title": "Verrou réglementaire GAT-MODULE3-TO-QOS — rubrique 2.3 : pourquoi l'action est bloquée",
+      "legal_reference": "Guide CTD ANPP Juillet 2025 Module 2.3 \u0026 ICH M4Q (Synthèse des données figées)",
+      "section_label": "Verrous de conformité CTD",
+      "domain_module": "ctd",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Pourquoi cette action peut être bloquée : Le Résumé Global de la Qualité (QOS Module 2.3) ne peut être scellé tant que toutes les rubriques obligatoires du Module 3 ne sont pas validées.\n- Action contrôlée : visa et scellement par le Pharmacien Directeur Technique (PDT).\n- Rubrique CTD concernée : 2.3.\n- Prérequis : la rubrique 3. doit être scellée pour 100 % des rubriques obligatoires [E] du Module 3.\n- Gravité : BLOQUANT : la transition est refusée tant que le prérequis n'est pas satisfait.\n- Phase du plan de dépendances : 4.\nQue faire : finalisez d'abord la rubrique prérequise (Maker → Checker → PDT), puis relancez l'action depuis le dossier CTD ; l'état des verrous reste consultable dans le dossier."
+    },
+    {
+      "key": "app:rule:gating:gat-parite-linguistique-approve",
+      "source_type": "app_rules_workflow",
+      "title": "Verrou réglementaire GAT-PARITE-LINGUISTIQUE-APPROVE — rubrique 1.P.2.2 : pourquoi l'action est bloquée",
+      "legal_reference": "Décret exécutif n° 20-325 Art. 12 \u0026 Règle bloquante GxP",
+      "section_label": "Verrous de conformité CTD",
+      "domain_module": "ctd",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Pourquoi cette action peut être bloquée : La Notice en langue arabe (1.P.2.2) ne peut être approuvée par le PDT que si la notice française (1.P.2.1) est préalablement scellée.\n- Action contrôlée : visa et scellement par le Pharmacien Directeur Technique (PDT).\n- Rubrique CTD concernée : 1.P.2.2.\n- Prérequis : la rubrique 1.P.2.1 doit être approuvée et scellée (v1.0) par le PDT.\n- Gravité : BLOQUANT : la transition est refusée tant que le prérequis n'est pas satisfait.\n- Phase du plan de dépendances : 4.\nQue faire : finalisez d'abord la rubrique prérequise (Maker → Checker → PDT), puis relancez l'action depuis le dossier CTD ; l'état des verrous reste consultable dans le dossier."
+    },
+    {
+      "key": "app:rule:gating:gat-parite-linguistique-review",
+      "source_type": "app_rules_workflow",
+      "title": "Verrou réglementaire GAT-PARITE-LINGUISTIQUE-REVIEW — rubrique 1.P.2.2 : pourquoi l'action est bloquée",
+      "legal_reference": "Décret exécutif n° 20-325 Art. 12 \u0026 Guide CTD ANPP 1.P.2 (Parité synchrone FR/AR)",
+      "section_label": "Verrous de conformité CTD",
+      "domain_module": "ctd",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Pourquoi cette action peut être bloquée : La Notice en langue arabe (1.P.2.2) ne peut être soumise à revue tant que la notice française (1.P.2.1) n'est pas rédigée et transmise au Checker.\n- Action contrôlée : soumission à la revue du Checker (Assurance Qualité).\n- Rubrique CTD concernée : 1.P.2.2.\n- Prérequis : la rubrique 1.P.2.1 doit être au moins en cours de revue par le Checker.\n- Gravité : BLOQUANT : la transition est refusée tant que le prérequis n'est pas satisfait.\n- Phase du plan de dépendances : 4.\nQue faire : finalisez d'abord la rubrique prérequise (Maker → Checker → PDT), puis relancez l'action depuis le dossier CTD ; l'état des verrous reste consultable dans le dossier."
+    },
+    {
+      "key": "app:rule:gating:gat-proced-to-stab",
+      "source_type": "app_rules_workflow",
+      "title": "Verrou réglementaire GAT-PROCED-TO-STAB — rubrique 3.2.P.8 : pourquoi l'action est bloquée",
+      "legal_reference": "BPF Algériennes \u0026 Guide CTD 3.2.P.3.5 / 3.2.P.8",
+      "section_label": "Verrous de conformité CTD",
+      "domain_module": "ctd",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Pourquoi cette action peut être bloquée : Les études de stabilité (3.2.P.8) ne peuvent être validées sans le rapport de validation de procédé sur les lots pilotes (3.2.P.3.5).\n- Action contrôlée : soumission à la revue du Checker (Assurance Qualité).\n- Rubrique CTD concernée : 3.2.P.8.\n- Prérequis : la rubrique 3.2.P.3.5 doit être approuvée et scellée (v1.0) par le PDT.\n- Gravité : AVERTISSEMENT BPF : alerte informative, la transition n'est pas refusée.\n- Phase du plan de dépendances : 3.\nQue faire : finalisez d'abord la rubrique prérequise (Maker → Checker → PDT), puis relancez l'action depuis le dossier CTD ; l'état des verrous reste consultable dans le dossier."
+    },
+    {
+      "key": "app:rule:gating:gat-stab-to-notice",
+      "source_type": "app_rules_workflow",
+      "title": "Verrou réglementaire GAT-STAB-TO-NOTICE — rubrique 1.P.2 : pourquoi l'action est bloquée",
+      "legal_reference": "Guide CTD ANPP Juillet 2025 Module 1.P.2 \u0026 3.2.P.8",
+      "section_label": "Verrous de conformité CTD",
+      "domain_module": "ctd",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Pourquoi cette action peut être bloquée : La Notice Patient (1.P.2) ne peut être scellée tant que les données de stabilité Zone IVb (3.2.P.8) ne sont pas formellement conclues et scellées.\n- Action contrôlée : visa et scellement par le Pharmacien Directeur Technique (PDT).\n- Rubrique CTD concernée : 1.P.2.\n- Prérequis : la rubrique 3.2.P.8 doit être approuvée et scellée (v1.0) par le PDT.\n- Gravité : BLOQUANT : la transition est refusée tant que le prérequis n'est pas satisfait.\n- Phase du plan de dépendances : 4.\nQue faire : finalisez d'abord la rubrique prérequise (Maker → Checker → PDT), puis relancez l'action depuis le dossier CTD ; l'état des verrous reste consultable dans le dossier."
+    },
+    {
+      "key": "app:rule:gating:gat-stab-to-rcp",
+      "source_type": "app_rules_workflow",
+      "title": "Verrou réglementaire GAT-STAB-TO-RCP — rubrique 1.P.1 : pourquoi l'action est bloquée",
+      "legal_reference": "Guide CTD ANPP Juillet 2025 Module 1.P \u0026 3.2.P.8 (Seuil légal M6)",
+      "section_label": "Verrous de conformité CTD",
+      "domain_module": "ctd",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Pourquoi cette action peut être bloquée : Le Résumé des Caractéristiques du Produit (RCP 1.P.1) ne peut être scellé tant que les stabilités Zone IVb (3.2.P.8) ne sont pas validées.\n- Action contrôlée : visa et scellement par le Pharmacien Directeur Technique (PDT).\n- Rubrique CTD concernée : 1.P.1.\n- Prérequis : la rubrique 3.2.P.8 doit être approuvée et scellée (v1.0) par le PDT.\n- Gravité : BLOQUANT : la transition est refusée tant que le prérequis n'est pas satisfait.\n- Phase du plan de dépendances : 4.\nQue faire : finalisez d'abord la rubrique prérequise (Maker → Checker → PDT), puis relancez l'action depuis le dossier CTD ; l'état des verrous reste consultable dans le dossier."
+    },
+    {
+      "key": "app:rule:ged_status",
+      "source_type": "app_rules_workflow",
+      "title": "Statuts d'un document de la GED (brouillon, revue, approbation DT, en vigueur, archivé)",
+      "legal_reference": "Guide SANAD — GED BPF \u0026 Assurance Qualité",
+      "section_label": "GED \u0026 Statuts",
+      "domain_module": "ged",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Statuts du cycle de vie d'un document de la GED :\n- Brouillon (statut technique « brouillon »)\n- En revue (statut technique « en_revue »)\n- En approbation du Directeur Technique (statut technique « en_approbation_dt »)\n- En vigueur (statut technique « en_vigueur »)\n- Obsolète (statut technique « obsolete »)\n- Archivé (statut technique « archive »)\nChaque changement de statut est tracé dans l'Audit Trail chaîné (utilisateur, horodatage UTC, motif)."
+    },
+    {
+      "key": "app:rule:permissions",
+      "source_type": "app_rules_workflow",
+      "title": "Glossaire des permissions : pourquoi un module ou un bouton n'est pas visible",
+      "legal_reference": "Guide SANAD — Administration \u0026 Sécurité RBAC",
+      "section_label": "Rôles \u0026 Habilitations",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Permissions (habilitations) qui conditionnent l'affichage des modules et des boutons :\n- AUDIT_VIEW : Consultation de l'Audit Trail.\n- DOC_APPROVE_PDT : Approbation et signature électronique du Pharmacien Directeur Technique (PDT).\n- DOC_ARCHIVE : Archivage des documents.\n- DOC_CHECK_REVIEW : Revue et vérification qualité (rôle Checker).\n- DOC_DRAFT_MAKER : Rédaction et dépôt de pièces (rôle Maker).\n- DOC_LOCK_CHECKOUT : Verrouillage en édition (Check-out / Check-in).\n- DOC_READ : Lecture des documents de la GED.\n- DOSSIER_CREATE : Création de dossiers réglementaires.\n- DOSSIER_VIEW : Consultation des dossiers réglementaires.\n- EXPORT_PACKAGE : Export des paquets (ZIP CTD, archives).\n- REF_EDIT : Modification du référentiel pharmaceutique.\n- REF_VIEW : Consultation du référentiel pharmaceutique (établissements, sites, produits, pharmacovigilance).\n- SYS_MAINT : Maintenance système (cockpit infrastructure, sauvegardes, sécurité serveur).\n- USER_MANAGE : Gestion des utilisateurs et des rôles du laboratoire.\nUn bouton absent ou grisé signifie en général que votre rôle ne possède pas la permission correspondante, ou que le workflow impose une étape préalable."
+    },
+    {
+      "key": "app:rule:procedure_types",
+      "source_type": "app_rules_workflow",
+      "title": "Types de procédures réglementaires (enregistrement, renouvellement, variation, ATU, dispositifs médicaux)",
+      "legal_reference": "Guide SANAD — Dossiers CTD",
+      "section_label": "Procédures",
+      "domain_module": "ctd",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Types de procédures réglementaires gérés dans SANAD PHARMA :\n- Pré-soumission (code « pre_soumission »)\n- Enregistrement initial (code « enregistrement_initial »)\n- Renouvellement quinquennal (code « renouvellement »)\n- Modification / variation post-enregistrement (code « modification »)\n- Autorisation Temporaire d'Utilisation (ATU) (code « atu »)\n- Homologation d'un dispositif médical (code « homologation_dm »)\n- Régularisation d'un dispositif médical (code « regularisation_dm »)\n- Homologation export d'un dispositif médical (code « homologation_export_dm »)"
+    },
+    {
+      "key": "app:rule:roles",
+      "source_type": "app_rules_workflow",
+      "title": "Rôles BPF du laboratoire et séparation des tâches (SoD)",
+      "legal_reference": "Guide SANAD — Administration \u0026 Sécurité RBAC",
+      "section_label": "Rôles \u0026 Habilitations",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Rôles réglementaires de la plateforme :\n- Pharmacien Directeur Technique (PDT) (rôle système « directeur_technique ») : signataire légal, approbateur ultime des dossiers (parapheur PDT) et des levées d'observations ANPP.\n- Pharmacien Assistant (rôle système « pharmacien_assistant ») : suppléant qualifié ; ne signe qu'avec une délégation d'intérim tracée dans l'Audit Trail.\n- Administrateur Laboratoire (rôle système « admin_laboratoire ») : gère les utilisateurs, les rôles et les paramètres du laboratoire ; ne peut pas s'auto-attribuer la signature PDT.\n- Responsable Affaires Réglementaires (rôle système « responsable_affaires_reglementaires ») : supervise les dossiers d'enregistrement, la validation préliminaire et les échéances.\n- Contributeur Qualité BPF (rôle système « contributeur_qualite_bpf ») : contrôle documentaire et conformité BPF (Checker).\n- Contributeur R\u0026D / Production (rôle système « contributeur_rd_production ») : dépôt des pièces techniques (procédés, galénique, validation) du Module 3.\n- Consultant externe (rôle système « consultant_externe ») : accès restreint « besoin d'en connaître » : formules secrètes et prix occultés.\n- Auditeur / Inspecteur (rôle système « auditeur_inspecteur ») : consultation en lecture seule à des fins d'audit.\n- Partenaire fournisseur API (rôle système « partenaire_fournisseur_api ») : dépôt exclusif de la partie fermée du dossier matière active (3.2.S)."
+    },
+    {
+      "key": "app:rule:roles_super",
+      "source_type": "app_rules_workflow",
+      "title": "Rôle Super-Admin Éditeur",
+      "legal_reference": "Guide SANAD — Administration \u0026 Sécurité RBAC",
+      "section_label": "Rôles \u0026 Habilitations",
+      "domain_module": "",
+      "visibility_scope": "super_admin",
+      "required_permissions": [],
+      "content": "Rôles réglementaires de la plateforme :\n- Super-Admin Éditeur (rôle système « super_admin_editeur ») : administre la plateforme SaaS (organisations, abonnements, silos, paramètres de l'assistant)."
+    },
+    {
+      "key": "app:rule:roles_sys",
+      "source_type": "app_rules_workflow",
+      "title": "Rôle Administrateur Système local",
+      "legal_reference": "Guide SANAD — Administration \u0026 Sécurité RBAC",
+      "section_label": "Rôles \u0026 Habilitations",
+      "domain_module": "",
+      "visibility_scope": "sys_admin",
+      "required_permissions": [],
+      "content": "Rôles réglementaires de la plateforme :\n- Administrateur Système local (rôle système « admin_systeme_local ») : supervise l'infrastructure, les sauvegardes, les clés de chiffrement et la sécurité serveur (Cockpit IT)."
+    },
+    {
+      "key": "app:rule:workflow",
+      "source_type": "app_rules_workflow",
+      "title": "Cycle de vie rédactionnel Maker-Checker-PDT et verrouillage Check-out / Check-in",
+      "legal_reference": "Guide SANAD — Conformité 21 CFR Part 11 / EU GMP Annexe 11",
+      "section_label": "Workflow \u0026 Signature",
+      "domain_module": "ctd",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Cycle de vie d'une rubrique de dossier (Maker → Checker → PDT) :\n1. À rédiger (statut technique « draft_pending ») — acteur : aucune rédaction démarrée.\n2. En cours de rédaction (statut technique « drafting ») — acteur : Maker (rédacteur).\n3. En revue Qualité / Pair (statut technique « under_review ») — acteur : Checker (Assurance Qualité).\n4. Prêt pour le visa du Directeur Technique (statut technique « pending_approval ») — acteur : PDT (approbateur).\n5. Approuvé et scellé v1.0 (statut technique « approved_sealed ») — acteur : PDT — signature électronique et scellement SHA-256.\nRègles : un utilisateur ne peut jamais valider son propre travail (séparation Maker ≠ Checker) ; un rejet motivé renvoie la rubrique en rédaction ; l'approbation du PDT exige une double authentification et un motif réglementaire.\nCheck-out : si la section est déjà verrouillée par un autre utilisateur, le message affiché est : « section déjà verrouillée en édition par un autre utilisateur (conflit de Check-out) ».\nCheck-in : sans verrou préalable, le message affiché est : « impossible d'effectuer un Check-in sur une section qui n'est pas verrouillée ».\nCheck-in par un autre utilisateur : « seul l'utilisateur ayant posé le verrou (Check-out) est autorisé à effectuer le Check-in »."
+    },
+    {
+      "key": "app:ui:admin",
+      "source_type": "app_ui_catalog",
+      "title": "Écran « Admin Lab » — où le trouver et qui y a accès",
+      "legal_reference": "Guide SANAD — Catalogue des écrans",
+      "section_label": "Navigation \u0026 Écrans",
+      "domain_module": "admin",
+      "visibility_scope": "all",
+      "required_permissions": [
+        "USER_MANAGE",
+        "DOC_APPROVE_PDT"
+      ],
+      "content": "Module « Admin Lab » ⚙️ du menu latéral.\nRôle de l'écran : Console Dédiée Administration Labo, Paramètres \u0026 RBAC.\nAccès : visible si votre profil possède au moins l'une des permissions : USER_MANAGE (Gestion des utilisateurs et des rôles du laboratoire) ; DOC_APPROVE_PDT (Approbation et signature électronique du Pharmacien Directeur Technique (PDT)).\nSi ce module n'apparaît pas dans votre menu, votre rôle ne possède pas cette habilitation : demandez à l'Administrateur Laboratoire de contrôler votre rôle ou vos délégations (Admin Lab)."
+    },
+    {
+      "key": "app:ui:corporate",
+      "source_type": "app_ui_catalog",
+      "title": "Écran « Corporate » — où le trouver et qui y a accès",
+      "legal_reference": "Guide SANAD — Catalogue des écrans",
+      "section_label": "Navigation \u0026 Écrans",
+      "domain_module": "corporate",
+      "visibility_scope": "all",
+      "required_permissions": [
+        "REF_VIEW"
+      ],
+      "content": "Module « Corporate » 🏛️ du menu latéral.\nRôle de l'écran : Module Sanad Corporate — Agréments MIPH \u0026 Passerelle Tabadol (Décret 21-82).\nAccès : visible uniquement si votre profil possède la permission REF_VIEW (Consultation du référentiel pharmaceutique (établissements, sites, produits, pharmacovigilance)).\nSi ce module n'apparaît pas dans votre menu, votre rôle ne possède pas cette habilitation : demandez à l'Administrateur Laboratoire de contrôler votre rôle ou vos délégations (Admin Lab)."
+    },
+    {
+      "key": "app:ui:ctd",
+      "source_type": "app_ui_catalog",
+      "title": "Écran « Dossiers CTD » — où le trouver et qui y a accès",
+      "legal_reference": "Guide SANAD — Catalogue des écrans",
+      "section_label": "Navigation \u0026 Écrans",
+      "domain_module": "ctd",
+      "visibility_scope": "all",
+      "required_permissions": [
+        "DOSSIER_VIEW"
+      ],
+      "content": "Module « Dossiers CTD » 📋 du menu latéral.\nRôle de l'écran : Dossiers d'Enregistrement ANPP (Modules CTD 1 à 5).\nAccès : visible uniquement si votre profil possède la permission DOSSIER_VIEW (Consultation des dossiers réglementaires).\nSi ce module n'apparaît pas dans votre menu, votre rôle ne possède pas cette habilitation : demandez à l'Administrateur Laboratoire de contrôler votre rôle ou vos délégations (Admin Lab)."
+    },
+    {
+      "key": "app:ui:deficiencies",
+      "source_type": "app_ui_catalog",
+      "title": "Écran « Compléments » — où le trouver et qui y a accès",
+      "legal_reference": "Guide SANAD — Catalogue des écrans",
+      "section_label": "Navigation \u0026 Écrans",
+      "domain_module": "deficiencies",
+      "visibility_scope": "all",
+      "required_permissions": [
+        "DOSSIER_VIEW"
+      ],
+      "content": "Module « Compléments » ⏱️ du menu latéral.\nRôle de l'écran : Studio de Compléments ANPP \u0026 Compte à Rebours Légal.\nAccès : visible uniquement si votre profil possède la permission DOSSIER_VIEW (Consultation des dossiers réglementaires).\nSi ce module n'apparaît pas dans votre menu, votre rôle ne possède pas cette habilitation : demandez à l'Administrateur Laboratoire de contrôler votre rôle ou vos délégations (Admin Lab)."
+    },
+    {
+      "key": "app:ui:dm",
+      "source_type": "app_ui_catalog",
+      "title": "Écran « Dispositifs DM » — où le trouver et qui y a accès",
+      "legal_reference": "Guide SANAD — Catalogue des écrans",
+      "section_label": "Navigation \u0026 Écrans",
+      "domain_module": "dm",
+      "visibility_scope": "all",
+      "required_permissions": [
+        "DOSSIER_VIEW"
+      ],
+      "content": "Module « Dispositifs DM » 💉 du menu latéral.\nRôle de l'écran : Homologation Dispositifs Médicaux (Décret 20-324 \u0026 Arrêté 10/05/2021).\nAccès : visible uniquement si votre profil possède la permission DOSSIER_VIEW (Consultation des dossiers réglementaires).\nSi ce module n'apparaît pas dans votre menu, votre rôle ne possède pas cette habilitation : demandez à l'Administrateur Laboratoire de contrôler votre rôle ou vos délégations (Admin Lab)."
+    },
+    {
+      "key": "app:ui:ged",
+      "source_type": "app_ui_catalog",
+      "title": "Écran « GED BPF » — où le trouver et qui y a accès",
+      "legal_reference": "Guide SANAD — Catalogue des écrans",
+      "section_label": "Navigation \u0026 Écrans",
+      "domain_module": "ged",
+      "visibility_scope": "all",
+      "required_permissions": [
+        "DOC_READ"
+      ],
+      "content": "Module « GED BPF » 📁 du menu latéral.\nRôle de l'écran : GED BPF \u0026 Assurance Qualité (01_ à 05_).\nAccès : visible uniquement si votre profil possède la permission DOC_READ (Lecture des documents de la GED).\nSi ce module n'apparaît pas dans votre menu, votre rôle ne possède pas cette habilitation : demandez à l'Administrateur Laboratoire de contrôler votre rôle ou vos délégations (Admin Lab)."
+    },
+    {
+      "key": "app:ui:navigation",
+      "source_type": "app_ui_catalog",
+      "title": "Navigation générale de SANAD PHARMA — liste des modules et menu",
+      "legal_reference": "Guide SANAD — Catalogue des écrans",
+      "section_label": "Navigation \u0026 Écrans",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Navigation SANAD PHARMA — la barre latérale gauche (ou la barre de navigation basse sur mobile) regroupe les modules suivants. Un module n'apparaît que si votre profil possède l'habilitation correspondante :\n- 🏢 Référentiel : Référentiel Pharmaceutique (MIPH, Sites, Produits).\n- 🏛️ Corporate : Module Sanad Corporate — Agréments MIPH \u0026 Passerelle Tabadol (Décret 21-82).\n- 📋 Dossiers CTD : Dossiers d'Enregistrement ANPP (Modules CTD 1 à 5).\n- ⏱️ Compléments : Studio de Compléments ANPP \u0026 Compte à Rebours Légal.\n- 🔄 Variations : Variations \u0026 Modifications Post-AMM (LD-DEPP07/V01).\n- 💉 Dispositifs DM : Homologation Dispositifs Médicaux (Décret 20-324 \u0026 Arrêté 10/05/2021).\n- 🩺 Vigilance PV : Pharmacovigilance Complète BPPV v2.0 (Arrêté 10/09/2025 · CNPM).\n- 📁 GED BPF : GED BPF \u0026 Assurance Qualité (01_ à 05_).\n- ⚙️ Admin Lab : Console Dédiée Administration Labo, Paramètres \u0026 RBAC.\n- ⚖️ Parapheur DT : Cockpit de Supervision \u0026 Parapheur Électronique Pharmacien DT (21 CFR Part 11)."
+    },
+    {
+      "key": "app:ui:parapheur",
+      "source_type": "app_ui_catalog",
+      "title": "Écran « Parapheur DT » — où le trouver et qui y a accès",
+      "legal_reference": "Guide SANAD — Catalogue des écrans",
+      "section_label": "Navigation \u0026 Écrans",
+      "domain_module": "parapheur",
+      "visibility_scope": "all",
+      "required_permissions": [
+        "DOC_APPROVE_PDT"
+      ],
+      "content": "Module « Parapheur DT » ⚖️ du menu latéral.\nRôle de l'écran : Cockpit de Supervision \u0026 Parapheur Électronique Pharmacien DT (21 CFR Part 11).\nAccès : visible uniquement si votre profil possède la permission DOC_APPROVE_PDT (Approbation et signature électronique du Pharmacien Directeur Technique (PDT)).\nSi ce module n'apparaît pas dans votre menu, votre rôle ne possède pas cette habilitation : demandez à l'Administrateur Laboratoire de contrôler votre rôle ou vos délégations (Admin Lab)."
+    },
+    {
+      "key": "app:ui:pv",
+      "source_type": "app_ui_catalog",
+      "title": "Écran « Vigilance PV » — où le trouver et qui y a accès",
+      "legal_reference": "Guide SANAD — Catalogue des écrans",
+      "section_label": "Navigation \u0026 Écrans",
+      "domain_module": "pv",
+      "visibility_scope": "all",
+      "required_permissions": [
+        "REF_VIEW"
+      ],
+      "content": "Module « Vigilance PV » 🩺 du menu latéral.\nRôle de l'écran : Pharmacovigilance Complète BPPV v2.0 (Arrêté 10/09/2025 · CNPM).\nAccès : visible uniquement si votre profil possède la permission REF_VIEW (Consultation du référentiel pharmaceutique (établissements, sites, produits, pharmacovigilance)).\nSi ce module n'apparaît pas dans votre menu, votre rôle ne possède pas cette habilitation : demandez à l'Administrateur Laboratoire de contrôler votre rôle ou vos délégations (Admin Lab)."
+    },
+    {
+      "key": "app:ui:ref",
+      "source_type": "app_ui_catalog",
+      "title": "Écran « Référentiel » — où le trouver et qui y a accès",
+      "legal_reference": "Guide SANAD — Catalogue des écrans",
+      "section_label": "Navigation \u0026 Écrans",
+      "domain_module": "ref",
+      "visibility_scope": "all",
+      "required_permissions": [
+        "REF_VIEW"
+      ],
+      "content": "Module « Référentiel » 🏢 du menu latéral.\nRôle de l'écran : Référentiel Pharmaceutique (MIPH, Sites, Produits).\nAccès : visible uniquement si votre profil possède la permission REF_VIEW (Consultation du référentiel pharmaceutique (établissements, sites, produits, pharmacovigilance)).\nSi ce module n'apparaît pas dans votre menu, votre rôle ne possède pas cette habilitation : demandez à l'Administrateur Laboratoire de contrôler votre rôle ou vos délégations (Admin Lab)."
+    },
+    {
+      "key": "app:ui:super-admin",
+      "source_type": "app_ui_catalog",
+      "title": "Écran « SaaS Éditeur » — où le trouver et qui y a accès",
+      "legal_reference": "Guide SANAD — Catalogue des écrans",
+      "section_label": "Navigation \u0026 Écrans",
+      "domain_module": "super-admin",
+      "visibility_scope": "super_admin",
+      "required_permissions": [],
+      "content": "Module « SaaS Éditeur » 🌐 du menu latéral.\nRôle de l'écran : Console Super-Admin Éditeur Cloud SaaS.\nAccès : console réservée à l'éditeur de la plateforme (Super-Admin).\nSi ce module n'apparaît pas dans votre menu, votre rôle ne possède pas cette habilitation : demandez à l'Administrateur Laboratoire de contrôler votre rôle ou vos délégations (Admin Lab)."
+    },
+    {
+      "key": "app:ui:sys",
+      "source_type": "app_ui_catalog",
+      "title": "Écran « Cockpit IT » — où le trouver et qui y a accès",
+      "legal_reference": "Guide SANAD — Catalogue des écrans",
+      "section_label": "Navigation \u0026 Écrans",
+      "domain_module": "sys",
+      "visibility_scope": "sys_admin",
+      "required_permissions": [
+        "SYS_MAINT"
+      ],
+      "content": "Module « Cockpit IT » 🖥️ du menu latéral.\nRôle de l'écran : Cockpit Infrastructure, Backups \u0026 Sécurité Serveur (SYS_MAINT).\nAccès : visible uniquement si votre profil possède la permission SYS_MAINT (Maintenance système (cockpit infrastructure, sauvegardes, sécurité serveur)).\nSi ce module n'apparaît pas dans votre menu, votre rôle ne possède pas cette habilitation : demandez à l'Administrateur Laboratoire de contrôler votre rôle ou vos délégations (Admin Lab)."
+    },
+    {
+      "key": "app:ui:variations",
+      "source_type": "app_ui_catalog",
+      "title": "Écran « Variations » — où le trouver et qui y a accès",
+      "legal_reference": "Guide SANAD — Catalogue des écrans",
+      "section_label": "Navigation \u0026 Écrans",
+      "domain_module": "variations",
+      "visibility_scope": "all",
+      "required_permissions": [
+        "DOSSIER_VIEW"
+      ],
+      "content": "Module « Variations » 🔄 du menu latéral.\nRôle de l'écran : Variations \u0026 Modifications Post-AMM (LD-DEPP07/V01).\nAccès : visible uniquement si votre profil possède la permission DOSSIER_VIEW (Consultation des dossiers réglementaires).\nSi ce module n'apparaît pas dans votre menu, votre rôle ne possède pas cette habilitation : demandez à l'Administrateur Laboratoire de contrôler votre rôle ou vos délégations (Admin Lab)."
+    }
+  ]
+}

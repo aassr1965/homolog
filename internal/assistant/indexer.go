@@ -28,6 +28,7 @@ type IndexStats struct {
 	RegulatoryPDFs  int `json:"regulatory_pdfs"`
 	GuideEntries    int `json:"guide_entries"`
 	IndexedWatchPDF int `json:"indexed_watch_pdfs"`
+	AppKnowledge    int `json:"app_knowledge"`
 	Errors          int `json:"errors"`
 }
 
@@ -41,13 +42,16 @@ func ReindexAll(ctx context.Context, pool *pgxpool.Pool) (*IndexStats, error) {
 
 	// 1. Indexation des fiches opératoires et synthèses SLA/Redevances embarquées
 	for _, entry := range BuiltinGuideEntries {
-		if err := upsertChunksForSource(ctx, pool, entry.SourceType, entry.Key, nil, entry.Title, entry.LegalReference, entry.SectionLabel, entry.Content); err != nil {
+		if err := upsertChunksForSource(ctx, pool, entry.SourceType, entry.Key, nil, entry.Title, entry.LegalReference, entry.SectionLabel, entry.Content, chunkMeta{}); err != nil {
 			log.Printf("[SanadAssistant] Erreur indexation guide %s: %v", entry.Key, err)
 			stats.Errors++
 		} else {
 			stats.GuideEntries++
 		}
 	}
+
+	// 1bis. Base fonctionnelle dérivée du code (catalogue UI, règles métier/RBAC, procédures OQ/PQ)
+	indexAppKnowledge(ctx, pool, stats)
 
 	// 2. Indexation dynamique des PDF officiels de la Base Juridique Globale (regulatory_watch_items + regulatory_watch_documents)
 	rows, err := pool.Query(ctx, `
@@ -117,7 +121,7 @@ func ReindexAll(ctx context.Context, pool *pgxpool.Pool) (*IndexStats, error) {
 		}
 		watchID := wd.ID
 		sourceKey := "watch:" + wd.ID.String()
-		if err := upsertChunksForSource(ctx, pool, "regulatory_pdf", sourceKey, &watchID, wd.Title, wd.LegalRef, wd.Category, fullText); err != nil {
+		if err := upsertChunksForSource(ctx, pool, "regulatory_pdf", sourceKey, &watchID, wd.Title, wd.LegalRef, wd.Category, fullText, chunkMeta{}); err != nil {
 			log.Printf("[SanadAssistant] Erreur indexation PDF %s (%s): %v", wd.LegalRef, wd.FileName, err)
 			stats.Errors++
 		} else {
@@ -131,14 +135,73 @@ func ReindexAll(ctx context.Context, pool *pgxpool.Pool) (*IndexStats, error) {
 	return stats, nil
 }
 
-func upsertChunksForSource(ctx context.Context, pool *pgxpool.Pool, sourceType, sourceKey string, watchItemID *uuid.UUID, title, legalRef, sectionLabel, fullText string) error {
+// chunkMeta porte le cloisonnement d'une source (module UI, visibilité, permissions requises).
+// La valeur zéro correspond au comportement historique : visible par tous, sans module.
+type chunkMeta struct {
+	DomainModule        string
+	VisibilityScope     string
+	RequiredPermissions []string
+}
+
+func (m chunkMeta) scope() string {
+	if m.VisibilityScope == "" {
+		return "all"
+	}
+	return m.VisibilityScope
+}
+
+func (m chunkMeta) perms() []string {
+	if m.RequiredPermissions == nil {
+		return []string{}
+	}
+	return m.RequiredPermissions
+}
+
+// hashSuffix est vide pour la valeur zéro afin de ne pas ré-indexer les sources existantes.
+func (m chunkMeta) hashSuffix() string {
+	if m.DomainModule == "" && m.scope() == "all" && len(m.RequiredPermissions) == 0 {
+		return ""
+	}
+	return "|meta:" + m.DomainModule + "|" + m.scope() + "|" + strings.Join(m.RequiredPermissions, ",")
+}
+
+// indexAppKnowledge indexe la base fonctionnelle embarquée et purge les fiches obsolètes.
+func indexAppKnowledge(ctx context.Context, pool *pgxpool.Pool, stats *IndexStats) {
+	entries, err := AppKnowledgeEntries()
+	if err != nil {
+		log.Printf("[SanadAssistant] %v", err)
+		stats.Errors++
+		return
+	}
+	keys := make([]string, 0, len(entries))
+	for _, e := range entries {
+		keys = append(keys, e.Key)
+		meta := chunkMeta{DomainModule: e.DomainModule, VisibilityScope: e.VisibilityScope, RequiredPermissions: e.RequiredPermissions}
+		if err := upsertChunksForSource(ctx, pool, e.SourceType, e.Key, nil, e.Title, e.LegalReference, e.SectionLabel, e.Content, meta); err != nil {
+			log.Printf("[SanadAssistant] Erreur indexation fiche applicative %s: %v", e.Key, err)
+			stats.Errors++
+		} else {
+			stats.AppKnowledge++
+		}
+	}
+	// Purge idempotente des fiches applicatives qui n'existent plus dans le catalogue embarqué.
+	if _, err := pool.Exec(ctx, `
+		DELETE FROM assistant_knowledge_chunks
+		WHERE source_type = ANY($1) AND NOT (source_key = ANY($2))
+	`, appSourceTypes, keys); err != nil {
+		log.Printf("[SanadAssistant] Erreur purge des fiches applicatives obsolètes: %v", err)
+		stats.Errors++
+	}
+}
+
+func upsertChunksForSource(ctx context.Context, pool *pgxpool.Pool, sourceType, sourceKey string, watchItemID *uuid.UUID, title, legalRef, sectionLabel, fullText string, meta chunkMeta) error {
 	chunks := SplitIntoChunks(fullText, chunkTargetChars, chunkOverlapChars, maxChunksPerDoc)
 	if len(chunks) == 0 {
 		return nil
 	}
 
 	// Vérifier si le hash global du document a changé (via chunk 0 + count) pour éviter des écritures inutiles au démarrage
-	docHash := sha256Hex(title + "|" + legalRef + "|" + fullText)
+	docHash := sha256Hex(title + "|" + legalRef + "|" + fullText + meta.hashSuffix())
 	var existingCount int
 	var existingHash string
 	err := pool.QueryRow(ctx, `
@@ -167,9 +230,11 @@ func upsertChunksForSource(ctx context.Context, pool *pgxpool.Pool, sourceType, 
 		}
 		_, err := tx.Exec(ctx, `
 			INSERT INTO assistant_knowledge_chunks
-				(source_type, source_key, watch_item_id, title, legal_reference, section_label, chunk_index, content, content_hash, updated_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
-		`, sourceType, sourceKey, watchItemID, title, legalRef, sectionLabel, idx, chunkText, h)
+				(source_type, source_key, watch_item_id, title, legal_reference, section_label, chunk_index, content, content_hash, updated_at,
+				 domain_module, visibility_scope, required_permissions)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), $10, $11, $12)
+		`, sourceType, sourceKey, watchItemID, title, legalRef, sectionLabel, idx, chunkText, h,
+			meta.DomainModule, meta.scope(), meta.perms())
 		if err != nil {
 			return err
 		}

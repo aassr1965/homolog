@@ -29,9 +29,14 @@ type ChatTurn struct {
 
 // AskRequest représente une question utilisateur à Sanad Assistant.
 type AskRequest struct {
-	Question string     `json:"question"`
-	Scope    string     `json:"scope"`   // "all" | "regulatory" | "guide" | "fees_sla"
-	History  []ChatTurn `json:"history"` // jusqu'aux 8 derniers messages pour les questions de suivi
+	Question    string     `json:"question"`
+	Scope       string     `json:"scope"`        // "all" | "regulatory" | "guide" | "usage" | "fees_sla"
+	History     []ChatTurn `json:"history"`      // jusqu'aux 8 derniers messages pour les questions de suivi
+	CurrentView string     `json:"current_view"` // module UI actif (liste blanche) pour prioriser l'aide contextuelle
+
+	// Caller est renseigné exclusivement côté serveur depuis la session (jamais désérialisé).
+	// Absent = niveau de visibilité le plus restrictif.
+	Caller *CallerContext `json:"-"`
 }
 
 // AskResponse est la réponse structurée (Niveau 1 local ou Niveau 2 IA RAG).
@@ -53,6 +58,7 @@ type PublicStatus struct {
 	IndexedChunks  int    `json:"indexed_chunks"`
 	RegulatoryDocs int    `json:"regulatory_docs"`
 	GuideDocs      int    `json:"guide_docs"`
+	AppDocs        int    `json:"app_docs"`
 }
 
 // Service orchestre la recherche documentaire et la synthèse optionnelle LLM.
@@ -84,9 +90,10 @@ func (s *Service) GetPublicStatus(ctx context.Context) (*PublicStatus, error) {
 			SELECT
 				COUNT(*),
 				COUNT(DISTINCT CASE WHEN source_type = 'regulatory_pdf' THEN source_key END),
-				COUNT(DISTINCT CASE WHEN source_type <> 'regulatory_pdf' THEN source_key END)
+				COUNT(DISTINCT CASE WHEN source_type <> 'regulatory_pdf' AND source_type NOT LIKE 'app\_%' THEN source_key END),
+				COUNT(DISTINCT CASE WHEN source_type LIKE 'app\_%' THEN source_key END)
 			FROM assistant_knowledge_chunks
-		`).Scan(&st.IndexedChunks, &st.RegulatoryDocs, &st.GuideDocs)
+		`).Scan(&st.IndexedChunks, &st.RegulatoryDocs, &st.GuideDocs, &st.AppDocs)
 	}
 	return st, nil
 }
@@ -157,8 +164,9 @@ func (s *Service) Ask(ctx context.Context, req AskRequest) (*AskResponse, error)
 		limit = 6
 	}
 
+	view := NormalizeView(req.CurrentView)
 	searchQuestion := enrichSearchQueryWithHistory(question, req.History)
-	sources, totalChunks, err := s.searchChunks(ctx, searchQuestion, req.Scope, limit)
+	sources, totalChunks, err := s.searchChunks(ctx, searchQuestion, req.Scope, view, req.Caller, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -178,6 +186,9 @@ func (s *Service) Ask(ctx context.Context, req AskRequest) (*AskResponse, error)
 	// Si un fournisseur LLM (Gemini / OpenAI / Ollama) est configuré et actif -> Niveau 2 (RAG avec mémoire courte)
 	if cfg.Provider != ProviderLocal && (cfg.HasAPIKey || cfg.Provider == ProviderOllama) {
 		var ctxBuf strings.Builder
+		if label := ViewLabel(view); label != "" {
+			ctxBuf.WriteString("ÉCRAN ACTUEL DE L'UTILISATEUR : " + label + "\n\n")
+		}
 		for i, src := range sources {
 			ctxBuf.WriteString(fmt.Sprintf("--- SOURCE [%d] ---\nTitre : %s\nRéférence : %s\nCatégorie : %s\nExtrait :\n%s\n\n",
 				i+1, src.Title, src.LegalReference, src.SectionLabel, src.Excerpt))
@@ -201,7 +212,7 @@ func (s *Service) Ask(ctx context.Context, req AskRequest) (*AskResponse, error)
 	return resp, nil
 }
 
-func (s *Service) searchChunks(ctx context.Context, question, scope string, limit int) ([]SourceCitation, int, error) {
+func (s *Service) searchChunks(ctx context.Context, question, scope, view string, caller *CallerContext, limit int) ([]SourceCitation, int, error) {
 	if s.pool == nil {
 		return nil, 0, fmt.Errorf("base de données non disponible")
 	}
@@ -214,7 +225,9 @@ func (s *Service) searchChunks(ctx context.Context, question, scope string, limi
 	case "regulatory":
 		scopeClause = " AND source_type = 'regulatory_pdf' "
 	case "guide":
-		scopeClause = " AND source_type IN ('guide_sanad', 'sla', 'fee_schedule') "
+		scopeClause = " AND source_type IN ('guide_sanad', 'sla', 'fee_schedule', 'app_ui_catalog', 'app_rules_workflow', 'app_procedure_oq') "
+	case "usage":
+		scopeClause = " AND source_type IN ('guide_sanad', 'app_ui_catalog', 'app_rules_workflow', 'app_procedure_oq') "
 	case "fees_sla":
 		scopeClause = " AND source_type IN ('fee_schedule', 'sla', 'regulatory_pdf') "
 	}
@@ -248,7 +261,8 @@ func (s *Service) searchChunks(ctx context.Context, question, scope string, limi
 				ts_rank_cd(tsv_folded, q.pq_folded) * 1.0 +
 				CASE WHEN q.tq_relaxed IS NOT NULL THEN ts_rank_cd(tsv_folded, q.tq_relaxed) * 0.7 ELSE 0.0 END +
 				word_similarity($1, search_text_folded) * 1.2 +
-				CASE WHEN source_type IN ('guide_sanad', 'sla', 'fee_schedule') THEN 0.08 ELSE 0.0 END
+				CASE WHEN source_type IN ('guide_sanad', 'sla', 'fee_schedule', 'app_ui_catalog', 'app_rules_workflow', 'app_procedure_oq') THEN 0.08 ELSE 0.0 END +
+				CASE WHEN $4::text <> '' AND domain_module = $4::text THEN 0.35 ELSE 0.0 END
 			)::float8 AS score
 		FROM assistant_knowledge_chunks, q
 		WHERE (
@@ -257,12 +271,15 @@ func (s *Service) searchChunks(ctx context.Context, question, scope string, limi
 			OR tsv_folded @@ q.pq_folded
 			OR (q.tq_relaxed IS NOT NULL AND tsv_folded @@ q.tq_relaxed)
 			OR word_similarity($1, search_text_folded) >= 0.42
-		) ` + scopeClause + `
+		) ` + scopeClause + rbacClause(5, 6, 7) + `
 		ORDER BY score DESC, chunk_index ASC
 		LIMIT $3
 	`
 
-	rows, err := s.pool.Query(ctx, querySQL, expandedSearchText, relaxedQuery, limit*3)
+	scopes := caller.VisibleScopes()
+	perms := caller.PermissionList()
+	isSuper := caller.IsSuperAdmin()
+	rows, err := s.pool.Query(ctx, querySQL, expandedSearchText, relaxedQuery, limit*3, view, scopes, perms, isSuper)
 	if err != nil {
 		return nil, totalChunks, err
 	}
@@ -315,11 +332,11 @@ func (s *Service) searchChunks(ctx context.Context, question, scope string, limi
 				OR sanad_fold_text(content) LIKE $2
 				OR word_similarity($1, search_text_folded) >= 0.35
 				OR word_similarity($1, sanad_fold_text(left(content, 1000))) >= 0.38
-			) ` + scopeClause + `
+			) ` + scopeClause + rbacClause(4, 5, 6) + `
 			ORDER BY score DESC, chunk_index ASC
 			LIMIT $3
 		`
-		fRows, fErr := s.pool.Query(ctx, fallbackSQL, fuzzyTerm, likePattern, limit*2)
+		fRows, fErr := s.pool.Query(ctx, fallbackSQL, fuzzyTerm, likePattern, limit*2, scopes, perms, isSuper)
 		if fErr == nil {
 			defer fRows.Close()
 			for fRows.Next() {
@@ -340,6 +357,14 @@ func (s *Service) searchChunks(ctx context.Context, question, scope string, limi
 	}
 
 	return results, totalChunks, nil
+}
+
+// rbacClause génère le filtre de cloisonnement (niveau de visibilité + permissions requises).
+// Les numéros de paramètres sont fournis par l'appelant : visibilités ($scopes text[]),
+// permissions de la session ($perms text[]) et indicateur Super-Admin ($super bool).
+func rbacClause(scopes, perms, super int) string {
+	return fmt.Sprintf(` AND visibility_scope = ANY($%d::text[])
+		AND (cardinality(required_permissions) = 0 OR $%d::bool OR required_permissions && $%d::text[]) `, scopes, super, perms)
 }
 
 // FoldAccents supprime les accents latins et met en minuscules (aligné sur la fonction SQL sanad_fold_text).
@@ -386,6 +411,10 @@ type semanticRule struct {
 }
 
 var pharmaSemanticRules = []semanticRule{
+	{
+		triggers: []string{"bouton", "grise", "bloque", "impossible", "menu", "onglet", "ecran", "droit", "acces", "permission", "verrou", "visible", "apparait"},
+		add:      []string{"permission", "verrou", "module", "habilitation"},
+	},
 	{
 		triggers: []string{"coute", "cout", "tarif", "prix", "payer", "paiement", "frais", "montant", "dinar", "dzd", "tresor", "virement"},
 		add:      []string{"redevances", "bareme", "bordereau", "versement"},

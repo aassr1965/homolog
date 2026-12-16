@@ -7,6 +7,7 @@ import (
 
 	"homolog/internal/assistant"
 	"homolog/internal/audit"
+	"homolog/internal/auth"
 )
 
 // AssistantHandler expose les endpoints du Jalon 3.10 (« Sanad Assistant »).
@@ -47,12 +48,21 @@ func (h *AssistantHandler) Ask(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Requête JSON invalide"})
 		return
 	}
+	req.Caller = callerFromSession(GetSessionUser(r.Context()))
 	resp, err := h.service.Ask(r.Context(), req)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// callerFromSession construit le contexte de cloisonnement exclusivement depuis la session serveur.
+func callerFromSession(user *auth.SessionUser) *assistant.CallerContext {
+	if user == nil {
+		return nil
+	}
+	return &assistant.CallerContext{Role: user.Role, Permissions: user.Permissions}
 }
 
 // GetSuperAdminSettings retourne la configuration LLM (clé masquée) et les statistiques d'indexation.

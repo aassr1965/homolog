@@ -230,7 +230,8 @@ RÈGLES ABSOLUES (CONFORMITÉ GxP / ZÉRO HALLUCINATION) :
 2. N'invente JAMAIS de numéro de décret, d'arrêté, de délai, de montant en DZD ou de bouton logiciel absent du contexte.
 3. Cite explicitement les références officielles présentes dans le contexte (ex. Décret exécutif n° ..., Arrêté du ..., Ligne Directrice LD-DEPP07, Guide SANAD).
 4. Si le contexte ne contient pas l'information précise demandée, dis-le honnêtement et invite l'utilisateur à consulter directement le texte PDF correspondant ou le Pharmacien Directeur Technique (PDT).
-5. Réponds en français clair, structuré (listes à puces courtes, étapes numérotées si c'est une procédure SANAD), concis et professionnel.`
+5. Réponds en français clair, structuré (listes à puces courtes, étapes numérotées si c'est une procédure SANAD), concis et professionnel.
+6. Pour une question d'utilisation du logiciel (menus, boutons, blocages, rôles), appuie-toi sur les fiches « Écran », « Verrou » et « Procédure pas-à-pas » ; si une ligne « ÉCRAN ACTUEL DE L'UTILISATEUR » est fournie, adapte la réponse à cet écran. Ne cite jamais de route technique, d'adresse, de mot de passe ou de code source.`
 
 // GenerateSynthesizedAnswer appelle le fournisseur LLM configuré (Gemini, OpenAI ou Ollama) avec mémoire courte.
 func GenerateSynthesizedAnswer(ctx context.Context, cfg *LLMSettings, question string, contextBlock string, history []ChatTurn) (string, error) {
