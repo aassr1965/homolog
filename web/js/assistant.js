@@ -125,6 +125,30 @@
                     font-size: 12.5px;
                 }
             }
+            #${ASSISTANT_MODAL_ID} > .modal {
+                width: calc(100vw - 20px);
+                height: calc(100dvh - 20px);
+                max-width: calc(100vw - 20px);
+                max-height: calc(100dvh - 20px);
+                display: flex;
+                flex-direction: column;
+                box-sizing: border-box;
+            }
+            @media (max-width: 768px) {
+                #${ASSISTANT_MODAL_ID}.modal-overlay {
+                    align-items: center !important;
+                    justify-content: center !important;
+                    padding: 10px !important;
+                }
+                #${ASSISTANT_MODAL_ID} > .modal {
+                    width: calc(100vw - 20px) !important;
+                    height: calc(100dvh - 20px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important;
+                    max-width: calc(100vw - 20px) !important;
+                    max-height: calc(100dvh - 20px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important;
+                    border-radius: 12px !important;
+                    padding-bottom: 0 !important;
+                }
+            }
             .ast-scope-bar {
                 display: flex;
                 flex-wrap: wrap;
@@ -151,8 +175,7 @@
             }
             .ast-messages {
                 flex: 1 1 auto;
-                min-height: 220px;
-                max-height: 46dvh;
+                min-height: 0;
                 overflow-y: auto;
                 padding: 14px;
                 display: flex;
@@ -316,7 +339,7 @@
         });
 
         overlay.innerHTML = `
-            <div class="modal" style="width:720px;max-width:96vw;max-height:88dvh;display:flex;flex-direction:column;">
+            <div class="modal">
                 <div class="modal-header">
                     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;">
                         <span style="font-size:18px;">🤖</span>
