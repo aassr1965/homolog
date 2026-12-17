@@ -57,6 +57,17 @@
       "content": "Procédure pas-à-pas « Transferts Analytiques Locaux (Note 60-2026) \u0026 Stabilité DM/DMDIV (Note 62-2026) » (OQ-2026-05).\nÉtapes :\n1. Vérifier `3.2.R.2.TA` `[E]` sur un dossier CTD Fabrication Locale (`NF`/`MF`) et `DCE-09` dans la checklist 1er lot DCE.\n2. Vérifier `DM.T.4` `[E]` (*Études de stabilité DM/DMDIV temps réel, accélérée, après ouverture \u0026 transport*) sur un dossier DM."
     },
     {
+      "key": "app:oq:oq-asmf-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Portail Extranet Fournisseur API — Dépôt Boîte Noire Partie Fermée ASMF 3.2.S (Jalon 2.5) (OQ-ASMF-01)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "sys_admin",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Portail Extranet Fournisseur API — Dépôt Boîte Noire Partie Fermée ASMF 3.2.S (Jalon 2.5) » (OQ-ASMF-01).\nÉtapes :\n1. Connecté en `partenaire_fournisseur_api` affecté à un dossier CTD, ouvrir `🔐 Extranet / ASMF / QTA` → `🔐 Coffre ASMF 3.2.S (Boîte Noire)` et téléverser un fichier PDF Partie Fermée `3.2.S.2.2` avec référence ASMF et substance active.\n2. Vérifier la génération immédiate de l'empreinte `SHA-256`, du chiffrement au repos `AES-256-GCM` et du sceau cryptographique SANAD.\n3. Connecté en PDT (ou RA / Admin Labo), ouvrir le même dépôt : vérifier que le bouton `📜 Certificat` ouvre l'attestation d'intégrité SHA-256 (`HTTP 200`) tandis que toute tentative de téléchargement du fichier brut retourne `HTTP 403` et journalise `ASMF_BLACKBOX_ACCESS_BLOCKED`.\n4. Connecté en `auditeur_inspecteur` (évaluateur ANPP) ou fournisseur déposant : vérifier que le téléchargement du binaire réussit (`HTTP 200`) et journalise `ASMF_RESTRICTED_DOWNLOADED`."
+    },
+    {
       "key": "app:oq:oq-ast-01",
       "source_type": "app_procedure_oq",
       "title": "Procédure pas-à-pas : Ouverture \u0026 Interrogation de Sanad Assistant en Mode Local Hors-Ligne (Jalon 3.10) (OQ-AST-01)",
@@ -299,6 +310,17 @@
       "content": "Procédure pas-à-pas « Feature Flags Optionnels \u0026 Bascule Multi-Unités DT Groupe » (OQ-DT-GROUPE-01).\nObjectif : Vérifier le verrouillage des modules optionnels non souscrits (`eqms_enabled`, `ai_assistant_enabled`, `fts_enabled`) et la bascule de session du `directeur_technique` entre plusieurs unités de son Groupe.\nÉtapes :\n1. Sur une unité `core_rim` (`eqms_enabled = false`), tenter un appel [appel API interne] ➔ Vérifier le rejet HTTP `403 Forbidden`.\n2. Depuis la Console Super-Admin, accorder l'accès multi-unités à un `directeur_technique` via **« ⚖️ Habilitations DT Groupe »**.\n3. Se connecter avec ce `directeur_technique`, cliquer sur **« ⚖️ Unités Groupe »** dans la barre supérieure ➔ Vérifier l'affichage des KPIs consolidés (dossiers ouverts, alertes MV, signatures GED) et cliquer sur **« Basculer »** sur la seconde unité.\n4. Vérifier le rechargement du contexte sur l'unité cible et la présence de l'événement `DT_GROUPE_SWITCH_UNIT` dans l'Audit Trail SHA-256."
     },
     {
+      "key": "app:oq:oq-ext-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Cloisonnement Étanche des Consultants Externes \u0026 Expiration Automatique (Jalon 2.5) (OQ-EXT-01)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Cloisonnement Étanche des Consultants Externes \u0026 Expiration Automatique (Jalon 2.5) » (OQ-EXT-01).\nÉtapes :\n1. Connecté en PDT ou RA, ouvrir `🔐 Extranet / ASMF / QTA` → onglet `👤 Consultants \u0026 Accès`, sélectionner un dossier CTD et affecter un compte `consultant_externe` ou `partenaire_fournisseur_api` avec une date d'expiration contractuelle obligatoire.\n2. Connecté sous le compte externe affecté, vérifier qu'il ne voit que le dossier assigné (zéro accès à la GED transverse, à la recherche plein texte et aux dossiers non assignés) et que le fournisseur API ne visualise que les items `3.2.S`.\n3. En PDT, cliquer sur `Révoquer` (via `showConfirmModal`) ou définir `contract_expires_at` dans le passé : vérifier la coupure immédiate d'accès (`HTTP 403`) et l'enregistrement dans l'Audit Trail (`EXTERNAL_ACCESS_GRANTED`, `EXTERNAL_ACCESS_REVOKED`, `CONTRACT_EXPIRED_BLOCKED`)."
+    },
+    {
       "key": "app:oq:oq-onboard-01",
       "source_type": "app_procedure_oq",
       "title": "Procédure pas-à-pas : Demande d'Enregistrement Client (Plan \u0026 Options), Activation Super-Admin \u0026 Assistant 5 Étapes (OQ-ONBOARD-01)",
@@ -330,6 +352,17 @@
       "visibility_scope": "all",
       "required_permissions": [],
       "content": "Procédure pas-à-pas « Module Pharmacovigilance Complète (BPPV v2.0 — Arrêté du 10/09/2025) \u0026 Recette Cible Jalon 3.2 » (OQ-PV-BPPV-01).\nObjectif : Valider la conformité opérationnelle du module Pharmacovigilance Médicaments vis-à-vis du **Guide Algérien des BPPV v2.0 (Décembre 2025)** : gouvernance QPPV/RLPV, PSMF (7 sections + 9 Annexes + Logbook 5 ans), e-Reporting CNPM (`ICH E2B(R3)` XML, `MedDRA`, `IDMP`, `UCUM`, max 3 utilisateurs), moteur SLA (`15j/90j`, EUL `24h/7j/15j`, SUSAR `CIOMS` `7j+8j/15j`), Évènements zéro trimestriels, PGR (3 modèles CNPM), MMR/PPG, PBRER/PSUR (`20 sections + 7 annexes`), DSUR, Signaux (`≤45j`), PSE (`≤5j ouvrables`), DHPC (AR+FR), Triangle noir (`▼`), PASS, traçabilité biologiques/biosimilaires et Annexes officielles 1–5.\nÉtapes :\n1. **Socle actif (DVTIV \u0026 Veille) :** Depuis le Parapheur DT, générer `dvtiv_base_pdt_qppv.docx` et vérifier la détection automatique `PSMF / PSMF national` en GED `04_01_Pharmacovigilance`, le pré-rattachement à `EXP.PV.01` et la consultation hors-ligne du PDF `Guide Algérien BPPV v2` dans la Veille Juridique.\n2. **Gouvernance QPPV / RLPV \u0026 PSMF *(Lot 1 livré — Migration `056`, [appel API interne], `web/js/pv.js`)* :** Ouvrir l'onglet **🩺 Vigilance PV ➔ 👤 QPPV \u0026 PSMF**. Renseigner le QPPV/RLPV Algérie (résidence Algérie, astreinte 24/24) et tenter d'enregistrer **4 utilisateurs CNPM** ➔ vérifier le blocage `HTTP 400` (plafond légal max 3 utilisateurs e-Reporting CNPM). Enregistrer avec ≤ 3 utilisateurs, compléter le PSMF (7 sections + 9 Annexes A–I) avec un motif de mise à jour ➔ vérifier l'inscription automatique au **Logbook sur 5 ans** et cliquer sur **« 🖨️ Imprimer Résumé ANPP (ES-PV-03) »**.\n3. **ICSR, Anonymisation Loi 25-11, SLA \u0026 Export `ICH E2B(R3)` *(Lot 1 livré — [appel API interne])* :** Cliquer sur **« ➕ Déclarer un ICSR »**. Vérifier le rejet `HTTP 400` si un nom complet de patient est saisi en clair (`Loi 18-07 / Loi 25-11`) ou si un produit biologique est saisi sans numéro de lot. Saisir un ICSR grave valide (`DZ-PAT-009`, produit biologique + n° lot, MedDRA PT `10002198`, imputabilité `OMS-UMC` / `Méthode FR`) ➔ vérifier les 4 critères `ICH-E2D`, le calcul automatique du SLA (`15j` Post-AMM, `24h` EUL, `7j+8j` SUSAR CIOMS + MIPh ≤ 7j), exporter le XML **`ICH E2B(R3)` (`📄 E2B(R3)` / `ES-PV-01`)**, marquer soumis CNPM (`📤 CNPM`), vérifier l'annulation motivée sans suppression physique (conservation permanente), puis générer la déclaration trimestrielle **« 📋 Évènements Zéro » (`ES-PV-02`)**.\n4. **PGR, MMR/PPG, PBRER/PSUR \u0026 Signaux/PSE/DHPC *(Lot 2 livré — Migration `057`, [appel API interne], `web/js/pv.js`)* :** Dans **🩺 Vigilance PV**, ouvrir **🛡️ PGR / MMR / ▼** : vérifier le rejet `HTTP 400` pour un MMR avec diffusion `\u003c 60 j` ou un PPG `\u003e 30 j`, puis créer un PGR (modèle CNPM) avec PPG (`≤ 30 j` + `+3 mois`) et Triangle Noir `▼` (calcul auto `+5 ans`). Ouvrir **📅 PBRER / PSUR** : créer un PSUR `36 mois` et vérifier l'échéance `DLP + 90 j` et l'état imprimable **`ES-PV-04`**. Ouvrir **📡 Signaux / PSE / DHPC** : vérifier l'échéance Signal (`+45 j`), PSE (`+5 j ouvrables` algériens), le rejet d'une DHPC sans version arabe, puis imprimer la **DHPC bilingue AR+FR (`ES-PV-05`)**."
+    },
+    {
+      "key": "app:oq:oq-qta-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Tableau de Bord des Accords Techniques Qualité (QTA) \u0026 Alertes J-90 / J-30 (Jalon 2.5) (OQ-QTA-01)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Tableau de Bord des Accords Techniques Qualité (QTA) \u0026 Alertes J-90 / J-30 (Jalon 2.5) » (OQ-QTA-01).\nÉtapes :\n1. Connecté en PDT, RA ou QA, ouvrir `🔐 Extranet / ASMF / QTA` → `📋 Accords Qualité QTA (J-90)`.\n2. Enregistrer un QTA expirant dans 20 jours (alerte `J-30`), un QTA expirant dans 70 jours (`J-90`) et un QTA expiré.\n3. Vérifier les compteurs KPI (`QTA Actifs`, `Alerte J-90`, `Critique J-30`, `Expirés`), le filtrage par statut et l'isolation multi-tenant (refus d'accès par un consultant externe ou une autre organisation).\n4. Supprimer un QTA via `showConfirmModal` et vérifier la traçabilité (`QTA_CREATED`, `QTA_DELETED`) dans l'Audit Trail."
     },
     {
       "key": "app:oq:oq-saas-01",

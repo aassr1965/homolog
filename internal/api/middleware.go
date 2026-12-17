@@ -76,6 +76,8 @@ func AuthMiddleware(sm *auth.SessionManager) func(next http.Handler) http.Handle
 					http.Error(w, `{"error":"Session expirée","code":"SESSION_EXPIRED"}`, http.StatusUnauthorized)
 				case auth.ErrUserLocked:
 					http.Error(w, `{"error":"Compte temporairement verrouillé","code":"USER_LOCKED"}`, http.StatusForbidden)
+				case auth.ErrContractExpired:
+					http.Error(w, `{"error":"Votre accès externe (contrat consultant ou partenaire API) est expiré","code":"CONTRACT_EXPIRED"}`, http.StatusForbidden)
 				default:
 					http.Error(w, `{"error":"Session invalide ou révoquée"}`, http.StatusUnauthorized)
 				}

@@ -84,6 +84,7 @@ func main() {
 	var anppTemplateHandler *api.ANPPTemplateHandler
 	var encryptionHandler *api.EncryptionHandler
 	var assistantHandler *api.AssistantHandler
+	var extranetHandler *api.ExtranetHandler
 
 	db, err = database.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -217,6 +218,9 @@ func main() {
 		encryptionHandler = api.NewEncryptionHandler(db.Pool, encStorage, encKeyResolver, auditService, string(cfg.DeploymentMode))
 		assistantService := assistant.NewService(db.Pool, cfg.JWTSecret)
 		assistantHandler = api.NewAssistantHandler(assistantService, auditService)
+
+		extranetRepo := repository.NewExtranetRepository(db.Pool)
+		extranetHandler = api.NewExtranetHandler(extranetRepo, storageProvider, auditService)
 
 		// Indexation asynchrone de la base documentaire Sanad Assistant (Jalon 3.10 — 43 PDF officiels + Guides SANAD)
 		go func() {
@@ -735,6 +739,27 @@ func main() {
 
 				// Tableau comparatif standardisé ES-REG-04 (haute fidélité A4)
 				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/variations/{id}/comparative-table", variationHandler.GetComparativeTableHTML)
+			}
+
+			// Espace Sécurisé Consultants Externes, Extranet Fournisseur API (ASMF 3.2.S Black-Box) & Accords QTA (Jalon 2.5)
+			if extranetHandler != nil {
+				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/extranet/external-users", extranetHandler.ListExternalUsers)
+				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/dossiers/{id}/external-access", extranetHandler.ListDossierExternalAccess)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermDossierCreate, domain.PermRefEdit)).Post("/api/v1/dossiers/{id}/external-access", extranetHandler.GrantDossierExternalAccess)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermDossierCreate, domain.PermRefEdit)).Put("/api/v1/dossiers/{id}/external-access/{assignmentId}", extranetHandler.UpdateDossierExternalAccess)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermDossierCreate, domain.PermRefEdit)).Delete("/api/v1/dossiers/{id}/external-access/{assignmentId}", extranetHandler.RevokeDossierExternalAccess)
+
+				// Coffre Boîte Noire ASMF 3.2.S (Restricted Part)
+				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/extranet/asmf/deposits", extranetHandler.ListASMFDeposits)
+				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Post("/api/v1/extranet/asmf/deposits", extranetHandler.UploadASMFDeposit)
+				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/extranet/asmf/deposits/{id}/download", extranetHandler.DownloadASMFDeposit)
+				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/extranet/asmf/deposits/{id}/receipt", extranetHandler.GetASMFReceipt)
+
+				// Tableau de bord des Accords Techniques Qualité (QTA - Alertes J-90 / J-30)
+				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/qta", extranetHandler.ListQTAs)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermDossierCreate, domain.PermRefEdit, domain.PermDocDraftMaker)).Post("/api/v1/qta", extranetHandler.CreateQTA)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermDossierCreate, domain.PermRefEdit, domain.PermDocDraftMaker)).Put("/api/v1/qta/{id}", extranetHandler.UpdateQTA)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermDossierCreate, domain.PermRefEdit)).Delete("/api/v1/qta/{id}", extranetHandler.DeleteQTA)
 			}
 
 			// Dispositifs Médicaux : Homologation 6 sections, Recevabilité 13 points & Régularisation (Jalon 2.6 - Décret 20-324 / Arrêté 10 mai 2021)

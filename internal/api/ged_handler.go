@@ -50,9 +50,9 @@ func (h *GEDHandler) GetTaxonomy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Cloisonnement strict : Les consultants externes n'ont pas accès à la GED transverse d'entreprise (CDC 7.2.2)
-	if user.Role == string(domain.RoleConsultantExterne) {
-		writeJSONError(w, http.StatusForbidden, "Accès réglementaire refusé : Les consultants externes n'ont pas accès à la GED transverse de l'entreprise (CDC Section 7.2.2)")
+	// Cloisonnement strict : Les consultants externes et fournisseurs API n'ont pas accès à la GED transverse d'entreprise (CDC 7.2.2)
+	if user.Role == string(domain.RoleConsultantExterne) || user.Role == string(domain.RolePartenaireFournisseurAPI) {
+		writeJSONError(w, http.StatusForbidden, "Accès réglementaire refusé : Les tiers externes (consultants et fournisseurs API) n'ont pas accès à la GED transverse de l'entreprise (CDC Section 7.2.2)")
 		return
 	}
 
@@ -77,9 +77,9 @@ func (h *GEDHandler) ListDocuments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Cloisonnement strict : Les consultants externes n'ont pas accès à la GED transverse d'entreprise (CDC 7.2.2)
-	if user.Role == string(domain.RoleConsultantExterne) {
-		writeJSONError(w, http.StatusForbidden, "Accès réglementaire refusé : Les consultants externes n'ont pas accès à la GED transverse de l'entreprise (CDC Section 7.2.2)")
+	// Cloisonnement strict : Les consultants externes et fournisseurs API n'ont pas accès à la GED transverse d'entreprise (CDC 7.2.2)
+	if user.Role == string(domain.RoleConsultantExterne) || user.Role == string(domain.RolePartenaireFournisseurAPI) {
+		writeJSONError(w, http.StatusForbidden, "Accès réglementaire refusé : Les tiers externes (consultants et fournisseurs API) n'ont pas accès à la GED transverse de l'entreprise (CDC Section 7.2.2)")
 		return
 	}
 
@@ -144,8 +144,8 @@ func (h *GEDHandler) GetDocumentVersions(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	if user.Role == string(domain.RoleConsultantExterne) {
-		writeJSONError(w, http.StatusForbidden, "Accès restreint : un consultant externe ne peut pas consulter l'historique GED complet")
+	if user.Role == string(domain.RoleConsultantExterne) || user.Role == string(domain.RolePartenaireFournisseurAPI) {
+		writeJSONError(w, http.StatusForbidden, "Accès restreint : un tiers externe ne peut pas consulter l'historique GED complet")
 		return
 	}
 
@@ -1019,6 +1019,10 @@ func (h *GEDHandler) SearchFullText(w http.ResponseWriter, r *http.Request) {
 	user := GetSessionUser(r.Context())
 	if user == nil {
 		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
+		return
+	}
+	if user.Role == string(domain.RoleConsultantExterne) || user.Role == string(domain.RolePartenaireFournisseurAPI) {
+		writeJSONError(w, http.StatusForbidden, "Accès réglementaire refusé : recherche plein texte GED interdite aux tiers externes")
 		return
 	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))

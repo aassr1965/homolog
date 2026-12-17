@@ -68,34 +68,35 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		SELECT 
 			u.id, u.organization_id, u.email, u.password_hash, u.first_name, u.last_name,
 			u.role, u.totp_secret, u.totp_enabled, u.recovery_codes, u.failed_login_attempts,
-			u.locked_until, u.is_active, o.slug, o.legal_name
+			u.locked_until, u.is_active, u.contract_expires_at, o.slug, o.legal_name
 		FROM users u
 		JOIN organizations o ON u.organization_id = o.id
 		WHERE u.email = $1
 	`
 
 	var (
-		userID         uuid.UUID
-		orgID          uuid.UUID
-		dbEmail        string
-		passwordHash   string
-		firstName      string
-		lastName       string
-		role           string
-		totpSecret     *string
-		totpEnabled    bool
-		recoveryCodes  []string
-		failedAttempts int
-		lockedUntil    *time.Time
-		isActive       bool
-		orgSlug        string
-		orgName        string
+		userID            uuid.UUID
+		orgID             uuid.UUID
+		dbEmail           string
+		passwordHash      string
+		firstName         string
+		lastName          string
+		role              string
+		totpSecret        *string
+		totpEnabled       bool
+		recoveryCodes     []string
+		failedAttempts    int
+		lockedUntil       *time.Time
+		isActive          bool
+		contractExpiresAt *time.Time
+		orgSlug           string
+		orgName           string
 	)
 
 	err := h.pool.QueryRow(r.Context(), query, email).Scan(
 		&userID, &orgID, &dbEmail, &passwordHash, &firstName, &lastName,
 		&role, &totpSecret, &totpEnabled, &recoveryCodes, &failedAttempts,
-		&lockedUntil, &isActive, &orgSlug, &orgName,
+		&lockedUntil, &isActive, &contractExpiresAt, &orgSlug, &orgName,
 	)
 
 	if err != nil {
@@ -114,6 +115,16 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	// 1. Contrôle compte actif
 	if !isActive {
 		writeJSONError(w, http.StatusForbidden, "Ce compte utilisateur a été désactivé par l'administrateur")
+		return
+	}
+
+	// 1bis. Contrôle expiration contractuelle automatique (Consultants Externes & Fournisseurs API - Jalon 2.5)
+	if contractExpiresAt != nil && now.After(*contractExpiresAt) {
+		_ = h.logAuthEvent(r.Context(), orgID, &userID, email, role, audit.ActionContractExpiredBlocked, ip, userAgent, map[string]any{
+			"contract_expires_at": contractExpiresAt.Format(time.RFC3339),
+			"reason":              "contrat externe expiré",
+		})
+		writeJSONError(w, http.StatusForbidden, "Accès refusé : votre contrat d'accès externe a expiré. Veuillez contacter le Pharmacien Directeur Technique.")
 		return
 	}
 

@@ -399,7 +399,7 @@ func (r *DossierRepository) ListDossiers(ctx context.Context, orgID uuid.UUID, r
 		baseQuery += fmt.Sprintf(` AND d.id IN (
 			SELECT dossier_id FROM dossier_assignments WHERE user_id = $%d AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)
 			UNION
-			SELECT dossier_id FROM dossier_consultants WHERE user_id = $%d AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)
+			SELECT dossier_id FROM dossier_consultants WHERE user_id = $%d AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)
 		)`, argIdx, argIdx)
 		args = append(args, *restrictedUserID)
 		argIdx++
@@ -893,7 +893,41 @@ func (r *DossierRepository) GetDossierAssignment(ctx context.Context, dossierID,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrNotFound
+			// Fallback Jalon 2.5 : vérifier les affectations externes actives (dossier_consultants)
+			extQuery := `
+				SELECT
+					c.id, c.dossier_id, c.user_id, COALESCE(c.access_scope, 'consultant_cro'),
+					c.assigned_at, c.expires_at, COALESCE(c.notes, ''), c.created_at,
+					u.email, u.first_name, u.last_name, u.role
+				FROM dossier_consultants c
+				JOIN users u ON c.user_id = u.id
+				WHERE c.dossier_id = $1 AND c.user_id = $2
+				  AND c.revoked_at IS NULL
+				  AND (c.expires_at IS NULL OR c.expires_at > CURRENT_TIMESTAMP)
+				ORDER BY c.created_at DESC
+				LIMIT 1
+			`
+			var ext domain.DossierAssignment
+			var extNotes string
+			extErr := r.pool.QueryRow(ctx, extQuery, dossierID, userID).Scan(
+				&ext.ID, &ext.DossierID, &ext.UserID, &ext.RoleInDossier,
+				&ext.AssignedAt, &ext.ExpiresAt, &extNotes, &ext.CreatedAt,
+				&email, &fn, &ln, &role,
+			)
+			if extErr != nil {
+				if errors.Is(extErr, pgx.ErrNoRows) {
+					return nil, ErrNotFound
+				}
+				return nil, fmt.Errorf("erreur lecture affectation externe dossier: %w", extErr)
+			}
+			ext.Notes = &extNotes
+			ext.CanViewFinancials = false
+			ext.CanViewIndustrialSecret = false
+			ext.UserEmail = email
+			ext.UserFirstName = fn
+			ext.UserLastName = ln
+			ext.UserRole = role
+			return &ext, nil
 		}
 		return nil, fmt.Errorf("erreur lecture affectation dossier: %w", err)
 	}

@@ -58,6 +58,17 @@ const (
 	ActionDMCAPACreate              = "DM_CAPA_CREATE"
 	ActionDMCAPAVerifyVOE           = "DM_CAPA_VERIFY_VOE"
 	ActionDMCAPAClose               = "DM_CAPA_CLOSE"
+	ActionExternalAccessGranted     = "EXTERNAL_ACCESS_GRANTED"
+	ActionExternalAccessUpdated     = "EXTERNAL_ACCESS_UPDATED"
+	ActionExternalAccessRevoked     = "EXTERNAL_ACCESS_REVOKED"
+	ActionASMFRestrictedDeposited   = "ASMF_RESTRICTED_DEPOSITED"
+	ActionASMFRestrictedDownloaded  = "ASMF_RESTRICTED_DOWNLOADED"
+	ActionASMFBlackBoxBlocked       = "ASMF_BLACKBOX_ACCESS_BLOCKED"
+	ActionASMFReceiptViewed         = "ASMF_RECEIPT_VIEWED"
+	ActionQTACreated                = "QTA_CREATED"
+	ActionQTAUpdated                = "QTA_UPDATED"
+	ActionQTADeleted                = "QTA_DELETED"
+	ActionContractExpiredBlocked    = "CONTRACT_EXPIRED_BLOCKED"
 )
 
 // Entry représente les données à consigner dans l'Audit Trail

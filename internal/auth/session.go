@@ -20,6 +20,7 @@ var (
 	ErrSessionIdle     = errors.New("session verrouillée pour inactivité (dépassement du délai BPF de 15 min)")
 	ErrUserInactive    = errors.New("le compte utilisateur est désactivé")
 	ErrUserLocked      = errors.New("le compte utilisateur est temporairement verrouillé suite à plusieurs échecs de connexion")
+	ErrContractExpired = errors.New("le contrat d'accès externe ou partenaire API est expiré")
 )
 
 // SessionUser représente le contexte d'authentification injecté dans chaque requête
@@ -110,7 +111,7 @@ func (sm *SessionManager) ValidateSession(ctx context.Context, rawToken string) 
 		SELECT 
 			s.id, s.user_id, s.expires_at, s.last_activity_at,
 			COALESCE(s.active_organization_id, u.organization_id), u.email, u.first_name, u.last_name, u.role, 
-			u.totp_enabled, u.failed_login_attempts, u.locked_until, u.is_active,
+			u.totp_enabled, u.failed_login_attempts, u.locked_until, u.is_active, u.contract_expires_at,
 			COALESCE(u.permissions_version, 1),
 			o.slug, o.legal_name
 		FROM sessions s
@@ -120,28 +121,29 @@ func (sm *SessionManager) ValidateSession(ctx context.Context, rawToken string) 
 	`
 
 	var (
-		sessionID      uuid.UUID
-		userID         uuid.UUID
-		expiresAt      time.Time
-		lastActivityAt time.Time
-		orgID          uuid.UUID
-		email          string
-		firstName      string
-		lastName       string
-		role           string
-		totpEnabled    bool
-		failedAttempts int
-		lockedUntil    *time.Time
-		isActive       bool
-		permVersion    int
-		orgSlug        string
-		orgName        string
+		sessionID         uuid.UUID
+		userID            uuid.UUID
+		expiresAt         time.Time
+		lastActivityAt    time.Time
+		orgID             uuid.UUID
+		email             string
+		firstName         string
+		lastName          string
+		role              string
+		totpEnabled       bool
+		failedAttempts    int
+		lockedUntil       *time.Time
+		isActive          bool
+		contractExpiresAt *time.Time
+		permVersion       int
+		orgSlug           string
+		orgName           string
 	)
 
 	err := sm.pool.QueryRow(ctx, query, tokenHash).Scan(
 		&sessionID, &userID, &expiresAt, &lastActivityAt,
 		&orgID, &email, &firstName, &lastName, &role,
-		&totpEnabled, &failedAttempts, &lockedUntil, &isActive,
+		&totpEnabled, &failedAttempts, &lockedUntil, &isActive, &contractExpiresAt,
 		&permVersion,
 		&orgSlug, &orgName,
 	)
@@ -161,6 +163,12 @@ func (sm *SessionManager) ValidateSession(ctx context.Context, rawToken string) 
 	// 2. Contrôle verrouillage de sécurité
 	if lockedUntil != nil && lockedUntil.After(now) {
 		return nil, ErrUserLocked
+	}
+
+	// 2bis. Contrôle expiration contractuelle automatique (Consultants Externes & Fournisseurs API - Jalon 2.5)
+	if contractExpiresAt != nil && now.After(*contractExpiresAt) {
+		_ = sm.RevokeSession(ctx, rawToken)
+		return nil, ErrContractExpired
 	}
 
 	// 3. Contrôle expiration absolue de la session

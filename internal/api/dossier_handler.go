@@ -65,9 +65,10 @@ func (h *DossierHandler) ListDossiers(w http.ResponseWriter, r *http.Request) {
 	statusFilter := r.URL.Query().Get("status")
 
 	var restrictedUserID *uuid.UUID
-	// Principe du "Besoin d'en connaître" (Need-to-Know) : Les contributeurs opérationnels et consultants
+	// Principe du "Besoin d'en connaître" (Need-to-Know) : Les contributeurs opérationnels, consultants et partenaires API
 	// ne voient que les dossiers auxquels ils sont expressément affectés
 	if user.Role == string(domain.RoleConsultantExterne) ||
+		user.Role == string(domain.RolePartenaireFournisseurAPI) ||
 		user.Role == string(domain.RoleContributeurQualiteBPF) ||
 		user.Role == string(domain.RoleContributeurRDProd) {
 		restrictedUserID = &user.UserID
@@ -105,8 +106,9 @@ func (h *DossierHandler) GetDossier(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 1. Cloisonnement strict "Besoin d'en connaître" (Need-to-Know) pour les contributeurs et consultants
+	// 1. Cloisonnement strict "Besoin d'en connaître" (Need-to-Know) pour les contributeurs, consultants et partenaires API
 	isOperational := user.Role == string(domain.RoleConsultantExterne) ||
+		user.Role == string(domain.RolePartenaireFournisseurAPI) ||
 		user.Role == string(domain.RoleContributeurQualiteBPF) ||
 		user.Role == string(domain.RoleContributeurRDProd)
 
@@ -140,7 +142,17 @@ func (h *DossierHandler) GetDossier(w http.ResponseWriter, r *http.Request) {
 	// Les prestataires externes (CRO) sont masqués sauf habilitation expresse can_view_industrial_secret
 	canViewIndustrial := user.Role != string(domain.RoleConsultantExterne) || (assignment != nil && assignment.CanViewIndustrialSecret)
 
-	if dossier != nil {
+	// 3bis. Cloisonnement Extranet Fournisseur API (Jalon 2.5) : ne voit strictement que les items 3.2.S (Substance Active)
+	if dossier != nil && user.Role == string(domain.RolePartenaireFournisseurAPI) {
+		filtered := make([]domain.ChecklistItem, 0)
+		for _, item := range dossier.Items {
+			if strings.HasPrefix(strings.ToUpper(item.ItemCode), "3.2.S") || strings.EqualFold(item.SubModule, "3.2.S") {
+				filtered = append(filtered, item)
+			}
+		}
+		dossier.Items = filtered
+		dossier.ChecklistData = filtered
+	} else if dossier != nil {
 		for i := range dossier.Items {
 			secClass := dossier.Items[i].SecurityClassification
 			code := dossier.Items[i].ItemCode
