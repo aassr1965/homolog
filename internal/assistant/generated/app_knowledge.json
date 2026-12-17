@@ -244,6 +244,17 @@
       "content": "Procédure pas-à-pas « Vérification de l'alignement réglementaire Décret exécutif n° 21-82 (5ᵉ catégorie Exportation, parcours Fabrication en 2 étapes, baux notariés généralisés et Veille Juridique 9 Piliers). » (OQ-CORP-02).\nProfil requis : Pharmacien Directeur Technique.\nÉtapes :\n1. Ouvrir le module **Agréments Corporate (Décret 21-82)** et vérifier l'arborescence de gauche.\n   → Résultat attendu : Les 5 catégories officielles sont présentes : `Fabrication`, `Importation`, `Distribution`, `Exploitation`, et `🌍 Exportation Pharmaceutique (Art. 12)`.\n2. Cliquer sur `➕ Nouvelle Demande` et inspecter les sélecteurs **Catégorie** et **Nature de la Demande**.\n   → Résultat attendu : La catégorie `EXPORTATION` (`CNRC 702103/702106`) est sélectionnable. ; Les démarches Fabrication en 2 étapes (`Agrément Préalable de Réalisation` vs `Agrément d'Ouverture Définitive`) ainsi que `Décision d'Exercice PDT` et `Assistant` sont présentes.\n3. Créer une demande `EXPORTATION` (`AGREMENT_INITIAL`) et ouvrir sa checklist.\n   → Résultat attendu : Le formulaire est `eForm-MIPH-EXPORTATION`. ; La checklist génère **12 exigences unitaires bloquantes `[E]`** (1 pièce = 1 document : `EXT.ADM.01` Statuts, `EXT.ADM.02` CNRC 702103/702106, `EXT.ADM.03` Extrait de rôle, `EXT.ADM.04` CNAS/CASNOS, `EXT.ADM.06` Titre de propriété/bail notarié, `EXT.PDT.01` à `03` PDT, etc.).\n4. Ouvrir ou créer un dossier `IMPORTATION`, `DISTRIBUTION`, `EXPLOITATION` ou `FABRICATION (PREALABLE_REALISATION)` et vérifier la granularité des pièces.\n   → Résultat attendu : Chaque document (Statuts, CNRC, Extrait de rôle, CNAS/CASNOS, Bail notarié/Propriété, Diplôme PDT, CNOP, Contrat PDT) dispose de sa propre ligne unitaire (`15` pts Import, `13` pts Distribution, `11` pts Exploitation, `10` pts Préalable Fabrication).\n5. Ouvrir la modale **📜 Veille Juridique**.\n   → Résultat attendu : Le corpus affiche sans doublons les textes officiels des **9 Piliers** (Loi 18-11, Décret 21-82, Arrêtés 2021–2026, Décret 22-247 BPF, Décret 21-551, `LD-DEPP07/V01`, etc.)."
     },
     {
+      "key": "app:oq:oq-csv-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Revue \u0026 Approbation du Pack de Validation Logicielle CSV GAMP 5 / ISO 13485 Clause 4.1.6 (Jalon 2.13) (OQ-CSV-01)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Revue \u0026 Approbation du Pack de Validation Logicielle CSV GAMP 5 / ISO 13485 Clause 4.1.6 (Jalon 2.13) » (OQ-CSV-01).\nÉtapes :\n1. Ouvrir `docs/validation/PACK_VALIDATION_CSV_GAMP5_ISO13485.md` et vérifier la présence des 6 chapitres opposables : URS, FS/DS + déclaration ISO 13485 Clause 4.1.6, Plan IQ/OQ/PQ, Matrice de Traçabilité RTM, Analyse FMEA GAMP 5 et Politique Change Control.\n2. Exécuter `scripts/verify.ps1` et vérifier que les 5 contrôles (`gofmt`, `go vet`, JS syntax, `go test ./...`, `go build`) réussissent à 100 %."
+    },
+    {
       "key": "app:oq:oq-dce-02",
       "source_type": "app_procedure_oq",
       "title": "Procédure pas-à-pas : Atelier DCE : Calculateur Fr-DCE02-F/V01, Référentiel LCQ, Checklist 1er Lot vs Routine \u0026 Bordereau ES-REG-05 (OQ-DCE-02)",
@@ -352,6 +363,28 @@
       "visibility_scope": "super_admin",
       "required_permissions": [],
       "content": "Procédure pas-à-pas « Demande d'Enregistrement Client (Plan \u0026 Options), Activation Super-Admin \u0026 Assistant 5 Étapes » (OQ-ONBOARD-01).\nObjectif : Vérifier qu'un prospect peut soumettre une demande d'enregistrement avec choix du forfait, cycle, mode et options sans auto-activation, que le Super-Admin l'active en 1 clic avec récapitulatif copiable (et email SMTP optionnel), et que l'Admin Labo dispose de l'assistant guidé non-bloquant en 5 étapes à sa connexion.\nÉtapes :\n1. Ouvrir la vitrine (`/`) puis cliquer sur **« Demander un enregistrement »** dans le Hero (ou **« Choisir ce plan \u0026 s'enregistrer »** sur une offre, ou **« 📝 Nouveau laboratoire ? Demander un enregistrement »** sur la page de login `/app`).\n2. Vérifier que le formulaire affiche le type `onboarding`, les sélecteurs **Forfait / Cycle / Mode** et les **4 options à la carte**, sans aucun prix public affiché (mention *« Sur devis »*) et sans champ d'agrément MIPH obligatoire. Soumettre la demande ➔ Vérifier le toast de confirmation précisant l'activation par le Super-Admin.\n3. Se connecter en tant que `[adresse e-mail]` (`/app`) ➔ Vérifier le badge rouge sur **« 📣 Leads Vitrine \u0026 Demandes »** et la ligne d'alerte **`🔴 NOUVEAU`** sur le Tableau de Bord. Ouvrir **« 📣 Leads Vitrine \u0026 Demandes »**, vérifier l'affichage du badge `📝 Enregistrement`, du plan et des options demandées. Cliquer sur **« 📄 Devis DZD »**, saisir le montant HT et valider ➔ Vérifier la génération du devis **PDF A4** `DEV-YYYY-...` conforme à la réglementation algérienne (RC, NIF, NIS, AI, RIB, HT, TVA 19 %, TTC, arrêté en toutes lettres, art. 258 timbre) via `/quote/render`, le passage au statut `quote_sent`, puis `quote_accepted` après accord client. Cliquer enfin sur **« ✅ Activer »** ➔ Vérifier le pré-remplissage de la modale Compte Groupe + Options + montant du devis, puis l'enchaînement sur **« Provisionner une Unité »** et l'affichage final du récapitulatif **copiable** des accès (URL, Email, Mot de passe) et du statut SMTP.\n4. Se connecter avec le compte `admin_laboratoire` nouvellement activé ➔ Vérifier l'apparition de la modale déplaçable/redimensionnable **« 🚀 Assistant de Démarrage Laboratoire »** (5 étapes : Établissement/Projet MIPH, 2FA TOTP, Équipe RBAC/PDT, 1er Produit/DM, 1er Document GED) et du bouton `🚀 Démarrage (X/5)` dans l'en-tête."
+    },
+    {
+      "key": "app:oq:oq-pkg-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Vérification Signature Ed25519 \u0026 Vue Comparative (Diff) d'un Paquet `.pkg` Hors-Ligne (Jalon 2.10) (OQ-PKG-01)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Vérification Signature Ed25519 \u0026 Vue Comparative (Diff) d'un Paquet `.pkg` Hors-Ligne (Jalon 2.10) » (OQ-PKG-01).\nÉtapes :\n1. Connecté en PDT ou Administrateur, ouvrir `📦 Mises à jour .pkg` et télécharger un paquet signé de test (`⬇️ Télécharger un .pkg de test signé Ed25519`).\n2. Importer le fichier `.pkg` puis cliquer sur `🔍 Vérifier Signature \u0026 Voir le Diff` : vérifier le bandeau vert `✅ Signature Ed25519 Authentifiée`, l'empreinte SHA-256 et le tableau Diff (`+ AJOUTÉ`, `~ MODIFIÉ`, `INCHANGÉ`).\n3. Altérer un caractère dans le fichier `.pkg` et relancer l'analyse : vérifier le bandeau rouge `❌ Signature Invalide — Déploiement Bloqué` et l'absence du bouton de déploiement."
+    },
+    {
+      "key": "app:oq:oq-pkg-02",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Déploiement à Chaud sans Redémarrage d'un Paquet `.pkg` Signé (Jalon 2.10) (OQ-PKG-02)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Déploiement à Chaud sans Redémarrage d'un Paquet `.pkg` Signé (Jalon 2.10) » (OQ-PKG-02).\nÉtapes :\n1. Sur un paquet `.pkg` authentifié en vue Diff, cliquer sur `🚀 Appliquer sans redémarrage` et confirmer via `showConfirmModal`.\n2. Vérifier l'apparition immédiate du paquet dans `📜 Historique des Paquets .pkg Déployés`, l'incrément de `Modèles actifs à chaud` sans redémarrage serveur et l'entrée `REG_PACKAGE_APPLIED` dans l'Audit Trail SHA-256.\n3. Vérifier qu'un compte non-administrateur (`auditeur_inspecteur`, `consultant_externe`) est bloqué (`HTTP 403`)."
     },
     {
       "key": "app:oq:oq-portal-01",

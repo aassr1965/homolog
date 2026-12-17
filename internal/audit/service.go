@@ -74,6 +74,9 @@ const (
 	ActionInspectionRoomRevoked     = "INSPECTION_ROOM_REVOKED"
 	ActionInspectionRoomAccessed    = "INSPECTION_ROOM_ACCESSED"
 	ActionInspectionPackExported    = "INSPECTION_PACK_EXPORTED"
+	ActionRegPackagePreviewed       = "REG_PACKAGE_PREVIEWED"
+	ActionRegPackageApplied         = "REG_PACKAGE_APPLIED"
+	ActionRegPackageRejected        = "REG_PACKAGE_REJECTED"
 )
 
 // Entry représente les données à consigner dans l'Audit Trail

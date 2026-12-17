@@ -488,6 +488,7 @@
                 <button class="btn-pill" id="tb-btn-export" onclick="simulateExportZip()">📦 Exporter Dossier CTD (ZIP)</button>
                 <button class="btn-pill" id="tb-btn-extranet-asmf" onclick="openExtranetASMFModal()" title="Espace Consultants Externes, Coffre ASMF 3.2.S (Boîte Noire) &amp; Accords Qualité QTA">🔐 Extranet / ASMF / QTA</button>
                 <button class="btn-pill" id="tb-btn-inspection-room" onclick="openInspectionRoomModal()" title="Salle d'Inspection Virtuelle &amp; Mode Inspection ANPP (48h + Pack 1-Clic SHA-256)">🏛️ Salle d'Inspection</button>
+                <button class="btn-pill" id="tb-btn-reg-pkg" onclick="openRegPackagesModal()" title="Mises à Jour Réglementaires Hors-Ligne (.pkg Signés Ed25519 + Diff)">📦 Mises à jour .pkg</button>
                 <button class="btn-pill" onclick="openAuditModal()">🛡️ Audit Trail</button>
                 <button class="btn-pill" onclick="togglePreviewPane()" title="Afficher/Masquer le volet d'aperçu (Alt+P)">
                     👁️ <span id="txt-toggle-preview">Volet Aperçu (Alt+P)</span>
@@ -5673,6 +5674,28 @@
         </div>
     </div>
 
+    <!-- Modal Jalon 2.10 : Mises à Jour Réglementaires Hors-Ligne (.pkg Signés Ed25519) -->
+    <div class="modal-overlay" id="modal-reg-packages" onclick="if(event.target === this) closeModal('modal-reg-packages')">
+        <div class="modal modal-lg" style="width:940px; max-width:calc(100vw - 20px); max-height:88dvh; display:flex; flex-direction:column;">
+            <div class="modal-header" style="border-bottom:2px solid #0f766e; background:rgba(15,118,110,0.06);">
+                <div class="modal-title" style="display:flex; align-items:center; gap:8px;">
+                    <span style="font-size:20px;">📦</span>
+                    <div>
+                        <span style="color:var(--text-main); font-weight:800; font-size:14px;">Mises à Jour Réglementaires Hors-Ligne (.pkg Signés Ed25519)</span>
+                        <div style="font-size:11px; color:var(--text-dim);">Vérification cryptographique Ed25519, vue comparative (Diff) &amp; déploiement à chaud sans redémarrage</div>
+                    </div>
+                </div>
+                <button class="close-btn" onclick="closeModal('modal-reg-packages')">✕</button>
+            </div>
+            <div class="modal-body" id="reg-packages-body" style="padding:16px; overflow-y:auto; flex:1;">
+                <!-- Rempli dynamiquement par reg_packages.js -->
+            </div>
+            <div class="modal-footer" style="padding:10px 16px; border-top:1px solid var(--border-color); display:flex; justify-content:flex-end; gap:8px;">
+                <button type="button" class="btn-pill" onclick="closeModal('modal-reg-packages')">Fermer</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Scripts applicatifs modulaires (Zéro dépendance externe) -->
     <script src="/js/app.js?v=2026.12.12.1"></script>
     <script src="/js/auth.js?v=2026.12.02.1"></script>
@@ -5699,6 +5722,7 @@
     <script src="/js/demo_guard.js?v=2026.12.14.1"></script>
     <script src="/js/extranet_asmf.js?v=2026.12.17.1"></script>
     <script src="/js/inspection_room.js?v=2026.12.17.1"></script>
+    <script src="/js/reg_packages.js?v=2026.12.17.1"></script>
     <script src="/js/assistant.js?v=2026.12.15.4"></script>
 </body>
 </html>

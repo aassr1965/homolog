@@ -86,6 +86,7 @@ func main() {
 	var assistantHandler *api.AssistantHandler
 	var extranetHandler *api.ExtranetHandler
 	var inspectionRoomHandler *api.InspectionRoomHandler
+	var regPackageHandler *api.RegPackageHandler
 
 	db, err = database.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -225,6 +226,8 @@ func main() {
 
 		inspectionRoomRepo := repository.NewInspectionRoomRepository(db.Pool)
 		inspectionRoomHandler = api.NewInspectionRoomHandler(inspectionRoomRepo, auditService)
+
+		regPackageHandler = api.NewRegPackageHandler(db.Pool, auditService, cfg.JWTSecret)
 
 		// Indexation asynchrone de la base documentaire Sanad Assistant (Jalon 3.10 — 43 PDF officiels + Guides SANAD)
 		go func() {
@@ -787,6 +790,14 @@ func main() {
 				protected.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermRefEdit)).Delete("/api/v1/inspection-room/sessions/{id}", inspectionRoomHandler.RevokeSession)
 				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/inspection-room/sessions/{id}/workspace", inspectionRoomHandler.GetWorkspace)
 				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/inspection-room/sessions/{id}/export-pack", inspectionRoomHandler.ExportInspectionPack)
+			}
+
+			// Mises à Jour Réglementaires Hors-Ligne (.pkg Signés Ed25519 - Jalon 2.10)
+			if regPackageHandler != nil {
+				protected.Get("/api/v1/system/reg-packages", regPackageHandler.ListPackages)
+				protected.Post("/api/v1/system/reg-packages/preview", regPackageHandler.PreviewPackage)
+				protected.Post("/api/v1/system/reg-packages/apply", regPackageHandler.ApplyPackage)
+				protected.Post("/api/v1/system/reg-packages/generate-sample", regPackageHandler.GenerateSampleSignedPackage)
 			}
 
 			// Dispositifs Médicaux : Homologation 6 sections, Recevabilité 13 points & Régularisation (Jalon 2.6 - Décret 20-324 / Arrêté 10 mai 2021)

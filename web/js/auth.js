@@ -754,6 +754,8 @@ const mockAuditTrail = [
                 if (tbPrimary) tbPrimary.style.display = 'none';
                 const tbExport = document.getElementById('tb-btn-export');
                 if (tbExport) tbExport.style.display = 'none';
+                const tbRegPkg = document.getElementById('tb-btn-reg-pkg');
+                if (tbRegPkg) tbRegPkg.style.display = 'none';
                 document.querySelectorAll('.btn-urgent, #btn-goto-address, #breadcrumb-display, #pvt-btn-wf').forEach(el => {
                     el.style.display = 'none';
                 });
