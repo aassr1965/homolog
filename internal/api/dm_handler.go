@@ -1,6 +1,8 @@
 package api
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -275,6 +277,10 @@ func (h *DMHandler) SealRecevabiliteEvaluation(w http.ResponseWriter, r *http.Re
 		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
 		return
 	}
+	if user.Role != string(domain.RoleDirecteurTechnique) && !user.HasPermission(string(domain.PermDocApprovePDT)) {
+		writeJSONError(w, http.StatusForbidden, "Garde-fou BPF : Seul le Pharmacien Directeur Technique (ou délégataire PDT) peut sceller l'évaluation de recevabilité DM")
+		return
+	}
 
 	idStr := chi.URLParam(r, "id")
 	dossierID, err := uuid.Parse(idStr)
@@ -308,8 +314,14 @@ func (h *DMHandler) SealRecevabiliteEvaluation(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	if strings.TrimSpace(eval.PDTSignatureSeal) != "" {
+		writeJSONError(w, http.StatusConflict, "Évaluation de recevabilité déjà scellée par le Pharmacien DT")
+		return
+	}
+
 	seal := eval.GenerateSeal(user.Email, req.DecisionMIPH)
-	hash := fmt.Sprintf("%x", time.Now().UnixNano())
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s|%s|%s|%s|%s", eval.ID, dossierID, seal, user.UserID, time.Now().UTC().Format(time.RFC3339Nano))))
+	hash := hex.EncodeToString(sum[:])
 
 	if err := h.dmRepo.SealRecevabiliteEvaluation(r.Context(), user.OrganizationID, eval.ID, user.UserID, seal, hash); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())

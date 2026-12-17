@@ -231,32 +231,44 @@ func (r *WorkflowRepository) GetDossierItems(ctx context.Context, dossierID uuid
 	return items, nil
 }
 
-// CheckoutItem verrouille une section CTD pour rédaction exclusive
+// CheckoutItem verrouille une section CTD pour rédaction exclusive (atomique, interdit sur section scellée v1.0)
 func (r *WorkflowRepository) CheckoutItem(ctx context.Context, orgID, itemID, userID uuid.UUID, userRole, reason string) (*domain.ChecklistItem, error) {
 	item, err := r.GetChecklistItemByID(ctx, orgID, itemID)
 	if err != nil {
 		return nil, err
 	}
 
+	if item.WorkflowStatus == domain.WorkflowStatusApprovedSealed {
+		return nil, fmt.Errorf("section déjà approuvée et scellée (%s) : modification interdite (21 CFR Part 11)", item.CurrentRevision)
+	}
 	if item.IsLocked && item.LockedBy != nil && *item.LockedBy != userID {
 		return nil, ErrSectionLocked
 	}
 
 	now := time.Now().UTC()
 	query := `
-		UPDATE dossier_checklist_items
+		UPDATE dossier_checklist_items dci
 		SET is_locked = TRUE,
 		    locked_by = $1,
 		    locked_at = $2,
 		    lock_reason = $3,
-		    workflow_status = CASE WHEN workflow_status = 'draft_pending' THEN 'drafting' ELSE workflow_status END,
+		    workflow_status = CASE WHEN dci.workflow_status = 'draft_pending' THEN 'drafting' ELSE dci.workflow_status END,
 		    maker_user_id = $1,
 		    updated_at = $2
-		WHERE id = $4
+		FROM dossiers d
+		WHERE dci.id = $4
+		  AND dci.dossier_id = d.id
+		  AND d.organization_id = $5
+		  AND d.is_locked_for_deposit = FALSE
+		  AND dci.workflow_status <> 'approved_sealed'
+		  AND (dci.is_locked = FALSE OR dci.locked_by = $1)
 	`
-	_, err = r.pool.Exec(ctx, query, userID, now, reason, itemID)
+	tag, err := r.pool.Exec(ctx, query, userID, now, reason, itemID, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("échec verrouillage checkout : %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, ErrSectionLocked
 	}
 
 	// Ajouter l'entrée dans l'audit trail de revue

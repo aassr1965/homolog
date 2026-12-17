@@ -343,8 +343,13 @@ func (r *FeeRepository) VerifyPaymentSlip1A4(
 		return nil, fmt.Errorf("lecture bordereau pour vérification échouée: %w", err)
 	}
 
-	// 2. Contrôle de concordance financière
+	if slip.Status == domain.PaymentStatusAnnule {
+		return nil, fmt.Errorf("impossible de vérifier un bordereau annulé")
+	}
+
+	// 2. Contrôle de concordance financière & SoD (Maker != Checker)
 	amountOK := slip.AmountDZD >= expectedAmount
+	sodPassed := slip.GeneratedBy == nil || *slip.GeneratedBy != verifierID
 
 	// 3. Contrôle de l'attestation de taux de change Banque d'Algérie
 	requiresFX := req.RequiresFXAttestation
@@ -413,7 +418,7 @@ func (r *FeeRepository) VerifyPaymentSlip1A4(
 			verified_at = $15,
 			verification_notes = $16,
 			amount_concordance_ok = $17,
-			sod_check_passed = TRUE,
+			sod_check_passed = $24,
 			status = $18,
 			payment_reference = $19,
 			paid_at = $20,
@@ -444,6 +449,7 @@ func (r *FeeRepository) VerifyPaymentSlip1A4(
 		now,
 		slipID,
 		orgID,
+		sodPassed,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("mise à jour vérification bordereau échouée: %w", err)

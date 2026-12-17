@@ -789,13 +789,27 @@
         }
 
         function simulateScan() {
-            alert("📱 Simulation Scan QR-Code ANPP :\n\n" +
-                  "URL résolue : https://homolog.dz/verify/e963a83f1402d7ba58c9...\n" +
-                  "Document : ES-REG-01 (Bordereau de Dépôt CTD)\n" +
-                  "Dossier : DOS-2026-PARAC-NF (Paracétamol 500mg)\n" +
-                  "Signataire : Dr. Yassine Benali (Directeur Technique)\n" +
-                  "Statut : OFFICIEL / SCELLÉ LE 15/11/2026 11:05:42 UTC+1\n" +
-                  "Résultat : Authenticité bit-à-bit 100% CONFORME ✅");
+            let ov = document.getElementById('qr-sim-modal');
+            if (!ov) {
+                ov = document.createElement('div');
+                ov.id = 'qr-sim-modal';
+                ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;z-index:9999;padding:12px;';
+                ov.innerHTML = `
+                    <div style="background:#fff;border-radius:10px;max-width:480px;width:100%;padding:18px 20px;box-shadow:0 20px 45px rgba(0,0,0,0.3);font-family:system-ui,sans-serif;font-size:13px;line-height:1.55;color:#0f172a;">
+                        <div style="font-weight:800;font-size:15px;margin-bottom:10px;color:#0369a1;">📱 Simulation Scan QR-Code ANPP</div>
+                        <div><strong>URL résolue :</strong> https://homolog.dz/verify/e963a83f1402d7ba58c9...</div>
+                        <div><strong>Document :</strong> ES-REG-01 (Bordereau de Dépôt CTD)</div>
+                        <div><strong>Dossier :</strong> DOS-2026-PARAC-NF (Paracétamol 500mg)</div>
+                        <div><strong>Signataire :</strong> Dr. Yassine Benali (Directeur Technique)</div>
+                        <div><strong>Statut :</strong> OFFICIEL / SCELLÉ LE 15/11/2026 11:05:42 UTC+1</div>
+                        <div style="margin-top:6px;color:#15803d;font-weight:700;">Résultat : Authenticité bit-à-bit 100% CONFORME ✅</div>
+                        <div style="margin-top:14px;text-align:right;">
+                            <button type="button" onclick="document.getElementById('qr-sim-modal').remove()" style="background:#0369a1;color:#fff;border:none;border-radius:6px;padding:7px 14px;font-weight:700;cursor:pointer;">Fermer</button>
+                        </div>
+                    </div>`;
+                ov.addEventListener('click', (e) => { if (e.target === ov) ov.remove(); });
+                document.body.appendChild(ov);
+            }
         }
     </script>
 

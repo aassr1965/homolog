@@ -113,21 +113,62 @@ func TestBPF_ALCOA_SHA256CryptographicSeal(t *testing.T) {
 		t.Fatalf("Scellement SHA-256 invalide : %s", entry.SHA256Hash)
 	}
 
-	// Recalcul indépendant du hash
+	// Recalcul indépendant du hash chaîné (prev_hash + séparateurs + champs complets)
+	var prevHash string
+	if err := db.Pool.QueryRow(ctx, `SELECT prev_hash FROM audit_logs WHERE id = $1`, entry.ID).Scan(&prevHash); err != nil {
+		t.Fatalf("Échec lecture prev_hash: %v", err)
+	}
 	detailsBytes, _ := json.Marshal(details)
 	hasher := sha256.New()
+	hasher.Write([]byte(prevHash))
+	hasher.Write([]byte("|"))
 	hasher.Write([]byte(entry.CreatedAt.Format(time.RFC3339Nano)))
+	hasher.Write([]byte("|"))
 	hasher.Write([]byte(orgID.String()))
+	hasher.Write([]byte("|"))
 	hasher.Write([]byte(userID.String()))
+	hasher.Write([]byte("|"))
+	hasher.Write([]byte("pdt@pharma.dz"))
+	hasher.Write([]byte("|"))
+	hasher.Write([]byte(string(domain.RoleDirecteurTechnique)))
+	hasher.Write([]byte("|"))
 	hasher.Write([]byte("LOT_RELEASE"))
+	hasher.Write([]byte("|"))
 	hasher.Write([]byte("batch"))
+	hasher.Write([]byte("|"))
 	hasher.Write([]byte("BATCH-2026-99"))
+	hasher.Write([]byte("|"))
 	hasher.Write(detailsBytes)
+	hasher.Write([]byte("|"))
 	hasher.Write([]byte("192.168.1.100"))
+	hasher.Write([]byte("|"))
+	hasher.Write([]byte(entry.Location))
 	expectedHash := hex.EncodeToString(hasher.Sum(nil))
 
 	if entry.SHA256Hash != expectedHash {
-		t.Fatalf("Empreinte SHA-256 non concordante !\nAttendu: %s\nObtenu:  %s", expectedHash, entry.SHA256Hash)
+		t.Fatalf("Empreinte SHA-256 chaînée non concordante !\nAttendu: %s\nObtenu:  %s", expectedHash, entry.SHA256Hash)
+	}
+
+	// Vérifier que l'entrée suivante chaîne bien sur entry.SHA256Hash
+	entry2, err := auditSvc.Log(ctx, &audit.Entry{
+		OrganizationID: orgID,
+		UserID:         &userID,
+		UserEmail:      "pdt@pharma.dz",
+		UserRole:       string(domain.RoleDirecteurTechnique),
+		Action:         "LOT_RELEASE_CHECK",
+		EntityType:     "batch",
+		EntityID:       "BATCH-2026-99",
+		IPAddress:      "192.168.1.100",
+	})
+	if err != nil {
+		t.Fatalf("Échec 2e trace audit: %v", err)
+	}
+	var prevHash2 string
+	if err := db.Pool.QueryRow(ctx, `SELECT prev_hash FROM audit_logs WHERE id = $1`, entry2.ID).Scan(&prevHash2); err != nil {
+		t.Fatalf("Échec lecture prev_hash 2: %v", err)
+	}
+	if prevHash2 != entry.SHA256Hash {
+		t.Fatalf("Chaînage SHA-256 rompu : prev_hash=%q, attendu=%q", prevHash2, entry.SHA256Hash)
 	}
 }
 

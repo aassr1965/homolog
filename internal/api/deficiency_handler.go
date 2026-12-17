@@ -275,6 +275,11 @@ func (h *DeficiencyHandler) UpdateDeficiencyTask(w http.ResponseWriter, r *http.
 		return
 	}
 
+	if task.Status == domain.DeficiencyTaskStatusValidatedDT {
+		writeJSONError(w, http.StatusConflict, "Tâche déjà visée et scellée par le Pharmacien DT (1.A.7) : modification interdite")
+		return
+	}
+
 	var req domain.UpdateDeficiencyTaskRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Corps JSON invalide")
@@ -282,6 +287,14 @@ func (h *DeficiencyHandler) UpdateDeficiencyTask(w http.ResponseWriter, r *http.
 	}
 
 	if req.Status != "" {
+		if req.Status == domain.DeficiencyTaskStatusValidatedDT {
+			writeJSONError(w, http.StatusForbidden, "Le passage au statut valide_dt relève exclusivement de la validation PDT (ValidateDeficiencyTaskDT)")
+			return
+		}
+		if req.Status != domain.DeficiencyTaskStatusPending && req.Status != domain.DeficiencyTaskStatusInProgress && req.Status != domain.DeficiencyTaskStatusAnswered {
+			writeJSONError(w, http.StatusBadRequest, "Statut de tâche de complément non autorisé")
+			return
+		}
 		task.Status = req.Status
 	}
 	if req.ResponseSummary != "" {

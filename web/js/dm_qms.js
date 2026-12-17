@@ -174,7 +174,7 @@ function renderDMQMSMateriovigilanceTable() {
             <div style="font-size:12px; font-weight:700;">Registre des Incidents de Matériovigilance (SLA 48h / 10j / 30j)</div>
             <button class="btn-pill" style="background:#dc2626; color:white; border:none;" onclick="openNewMVIncidentModal()">➕ Déclarer un Incident Matériovigilance</button>
         </div>
-        <div style="background:var(--bg-panel); border:1px solid var(--border-color); border-radius:6px; overflow:hidden;">
+        <div class="table-scroll-x" style="background:var(--bg-panel); border:1px solid var(--border-color); border-radius:6px;">
             <table style="width:100%; border-collapse:collapse; font-size:11px;">
                 <thead>
                     <tr style="background:var(--bg-sub); border-bottom:1px solid var(--border-color); text-align:left; font-size:10px; color:var(--text-muted); text-transform:uppercase;">
@@ -225,7 +225,7 @@ function renderDMQMSComplaintsTable() {
             <div style="font-size:12px; font-weight:700;">Registre des Réclamations Clients DM (Arbre de décision ISO 13485 Clause 8.2.2)</div>
             <button class="btn-pill" style="background:var(--accent-blue); color:white; border:none;" onclick="openNewDMComplaintModal()">➕ Enregistrer une Réclamation DM</button>
         </div>
-        <div style="background:var(--bg-panel); border:1px solid var(--border-color); border-radius:6px; overflow:hidden;">
+        <div class="table-scroll-x" style="background:var(--bg-panel); border:1px solid var(--border-color); border-radius:6px;">
             <table style="width:100%; border-collapse:collapse; font-size:11px;">
                 <thead>
                     <tr style="background:var(--bg-sub); border-bottom:1px solid var(--border-color); text-align:left; font-size:10px; color:var(--text-muted); text-transform:uppercase;">
@@ -275,7 +275,7 @@ function renderDMQMSMDFTable() {
             <div style="font-size:12px; font-weight:700;">Dossiers du Dispositif Médical — MDF / DMR / DHF (Clauses 4.2.3 &amp; 7.3.8)</div>
             <button class="btn-pill" style="background:var(--accent-blue); color:white; border:none;" onclick="openNewDMMDFModal()">➕ Nouveau Dossier MDF</button>
         </div>
-        <div style="background:var(--bg-panel); border:1px solid var(--border-color); border-radius:6px; overflow:hidden;">
+        <div class="table-scroll-x" style="background:var(--bg-panel); border:1px solid var(--border-color); border-radius:6px;">
             <table style="width:100%; border-collapse:collapse; font-size:11px;">
                 <thead>
                     <tr style="background:var(--bg-sub); border-bottom:1px solid var(--border-color); text-align:left; font-size:10px; color:var(--text-muted); text-transform:uppercase;">
@@ -326,7 +326,7 @@ function renderDMQMSCAPAsTable() {
             <div style="font-size:12px; font-weight:700;">Non-Conformités &amp; CAPA DM avec Vérification d'Efficacité Obligatoire (Clauses 8.3 &amp; 8.5)</div>
             <button class="btn-pill" style="background:#7c3aed; color:white; border:none;" onclick="openNewDMCAPAModal()">➕ Ouvrir une NC / CAPA DM</button>
         </div>
-        <div style="background:var(--bg-panel); border:1px solid var(--border-color); border-radius:6px; overflow:hidden;">
+        <div class="table-scroll-x" style="background:var(--bg-panel); border:1px solid var(--border-color); border-radius:6px;">
             <table style="width:100%; border-collapse:collapse; font-size:11px;">
                 <thead>
                     <tr style="background:var(--bg-sub); border-bottom:1px solid var(--border-color); text-align:left; font-size:10px; color:var(--text-muted); text-transform:uppercase;">
@@ -362,6 +362,10 @@ function openNewMVIncidentModal() {
 
 async function submitNewMVIncident(e) {
     e.preventDefault();
+    const form = e.target;
+    const submitBtn = form ? form.querySelector('button[type="submit"]') : null;
+    if (submitBtn && submitBtn.disabled) return;
+    if (submitBtn) submitBtn.disabled = true;
     const payload = {
         medical_device_id: document.getElementById('mv-device-select').value,
         lot_number: document.getElementById('mv-lot').value.trim(),
@@ -379,12 +383,17 @@ async function submitNewMVIncident(e) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
         });
-        if (!res.ok) throw new Error((await res.json()).error || 'Erreur création incident');
+        if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            throw new Error(errData.error || 'Erreur création incident');
+        }
         closeModal('modal-dm-qms-mv');
         showToast('Incident de matériovigilance enregistré avec compte à rebours SLA ANPP.', 'success');
         await loadDMISO13485Dashboard();
     } catch (err) {
         showToast(err.message, 'error');
+    } finally {
+        if (submitBtn) submitBtn.disabled = false;
     }
 }
 

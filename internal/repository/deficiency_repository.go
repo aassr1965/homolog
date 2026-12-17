@@ -263,12 +263,15 @@ func (r *DeficiencyRepository) ListLettersByDossier(ctx context.Context, orgID, 
 		}
 		letters = append(letters, l)
 	}
+	rows.Close()
 
-	// Charger les tâches pour chaque lettre
+	// Charger les tâches en batch unique (zéro N+1, zéro risque de deadlock pgxpool)
+	tasksByLetter, _ := r.listTasksByLettersBatch(ctx, orgID, letters)
 	for i := range letters {
-		tasks, err := r.ListTasksByLetter(ctx, orgID, letters[i].ID)
-		if err == nil {
+		if tasks, ok := tasksByLetter[letters[i].ID]; ok {
 			letters[i].Tasks = tasks
+		} else {
+			letters[i].Tasks = make([]domain.ANPPDeficiencyTask, 0)
 		}
 		letters[i].ComputeMetrics(now)
 	}
@@ -304,6 +307,7 @@ func (r *DeficiencyRepository) ListAllActiveDeficiencies(ctx context.Context, or
 		RecentLetters: make([]domain.ANPPDeficiencyLetter, 0),
 	}
 
+	letters := make([]domain.ANPPDeficiencyLetter, 0)
 	for rows.Next() {
 		var l domain.ANPPDeficiencyLetter
 		err := rows.Scan(
@@ -315,10 +319,18 @@ func (r *DeficiencyRepository) ListAllActiveDeficiencies(ctx context.Context, or
 		if err != nil {
 			return nil, fmt.Errorf("scan dashboard compléments échoué: %w", err)
 		}
+		letters = append(letters, l)
+	}
+	rows.Close()
 
-		tasks, err := r.ListTasksByLetter(ctx, orgID, l.ID)
-		if err == nil {
+	// Chargement batch unique des tâches après fermeture du curseur (élimine N+1 et deadlock pgxpool)
+	tasksByLetter, _ := r.listTasksByLettersBatch(ctx, orgID, letters)
+	for i := range letters {
+		l := letters[i]
+		if tasks, ok := tasksByLetter[l.ID]; ok {
 			l.Tasks = tasks
+		} else {
+			l.Tasks = make([]domain.ANPPDeficiencyTask, 0)
 		}
 		l.ComputeMetrics(now)
 
@@ -341,6 +353,64 @@ func (r *DeficiencyRepository) ListAllActiveDeficiencies(ctx context.Context, or
 	}
 
 	return summary, nil
+}
+
+// listTasksByLettersBatch charge en une seule requête SQL les tâches de toutes les lettres fournies.
+func (r *DeficiencyRepository) listTasksByLettersBatch(ctx context.Context, orgID string, letters []domain.ANPPDeficiencyLetter) (map[string][]domain.ANPPDeficiencyTask, error) {
+	result := make(map[string][]domain.ANPPDeficiencyTask, len(letters))
+	if len(letters) == 0 {
+		return result, nil
+	}
+	letterIDs := make([]string, 0, len(letters))
+	for _, l := range letters {
+		letterIDs = append(letterIDs, l.ID)
+	}
+	query := `
+		SELECT 
+			t.id, t.letter_id, t.dossier_id, t.organization_id,
+			t.question_number, t.question_text, COALESCE(t.module_target, 'General'),
+			COALESCE(t.priority, 'normale'), t.assigned_to,
+			COALESCE(TRIM(CONCAT(u_ass.first_name, ' ', u_ass.last_name)), '') AS assigned_user_name,
+			COALESCE(u_ass.role, '') AS assigned_user_role,
+			t.due_date, t.status,
+			t.response_document_id, COALESCE(doc_resp.title_fr, '') AS response_document_title,
+			COALESCE(t.response_summary, ''),
+			t.validated_by_dt_id, COALESCE(TRIM(CONCAT(u_dt.first_name, ' ', u_dt.last_name)), '') AS validated_by_name,
+			t.validated_at, t.created_at, t.updated_at
+		FROM anpp_deficiency_tasks t
+		LEFT JOIN users u_ass ON u_ass.id = t.assigned_to
+		LEFT JOIN users u_dt ON u_dt.id = t.validated_by_dt_id
+		LEFT JOIN ged_documents doc_resp ON doc_resp.id = t.response_document_id
+		WHERE t.letter_id::text = ANY($1) AND t.organization_id = $2
+		ORDER BY t.question_number ASC, t.created_at ASC
+	`
+	rows, err := r.pool.Query(ctx, query, letterIDs, orgID)
+	if err != nil {
+		return result, err
+	}
+	defer rows.Close()
+	now := time.Now().UTC()
+	for rows.Next() {
+		var t domain.ANPPDeficiencyTask
+		if err := rows.Scan(
+			&t.ID, &t.LetterID, &t.DossierID, &t.OrganizationID,
+			&t.QuestionNumber, &t.QuestionText, &t.ModuleTarget,
+			&t.Priority, &t.AssignedTo,
+			&t.AssignedUserName, &t.AssignedUserRole,
+			&t.DueDate, &t.Status,
+			&t.ResponseDocumentID, &t.ResponseDocumentTitle,
+			&t.ResponseSummary,
+			&t.ValidatedByDTID, &t.ValidatedByName,
+			&t.ValidatedAt, &t.CreatedAt, &t.UpdatedAt,
+		); err != nil {
+			continue
+		}
+		t.DaysRemaining, _ = domain.CalculateDeadlineAndUrgency(t.DueDate, now)
+		if t.LetterID != nil {
+			result[*t.LetterID] = append(result[*t.LetterID], t)
+		}
+	}
+	return result, nil
 }
 
 // GetTask récupère une tâche spécifique

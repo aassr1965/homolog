@@ -286,11 +286,16 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// Logout révoque la session et efface le cookie
+// Logout révoque la session, journalise AUTH_LOGOUT dans l'Audit Trail et efface le cookie
 func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	token := extractToken(r)
 	if token != "" {
 		user := GetSessionUser(r.Context())
+		if user == nil && h.sessionManager != nil {
+			if validated, err := h.sessionManager.ValidateSession(r.Context(), token); err == nil {
+				user = validated
+			}
+		}
 		if user != nil {
 			_ = h.logAuthEvent(r.Context(), user.OrganizationID, &user.UserID, user.Email, user.Role, audit.ActionAuthLogout, getClientIP(r), r.UserAgent(), nil)
 		}

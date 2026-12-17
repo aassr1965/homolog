@@ -85,7 +85,7 @@ func NewService(pool *pgxpool.Pool) *Service {
 	return &Service{pool: pool}
 }
 
-// Log consigne une action de manière immuable avec calcul d'empreinte SHA-256
+// Log consigne une action de manière immuable avec chaînage cryptographique SHA-256 séquentiel (prev_hash)
 func (s *Service) Log(ctx context.Context, entry *Entry) (*domain.AuditLog, error) {
 	now := time.Now().UTC()
 
@@ -94,35 +94,71 @@ func (s *Service) Log(ctx context.Context, entry *Entry) (*domain.AuditLog, erro
 		detailsJSON = []byte("{}")
 	}
 
-	// Calcul de l'empreinte cryptographique SHA-256 scellée
-	hasher := sha256.New()
-	hasher.Write([]byte(now.Format(time.RFC3339Nano)))
-	hasher.Write([]byte(entry.OrganizationID.String()))
-	if entry.UserID != nil {
-		hasher.Write([]byte(entry.UserID.String()))
-	}
-	hasher.Write([]byte(entry.Action))
-	hasher.Write([]byte(entry.EntityType))
-	hasher.Write([]byte(entry.EntityID))
-	hasher.Write(detailsJSON)
-	hasher.Write([]byte(entry.IPAddress))
-	sha256Hash := hex.EncodeToString(hasher.Sum(nil))
-
 	if entry.Location == "" {
 		entry.Location = ResolveLocation(entry.IPAddress, entry.UserAgent, entry.Details)
 	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("impossible de démarrer la transaction Audit Trail: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	// Verrou consultatif transactionnel par organisation : garantit une chaîne SHA-256 linéaire sans bifurcation sous concurrence
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('audit_chain:' || $1))`, entry.OrganizationID.String()); err != nil {
+		return nil, fmt.Errorf("impossible de verrouiller la chaîne Audit Trail: %w", err)
+	}
+
+	var prevHash string
+	_ = tx.QueryRow(ctx, `
+		SELECT sha256_hash FROM audit_logs
+		WHERE organization_id = $1
+		ORDER BY id DESC
+		LIMIT 1
+	`, entry.OrganizationID).Scan(&prevHash)
+
+	// Calcul de l'empreinte cryptographique SHA-256 chaînée (avec séparateurs explicites)
+	userIDStr := ""
+	if entry.UserID != nil {
+		userIDStr = entry.UserID.String()
+	}
+	hasher := sha256.New()
+	hasher.Write([]byte(prevHash))
+	hasher.Write([]byte("|"))
+	hasher.Write([]byte(now.Format(time.RFC3339Nano)))
+	hasher.Write([]byte("|"))
+	hasher.Write([]byte(entry.OrganizationID.String()))
+	hasher.Write([]byte("|"))
+	hasher.Write([]byte(userIDStr))
+	hasher.Write([]byte("|"))
+	hasher.Write([]byte(entry.UserEmail))
+	hasher.Write([]byte("|"))
+	hasher.Write([]byte(entry.UserRole))
+	hasher.Write([]byte("|"))
+	hasher.Write([]byte(entry.Action))
+	hasher.Write([]byte("|"))
+	hasher.Write([]byte(entry.EntityType))
+	hasher.Write([]byte("|"))
+	hasher.Write([]byte(entry.EntityID))
+	hasher.Write([]byte("|"))
+	hasher.Write(detailsJSON)
+	hasher.Write([]byte("|"))
+	hasher.Write([]byte(entry.IPAddress))
+	hasher.Write([]byte("|"))
+	hasher.Write([]byte(entry.Location))
+	sha256Hash := hex.EncodeToString(hasher.Sum(nil))
 
 	query := `
 		INSERT INTO audit_logs (
 			organization_id, user_id, user_email, user_role, action, 
 			entity_type, entity_id, details, ip_address, user_agent, 
-			location, sha256_hash, created_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+			location, prev_hash, sha256_hash, created_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 		RETURNING id
 	`
 
 	var id int64
-	err = s.pool.QueryRow(ctx, query,
+	err = tx.QueryRow(ctx, query,
 		entry.OrganizationID,
 		entry.UserID,
 		entry.UserEmail,
@@ -134,12 +170,17 @@ func (s *Service) Log(ctx context.Context, entry *Entry) (*domain.AuditLog, erro
 		entry.IPAddress,
 		entry.UserAgent,
 		entry.Location,
+		prevHash,
 		sha256Hash,
 		now,
 	).Scan(&id)
 
 	if err != nil {
 		return nil, fmt.Errorf("impossible d'écrire dans l'Audit Trail immuable: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("impossible de valider la transaction Audit Trail: %w", err)
 	}
 
 	return &domain.AuditLog{

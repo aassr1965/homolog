@@ -131,7 +131,14 @@ func (h *CorporateHandler) CreateApplication(w http.ResponseWriter, r *http.Requ
 	}
 
 	if strings.TrimSpace(req.ApplicationNumber) == "" {
-		req.ApplicationNumber = fmt.Sprintf("MIPH-%d-%s-%03d", time.Now().Year(), req.Category[:3], time.Now().Unix()%1000)
+		catPrefix := strings.ToUpper(strings.TrimSpace(string(req.Category)))
+		if len(catPrefix) > 3 {
+			catPrefix = catPrefix[:3]
+		}
+		if catPrefix == "" {
+			catPrefix = "COR"
+		}
+		req.ApplicationNumber = fmt.Sprintf("MIPH-%d-%s-%s", time.Now().Year(), catPrefix, strings.ToUpper(uuid.New().String()[:6]))
 	}
 
 	app := &domain.CorporateApplication{
@@ -303,6 +310,10 @@ func (h *CorporateHandler) SignPDT(w http.ResponseWriter, r *http.Request) {
 	user := GetSessionUser(r.Context())
 	if user == nil {
 		writeJSONError(w, http.StatusUnauthorized, "Non authentifié")
+		return
+	}
+	if user.Role != string(domain.RoleDirecteurTechnique) && !user.HasPermission(string(domain.PermDocApprovePDT)) {
+		writeJSONError(w, http.StatusForbidden, "Garde-fou BPF : Seul le Pharmacien Directeur Technique (1.A.7) peut apposer le visa d'agrément MIPH")
 		return
 	}
 

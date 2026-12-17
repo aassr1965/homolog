@@ -713,6 +713,10 @@ function openSealDTModal(varID) {
 
 async function submitSealVariationDT(event) {
     event.preventDefault();
+    const form = event.target;
+    const submitBtn = form ? form.querySelector('button[type="submit"]') : null;
+    if (submitBtn && submitBtn.disabled) return;
+
     const solemn = document.getElementById("seal-dt-solemn-check").checked;
     const notes = document.getElementById("seal-dt-notes").value.trim();
 
@@ -721,6 +725,7 @@ async function submitSealVariationDT(event) {
         return;
     }
 
+    if (submitBtn) submitBtn.disabled = true;
     try {
         const resp = await fetch(`/api/v1/variations/${currentSealVarID}/seal`, {
             method: 'POST',
@@ -732,7 +737,7 @@ async function submitSealVariationDT(event) {
         });
 
         if (!resp.ok) {
-            const err = await resp.json();
+            const err = await resp.json().catch(() => ({}));
             throw new Error(err.error || "Erreur scellement");
         }
 
@@ -747,6 +752,8 @@ async function submitSealVariationDT(event) {
 
     } catch (e) {
         showNotifyModal("Erreur", e.message, "❌");
+    } finally {
+        if (submitBtn) submitBtn.disabled = false;
     }
 }
 

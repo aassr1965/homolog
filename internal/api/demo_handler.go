@@ -235,12 +235,16 @@ func isBlockedDemoPath(method, path string, allowWrites bool) (bool, string) {
 		"/export",
 		"/sanad-export",
 		"/tabadol-package",
+		"/tabadol/package",
 		"/audit-logs/export",
 		"/official-form",
 		"/canevas",
 		"/download",
 		"/xml-e2b",
+		"/e2b-xml",
 		"/api/v1/templates/",
+		"/api/v1/master-templates",
+		"/api/v1/anpp-templates/",
 	}
 	for _, pat := range exportPatterns {
 		if strings.Contains(p, pat) {
@@ -251,9 +255,15 @@ func isBlockedDemoPath(method, path string, allowWrites bool) (bool, string) {
 		return true, "Téléchargement brut des Guidelines PDF désactivé en Mode Démo Protégée."
 	}
 
-	// 3. Protection du jeu de données vitrine contre les suppressions destructives
-	if !allowWrites && (method == http.MethodDelete || strings.Contains(p, "/withdraw") || strings.Contains(p, "/revoke")) {
-		return true, "Suppressions et révocations désactivées sur la sandbox vitrine partagée."
+	// 3. Protection du jeu de données vitrine contre les écritures / suppressions lorsque allow_writes=false
+	if !allowWrites {
+		isAllowedDemoPost := p == "/api/v1/auth/login" || p == "/api/v1/auth/logout" || p == "/api/v1/assistant/ask"
+		if (method == http.MethodPost || method == http.MethodPut || method == http.MethodPatch || method == http.MethodDelete) && !isAllowedDemoPost {
+			return true, "Modifications et suppressions désactivées sur la sandbox vitrine en lecture seule."
+		}
+		if strings.Contains(p, "/withdraw") || strings.Contains(p, "/revoke") {
+			return true, "Suppressions et révocations désactivées sur la sandbox vitrine partagée."
+		}
 	}
 
 	return false, ""

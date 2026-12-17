@@ -287,8 +287,10 @@ func matchesItemCodePrefix(code, prefix string) bool {
 }
 
 func checkItemApprovedSealed(items []ChecklistItem, rule GatingRule) *UnmetPrerequisite {
+	found := false
 	for _, it := range items {
 		if matchesItemCodePrefix(it.ItemCode, rule.RequiredItemPrefix) {
+			found = true
 			if it.WorkflowStatus != WorkflowStatusApprovedSealed {
 				return &UnmetPrerequisite{
 					RuleID:            rule.RuleID,
@@ -300,8 +302,10 @@ func checkItemApprovedSealed(items []ChecklistItem, rule GatingRule) *UnmetPrere
 					LegalRef:          rule.LegalRef,
 				}
 			}
-			return nil // Trouvé et conforme
 		}
+	}
+	if found {
+		return nil // Tous les items du préfixe sont approuvés & scellés
 	}
 	// Si la pièce requise n'existe pas du tout dans la checklist
 	return &UnmetPrerequisite{
@@ -329,7 +333,6 @@ func checkItemAtLeastStatus(items []ChecklistItem, rule GatingRule, minStatus Wo
 					LegalRef:          rule.LegalRef,
 				}
 			}
-			return nil
 		}
 	}
 	return nil
