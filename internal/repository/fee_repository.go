@@ -907,6 +907,9 @@ func (r *FeeRepository) GetCostConsolidationSummary(ctx context.Context, orgID s
 
 		var bv1Amt, bv2Amt, varAmt, paidAmt, commAmt float64
 		for _, s := range slips {
+			if s.Status == domain.PaymentStatusAnnule {
+				continue
+			}
 			commAmt += s.AmountDZD
 			if s.Status == "paye" || s.Status == "quittance_recue" {
 				paidAmt += s.AmountDZD

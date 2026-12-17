@@ -44,4 +44,9 @@ func TestConvertAmountDZDToWords(t *testing.T) {
 			t.Errorf("Montant %.2f AR doit contenir 'دينار جزائري', obtenu '%s'", tc.amount, ar)
 		}
 	}
+
+	frCents, _ := domain.ConvertAmountDZDToWords(100.29)
+	if !strings.Contains(strings.ToLower(frCents), "vingt-neuf centimes") {
+		t.Errorf("Arrondi centimes 100.29 incorrect: obtenu %q, attendu 'vingt-neuf centimes'", frCents)
+	}
 }

@@ -91,6 +91,8 @@ func (h *GEDHandler) ListDocuments(w http.ResponseWriter, r *http.Request) {
 	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
 	if limit <= 0 {
 		limit = 50
+	} else if limit > 200 {
+		limit = 200
 	}
 	if offset < 0 {
 		offset = 0
@@ -175,8 +177,9 @@ func (h *GEDHandler) CreateDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Limite de taille max (ex: 50 Mo pour un document BPF standard)
-	if err := r.ParseMultipartForm(50 << 20); err != nil {
+	// Limite HTTP stricte 55 Mo (anti DoS / OOM)
+	r.Body = http.MaxBytesReader(w, r.Body, 55<<20)
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Formulaire multipart invalide ou fichier trop volumineux")
 		return
 	}

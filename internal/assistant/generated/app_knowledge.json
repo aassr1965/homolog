@@ -398,6 +398,17 @@
       "content": "Procédure pas-à-pas « Intégrité Métier P1 — Chaînage Audit SHA-256 (`prev_hash`), Gating Complet, Mode Démo \u0026 Conformité UI `AGENTS.md` » (OQ-SEC-P1-01).\nÉtapes :\n1. **Audit Trail Chaîné (`Migration 070`)** : Effectuer 2 actions consécutives et une déconnexion (`Logout`) ➔ Vérifier que `AUTH_LOGOUT` est enregistré dans `audit_logs` et que chaque nouvelle entrée porte `prev_hash` égal au `sha256_hash` de l'entrée précédente de la même organisation.\n2. **Machines à États \u0026 Gating** : Tenter un `Check-out` sur une section `approved_sealed` (`v1.0`) ou passer une tâche de complément en `valide_dt` hors validation PDT ➔ Vérifier le rejet ; vérifier qu'une rubrique `3.2.P.8.2` en brouillon maintient le verrou sur le RCP `1.P.1` même si `3.2.P.8.1` est scellé.\n3. **Mode Démo Protégée** : En session démo `allow_writes=false`, vérifier le blocage (`403`) des routes `/tabadol/package`, `/e2b-xml`, [appel API interne] et des mutations `POST`/`PUT`.\n4. **Ergonomie `AGENTS.md` (§4, §5, §6)** : Vérifier que les 9 modales Variations/DM/Paramètres (`.modal.modal-card`) sont déplaçables et redimensionnables sur desktop, que les modales Gabarits ANPP et tableaux CAPA DM ne débordent pas à `360px`, et qu'aucun `alert` natif ne subsiste dans les modèles de rapports.\nCritère de validation : **Chaînage `prev_hash` séquentiel sans bifurcation ; `AUTH_LOGOUT` tracé ; zéro contournement d'état/gating ; zéro boîte native navigateur dans `web/` ; toutes les modales déplaçables et redimensionnables (ALCOA+ : Complete / Consistent / Enduring).**"
     },
     {
+      "key": "app:oq:oq-sec-p2-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Durcissement Structurel P2 — En-têtes HSTS/CSP/CORS, Confinement CAS, Anti-CRLF SMTP, Pagination Bornée \u0026 ARIA (OQ-SEC-P2-01)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Durcissement Structurel P2 — En-têtes HSTS/CSP/CORS, Confinement CAS, Anti-CRLF SMTP, Pagination Bornée \u0026 ARIA » (OQ-SEC-P2-01).\nÉtapes :\n1. **En-têtes HTTP \u0026 RBAC Facturation** : Vérifier la présence de `Strict-Transport-Security` sous HTTPS/prod, `frame-ancestors 'self'` dans la CSP, et le refus (`403`) d'un consultant externe sur [appel API interne] et [appel API interne].\n2. **Confinement Stockage \u0026 Uploads** : Vérifier le rejet d'un chemin hors `baseDir` dans `LocalCASStorage.Open`/`Delete` et l'application de `MaxBytesReader` (55 Mo) + plafond de pagination (`limit \u003c= 200`) sur la GED.\n3. **SMTP \u0026 Précision Financière** : Vérifier le rejet d'en-têtes CRLF dans `SendOptionalEmail`, l'exactitude de `ConvertAmountDZDToWords(100.29)` (*vingt-neuf centimes*) et l'exclusion des bordereaux `annule` de la consolidation.\n4. **UI \u0026 Accessibilité** : Vérifier `100dvh` sur le cockpit et `/gate`, la police `16px` anti-zoom iOS sur `#gate-passcode`, et la présence automatique de `role=\"dialog\"` + `aria-modal=\"true\"` à l'ouverture des modales.\nCritère de validation : **Durcissement prod complet ; confinement CAS vérifié ; zéro troncature financière centimes ; modales conformes ARIA et Mobile-First (ALCOA+ : Accurate / Consistent / Enduring).**"
+    },
+    {
       "key": "app:oq:oq-ses-01",
       "source_type": "app_procedure_oq",
       "title": "Procédure pas-à-pas : Déclenchement automatique de la modale de pré-avertissement après inactivité. (OQ-SES-01)",

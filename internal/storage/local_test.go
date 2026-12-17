@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"io"
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -98,5 +99,24 @@ func TestLocalCASStorage_TenantIsolation(t *testing.T) {
 	}
 	if !bytes.Contains([]byte(pA), []byte("org-alpha-111")) || !bytes.Contains([]byte(pB), []byte("org-beta-222")) {
 		t.Errorf("Expected tenant-scoped paths, got %s and %s", pA, pB)
+	}
+}
+
+func TestLocalCASStorage_RejectsPathTraversal(t *testing.T) {
+	tempDir := t.TempDir()
+	cas, err := NewLocalCASStorage(tempDir)
+	if err != nil {
+		t.Fatalf("NewLocalCASStorage failed: %v", err)
+	}
+	ctx := context.Background()
+	outside := filepath.Join(filepath.Dir(tempDir), "outside-secret.env")
+	if _, err := cas.Open(ctx, outside); err == nil {
+		t.Fatalf("Open(%q) aurait dû rejeter un chemin hors baseDir", outside)
+	}
+	if _, _, err := cas.Stat(ctx, outside); err == nil {
+		t.Fatalf("Stat(%q) aurait dû rejeter un chemin hors baseDir", outside)
+	}
+	if err := cas.Delete(ctx, outside); err == nil {
+		t.Fatalf("Delete(%q) aurait dû rejeter un chemin hors baseDir", outside)
 	}
 }

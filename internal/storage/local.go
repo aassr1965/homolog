@@ -94,9 +94,33 @@ func (s *LocalCASStorage) saveAtRoot(_ context.Context, rootDir string, r io.Rea
 	return hash, size, finalPath, nil
 }
 
+// resolveSafePath vérifie que storagePath reste strictement confiné dans s.baseDir (anti Path Traversal de second ordre)
+func (s *LocalCASStorage) resolveSafePath(storagePath string) (string, error) {
+	if strings.TrimSpace(storagePath) == "" {
+		return "", fmt.Errorf("chemin de stockage vide")
+	}
+	absBase, err := filepath.Abs(s.baseDir)
+	if err != nil {
+		return "", fmt.Errorf("baseDir invalide: %w", err)
+	}
+	absTarget, err := filepath.Abs(storagePath)
+	if err != nil {
+		return "", fmt.Errorf("chemin cible invalide: %w", err)
+	}
+	rel, err := filepath.Rel(absBase, absTarget)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return "", fmt.Errorf("accès refusé : chemin hors du coffre-fort CAS")
+	}
+	return absTarget, nil
+}
+
 // Open opens the file from storage
 func (s *LocalCASStorage) Open(ctx context.Context, storagePath string) (io.ReadCloser, error) {
-	file, err := os.Open(storagePath)
+	safePath, err := s.resolveSafePath(storagePath)
+	if err != nil {
+		return nil, err
+	}
+	file, err := os.Open(safePath)
 	if err != nil {
 		return nil, fmt.Errorf("ouverture du document échouée: %w", err)
 	}
@@ -105,7 +129,11 @@ func (s *LocalCASStorage) Open(ctx context.Context, storagePath string) (io.Read
 
 // Stat returns metadata about the file
 func (s *LocalCASStorage) Stat(ctx context.Context, storagePath string) (int64, bool, error) {
-	fi, err := os.Stat(storagePath)
+	safePath, err := s.resolveSafePath(storagePath)
+	if err != nil {
+		return 0, false, err
+	}
+	fi, err := os.Stat(safePath)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return 0, false, nil
@@ -117,5 +145,9 @@ func (s *LocalCASStorage) Stat(ctx context.Context, storagePath string) (int64, 
 
 // Delete removes a file (utilisé uniquement pour nettoyages spécifiques)
 func (s *LocalCASStorage) Delete(ctx context.Context, storagePath string) error {
-	return os.Remove(storagePath)
+	safePath, err := s.resolveSafePath(storagePath)
+	if err != nil {
+		return err
+	}
+	return os.Remove(safePath)
 }

@@ -291,20 +291,32 @@ func main() {
 			w.Header().Set("X-XSS-Protection", "0")
 			w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 			w.Header().Set("Permissions-Policy", "camera=(self), microphone=(), geolocation=(self), payment=()")
+			if api.IsRequestHTTPS(r) || (cfg != nil && cfg.IsProduction()) {
+				w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+			}
 			if (cfg != nil && cfg.GateEnabled()) || !api.PortalEnabled(cfg) || strings.HasPrefix(r.URL.Path, "/app") || strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/verify/") {
 				w.Header().Set("X-Robots-Tag", "noindex, nofollow, noarchive")
 			} else {
 				w.Header().Set("X-Robots-Tag", "index, follow")
 			}
-			w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://api.bigdatacloud.net https://api.ipify.org http://ip-api.com; frame-src 'self'; object-src 'none'; base-uri 'self';")
+			w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://api.bigdatacloud.net https://api.ipify.org; frame-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self';")
 			next.ServeHTTP(w, r)
 		})
 	})
 
-	// CORS sécurisé
-	corsOrigins := []string{"http://localhost:*", "http://127.0.0.1:*", "https://*.homolog.dz", "https://homolog.dz"}
-	if allowed := os.Getenv("CORS_ALLOWED_ORIGINS"); allowed != "" {
-		corsOrigins = strings.Split(allowed, ",")
+	// CORS sécurisé (pas de localhost par défaut en production)
+	corsOrigins := []string{"https://*.homolog.dz", "https://homolog.dz"}
+	if cfg == nil || !cfg.IsProduction() {
+		corsOrigins = append([]string{"http://localhost:*", "http://127.0.0.1:*"}, corsOrigins...)
+	}
+	if allowed := strings.TrimSpace(os.Getenv("CORS_ALLOWED_ORIGINS")); allowed != "" {
+		parts := strings.Split(allowed, ",")
+		corsOrigins = make([]string, 0, len(parts))
+		for _, p := range parts {
+			if trimmed := strings.TrimSpace(p); trimmed != "" {
+				corsOrigins = append(corsOrigins, trimmed)
+			}
+		}
 	}
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   corsOrigins,
@@ -828,12 +840,13 @@ func main() {
 					protected.Post("/api/v1/assistant/ask", assistantHandler.Ask)
 				}
 
-				protected.Get("/api/v1/tenant/subscription", superAdminHandler.GetMySubscription)
+				tenantBillingGuard := api.RequireAnyPermission(auditService, domain.PermUserManage, domain.PermDocApprovePDT)
+				protected.With(tenantBillingGuard).Get("/api/v1/tenant/subscription", superAdminHandler.GetMySubscription)
 				protected.Get("/api/v1/tenant/onboarding-status", superAdminHandler.GetTenantOnboardingStatus)
-				protected.Post("/api/v1/tenant/invoices/{id}/proof", superAdminHandler.UploadPaymentProof)
-				protected.Get("/api/v1/tenant/invoices/{id}/proof", superAdminHandler.ViewInvoiceProof)
-				protected.Get("/api/v1/tenant/invoices/{id}/render", superAdminHandler.RenderInvoiceHTML)
-				protected.Post("/api/v1/tenant/requests", superAdminHandler.SubmitClientRequest)
+				protected.With(tenantBillingGuard).Post("/api/v1/tenant/invoices/{id}/proof", superAdminHandler.UploadPaymentProof)
+				protected.With(tenantBillingGuard).Get("/api/v1/tenant/invoices/{id}/proof", superAdminHandler.ViewInvoiceProof)
+				protected.With(tenantBillingGuard).Get("/api/v1/tenant/invoices/{id}/render", superAdminHandler.RenderInvoiceHTML)
+				protected.With(tenantBillingGuard).Post("/api/v1/tenant/requests", superAdminHandler.SubmitClientRequest)
 
 				protected.Get("/api/v1/dt-groupe/units", superAdminHandler.ListDTGroupeUnits)
 				protected.Post("/api/v1/auth/switch-unit", superAdminHandler.SwitchUnit)

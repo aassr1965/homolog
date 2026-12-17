@@ -1196,6 +1196,8 @@ window.escapeHTML = escapeHtml;
                 el.style.display = "flex";
                 const modal = el.querySelector('.modal');
                 if (modal) {
+                    if (!modal.getAttribute('role')) modal.setAttribute('role', 'dialog');
+                    modal.setAttribute('aria-modal', 'true');
                     setTimeout(() => initModalWindowResizer(modal), 10);
                 }
             }

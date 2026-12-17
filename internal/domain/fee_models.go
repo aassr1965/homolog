@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 )
@@ -419,10 +420,14 @@ func NumberToWordsAR(n int64) string {
 	return strings.Join(parts, " و ")
 }
 
-// ConvertAmountDZDToWords convertit un montant DZD en prose juridique française et arabe
+// ConvertAmountDZDToWords convertit un montant DZD en prose juridique française et arabe (arrondi au centime exact)
 func ConvertAmountDZDToWords(amount float64) (string, string) {
-	intPart := int64(amount)
-	centPart := int64(amount*100) % 100
+	if amount < 0 {
+		amount = 0
+	}
+	totalCents := int64(math.Round(amount * 100))
+	intPart := totalCents / 100
+	centPart := totalCents % 100
 
 	wordsFR := NumberToWordsFR(intPart)
 	// Capitaliser la première lettre
