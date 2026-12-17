@@ -539,7 +539,7 @@ func (h *RegPackageHandler) GenerateSampleSignedPackage(w http.ResponseWriter, r
 	}
 
 	payload := domain.RegulatoryPackagePayload{
-		PackageID:      fmt.Sprintf("ANPP-UPDATE-%s", time.Now().UTC().Format("2026-01")),
+		PackageID:      fmt.Sprintf("ANPP-UPDATE-%s", time.Now().UTC().Format("2006-01")),
 		PackageVersion: "2026.2",
 		Title:          "Mise à jour Modèles ANPP 2026 — Notes Circulaires & Variations LD-DEPP07",
 		IssuedBy:       "SANAD PHARMA Authority (Aligné ANPP Algérie)",
