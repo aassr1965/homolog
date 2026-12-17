@@ -752,11 +752,15 @@
             }
         }
 
+        function isReadOnlyInspector() {
+            return typeof hasRole === 'function' && hasRole('auditeur_inspecteur');
+        }
+
         function updateDossierPaymentsWidget(dossierId) {
             if (typeof currentDomain !== 'undefined' && currentDomain !== 'ctd') return;
             const el = document.getElementById("dossier-payments-container");
             if (el) {
-                el.innerHTML = renderPaymentSlipsSectionHTML(dossierId);
+                el.innerHTML = isReadOnlyInspector() ? '' : renderPaymentSlipsSectionHTML(dossierId);
             }
         }
 
@@ -1422,6 +1426,10 @@
 
                         if (isMasked) {
                             actionsHTML = `<span style="color:var(--text-dim); font-size:10px; font-style:italic;">🔒 Accès réservé</span>`;
+                        } else if (isReadOnlyInspector()) {
+                            actionsHTML = it.ged_document_id
+                                ? `<button class="btn-pill" style="height:22px; padding:1px 6px; font-size:10px; font-weight:700;" title="Aperçu document (Lecture seule)" onclick="event.stopPropagation(); previewGEDItemDoc('${it.ged_document_id}')">👁️ Consulter</button>`
+                                : `<span style="color:var(--text-dim); font-size:10px;">—</span>`;
                         } else {
                             let gedBtn = '';
                             if (!it.ged_document_id) {
@@ -1907,9 +1915,10 @@
                                     <button class="btn-pill" style="flex:1; justify-content:center; background:var(--accent-blue); color:white; border:none; height:30px; font-weight:700;" onclick="downloadGEDVersion('${item.ged_document_id}')">
                                         📥 Télécharger le Fichier Original
                                     </button>
+                                    ${!isReadOnlyInspector() ? `
                                     <button class="btn-pill" style="color:var(--accent-red); background:#fff5f5; border-color:#fca5a5; height:30px; font-weight:700;" title="Détacher la pièce du dossier" onclick="executeDetachGED('${item.id}', '${item.item_code}')" ${isLocked ? 'disabled' : ''}>
                                         ✕ Détacher
-                                    </button>
+                                    </button>` : ''}
                                 </div>
                             </div>
 
@@ -1932,6 +1941,11 @@
                                     L'exigence réglementaire <strong>${item.item_code}</strong> est actuellement vacante dans le coffre-fort CTD.
                                 </div>
                                 <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-bottom:16px;">
+                                    ${isReadOnlyInspector() ? `
+                                        <div style="background:rgba(124,58,237,0.08); border:1px solid rgba(124,58,237,0.3); color:#5b21b6; border-radius:6px; padding:8px 12px; font-size:11.5px; font-weight:600;">
+                                            🏛️ Mode Inspecteur ANPP (Lecture Seule) — Aucune pièce déposée pour cette rubrique.
+                                        </div>
+                                    ` : `
                                     ${item.item_code === '1.A.4' ? `
                                         <button class="btn-pill" style="background:#7e22ce; color:white; border:none; padding:8px 16px; font-size:11.5px; font-weight:800;" 
                                                 onclick="openRecordSlipPaymentModal('', '', 0, '${currentDossierDetail.id}')"
@@ -1960,6 +1974,7 @@
                                             onclick="switchPreviewSubTab('wf')">
                                         🛠️ Ouvrir l'Atelier BPF &amp; Assigner (👥)
                                     </button>
+                                    `}
                                 </div>
                                 <div style="font-size:11px; color:var(--text-dim); font-weight:600;">
                                     Consultez l'onglet <strong>🛠️ Atelier BPF</strong> pour l'assignation et le workflow de rédaction, ou <strong>📋 Fiche ANPP</strong> pour les textes applicables.
@@ -2005,11 +2020,12 @@
                             ` : `
                                 <div style="background:#fee2e2; border:1.5px solid #f87171; border-radius:4px; padding:8px 10px; font-size:11.5px; color:#7f1d1d; font-weight:700; display:flex; justify-content:space-between; align-items:center;">
                                     <span>⚠️ Document manquant</span>
+                                    ${!isReadOnlyInspector() ? `
                                     <button class="btn-pill" style="height:22px; padding:1px 8px; font-size:10px; font-weight:700; background:var(--accent-blue); color:white; border:none;" 
                                             onclick="openAttachGEDModal('${item.id}', '${item.item_code}', '${escapeHTML(item.title_fr)}', '${item.requirement_level}')"
                                             ${isLocked ? 'disabled' : ''}>
                                         Rattacher
-                                    </button>
+                                    </button>` : ''}
                                 </div>
                             `}
                         </div>
@@ -2182,6 +2198,10 @@
         }
 
         async function openAttachGEDModal(itemId, itemCode, itemTitle, reqLvl) {
+            if (isReadOnlyInspector()) {
+                if (typeof showToast === 'function') showToast('Mode Inspecteur ANPP (Lecture Seule) : rattachement GED interdit.', 'warning');
+                return;
+            }
             selectedDossierItemId = itemId;
             document.getElementById("attach-item-id").value = itemId;
             document.getElementById("attach-item-code").innerText = itemCode;
@@ -2264,6 +2284,10 @@
         }
 
         async function executeDetachGED(itemId, itemCode) {
+            if (isReadOnlyInspector()) {
+                if (typeof showToast === 'function') showToast('Mode Inspecteur ANPP (Lecture Seule) : détachement GED interdit.', 'warning');
+                return;
+            }
             if (!(await showConfirmModal("Détacher Pièce GED", `Détacher la pièce associée à l'exigence [${itemCode}] ?`, { icon: "🔗", danger: true, confirmText: "Détacher" }))) {
                 return;
             }
