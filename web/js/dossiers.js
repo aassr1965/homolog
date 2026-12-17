@@ -252,6 +252,8 @@
                 return isOverdue || isFatal || isCriticalDelay;
             }).length;
 
+            const isInspectorRole = typeof hasRole === 'function' && hasRole('auditeur_inspecteur');
+            const canCreateDossier = !isConsultant && !isInspectorRole && (typeof hasPermission !== 'function' || hasPermission('DOSSIER_CREATE'));
             let html = `
                 <div style="padding:10px; border-bottom:1px solid var(--border-color); display:flex; flex-direction:column; gap:8px;">
                     ${isConsultant ? `
@@ -259,11 +261,16 @@
                             <strong>🤝 Accès Invité Cloisonné (CRO) :</strong><br>
                             Seul le dossier d'expertise contractuellement assigné est affiché ci-dessous (Cloisonnement Réglementaire).
                         </div>
-                    ` : `
+                    ` : isInspectorRole ? `
+                        <div style="background:rgba(124,58,237,0.08); border:1px solid #7c3aed; border-radius:4px; padding:6px 8px; font-size:10px; color:#5b21b6; line-height:1.4;">
+                            <strong>🏛️ Mode Inspecteur ANPP (Lecture Seule) :</strong><br>
+                            Seuls les dossiers CTD activés dans votre Salle d'Inspection active sont affichés.
+                        </div>
+                    ` : canCreateDossier ? `
                         <button class="btn-pill" data-perm="DOSSIER_CREATE" style="width:100%; background:var(--accent-blue); color:white; border:none; justify-content:center; font-weight:600;" onclick="openNewDossierModal()">
                             ➕ Nouveau Dossier ANPP
                         </button>
-                    `}
+                    ` : ``}
                     <div style="display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; -webkit-overflow-scrolling:touch;">
                         <button class="btn-pill ${currentDossierFilterProc === '' ? 'active' : ''}" style="height:26px; font-size:11px; font-weight:700; padding:2px 8px; flex-shrink:0;" onclick="loadDossiers('')">Tous (${dossiersPool.length})</button>
                         <button class="btn-pill ${currentDossierFilterProc === 'CRITICAL' ? 'active' : ''}" style="height:26px; font-size:11px; font-weight:700; padding:2px 8px; flex-shrink:0; ${criticalCount > 0 ? (currentDossierFilterProc === 'CRITICAL' ? 'background:#dc2626; color:white;' : 'background:rgba(239,68,68,0.12); color:#dc2626; border:1px solid rgba(239,68,68,0.3);') : ''}" onclick="loadDossiers('CRITICAL')" title="Filtrer les dossiers en rupture calendaire ou étape critique">🚨 Alertes (${criticalCount})</button>
@@ -2031,6 +2038,10 @@
         // --- Modals & Actions Dossiers ---
 
         async function openNewDossierModal() {
+            if ((typeof hasRole === 'function' && hasRole('auditeur_inspecteur')) || (typeof hasPermission === 'function' && !hasPermission('DOSSIER_CREATE'))) {
+                if (typeof showToast === 'function') showToast('Mode lecture seule : création de dossier non autorisée pour votre profil.', 'warning');
+                return;
+            }
             const selectEl = document.getElementById("nd-product-select");
             selectEl.innerHTML = '<option value="">Chargement des produits...</option>';
 
@@ -2420,15 +2431,18 @@
         function renderEmptyDossierView() {
             if (typeof currentDomain !== 'undefined' && currentDomain !== 'ctd') return;
             const tableContainer = document.querySelector('.table-container');
+            const isInsp = typeof hasRole === 'function' && hasRole('auditeur_inspecteur');
+            const canCreate = !isInsp && (typeof hasPermission !== 'function' || hasPermission('DOSSIER_CREATE'));
             if (tableContainer) {
                 tableContainer.innerHTML = `
                     <div style="padding:40px; text-align:center; color:var(--text-muted);">
-                        <div style="font-size:36px; margin-bottom:12px;">📋</div>
-                        <div style="font-size:14px; font-weight:600; color:var(--text-main); margin-bottom:6px;">Aucun dossier réglementaire trouvé</div>
-                        <div style="font-size:12px; margin-bottom:16px;">Créez un nouveau dossier pour générer la checklist officielle ANPP (Guide CTD Juillet 2025).</div>
+                        <div style="font-size:36px; margin-bottom:12px;">${isInsp ? '🏛️' : '📋'}</div>
+                        <div style="font-size:14px; font-weight:600; color:var(--text-main); margin-bottom:6px;">${isInsp ? 'Aucun dossier CTD activé dans votre Salle d\'Inspection' : 'Aucun dossier réglementaire trouvé'}</div>
+                        <div style="font-size:12px; margin-bottom:16px;">${isInsp ? 'Contactez le Pharmacien Directeur Technique pour ouvrir ou prolonger une session dans la Salle d\'Inspection Virtuelle.' : 'Créez un nouveau dossier pour générer la checklist officielle ANPP (Guide CTD Juillet 2025).'}</div>
+                        ${canCreate ? `
                         <button class="btn-pill" style="background:var(--accent-blue); color:white; border:none; padding:8px 16px; font-size:12px;" onclick="openNewDossierModal()">
                             ➕ Créer un Dossier ANPP
-                        </button>
+                        </button>` : ''}
                     </div>
                 `;
             }

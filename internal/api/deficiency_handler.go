@@ -49,9 +49,20 @@ func (h *DeficiencyHandler) ListDossierDeficiencies(w http.ResponseWriter, r *ht
 	}
 
 	dossierIDStr := chi.URLParam(r, "id")
-	if _, err := uuid.Parse(dossierIDStr); err != nil {
+	dossierUUID, err := uuid.Parse(dossierIDStr)
+	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Identifiant de dossier invalide")
 		return
+	}
+	if user.Role == string(domain.RoleAuditeurInspecteur) || user.Role == string(domain.RoleConsultantExterne) || user.Role == string(domain.RolePartenaireFournisseurAPI) {
+		if h.dossierRepo == nil {
+			writeJSONError(w, http.StatusForbidden, "Accès refusé hors périmètre d'inspection")
+			return
+		}
+		if asgn, aErr := h.dossierRepo.GetDossierAssignment(r.Context(), dossierUUID, user.UserID); aErr != nil || asgn == nil {
+			writeJSONError(w, http.StatusForbidden, "Accès refusé : ce dossier ne fait pas partie de votre périmètre d'inspection actif")
+			return
+		}
 	}
 
 	letters, err := h.deficiencyRepo.ListLettersByDossier(r.Context(), user.OrganizationID.String(), dossierIDStr)
@@ -72,6 +83,10 @@ func (h *DeficiencyHandler) CreateDossierDeficiency(w http.ResponseWriter, r *ht
 	user := GetSessionUser(r.Context())
 	if user == nil {
 		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
+		return
+	}
+	if user.Role == string(domain.RoleAuditeurInspecteur) {
+		writeJSONError(w, http.StatusForbidden, "Mode Inspecteur ANPP (Lecture Seule) : création de notification interdite")
 		return
 	}
 
@@ -239,6 +254,10 @@ func (h *DeficiencyHandler) GetDeficiencyDashboard(w http.ResponseWriter, r *htt
 	user := GetSessionUser(r.Context())
 	if user == nil {
 		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
+		return
+	}
+	if user.Role == string(domain.RoleAuditeurInspecteur) {
+		writeJSONError(w, http.StatusForbidden, "Accès restreint : le tableau de bord global des compléments ANPP est masqué en mode Inspecteur ANPP")
 		return
 	}
 

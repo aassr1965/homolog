@@ -57,6 +57,10 @@ func (h *CorporateHandler) ListApplications(w http.ResponseWriter, r *http.Reque
 		writeJSONError(w, http.StatusUnauthorized, "Non authentifié")
 		return
 	}
+	if user.Role == string(domain.RoleAuditeurInspecteur) {
+		writeJSONError(w, http.StatusForbidden, "Accès restreint : consultez les agréments MIPH autorisés uniquement depuis votre Salle d'Inspection Virtuelle ANPP")
+		return
+	}
 
 	cat := r.URL.Query().Get("category")
 	status := r.URL.Query().Get("status")
@@ -79,6 +83,10 @@ func (h *CorporateHandler) GetApplication(w http.ResponseWriter, r *http.Request
 	user := GetSessionUser(r.Context())
 	if user == nil {
 		writeJSONError(w, http.StatusUnauthorized, "Non authentifié")
+		return
+	}
+	if user.Role == string(domain.RoleAuditeurInspecteur) {
+		writeJSONError(w, http.StatusForbidden, "Accès restreint : consultez les agréments MIPH autorisés uniquement depuis votre Salle d'Inspection Virtuelle ANPP")
 		return
 	}
 
@@ -183,6 +191,10 @@ func (h *CorporateHandler) UpdateApplication(w http.ResponseWriter, r *http.Requ
 		writeJSONError(w, http.StatusUnauthorized, "Non authentifié")
 		return
 	}
+	if user.Role == string(domain.RoleAuditeurInspecteur) {
+		writeJSONError(w, http.StatusForbidden, "Accès restreint : consultez les agréments MIPH autorisés uniquement depuis votre Salle d'Inspection Virtuelle ANPP")
+		return
+	}
 
 	appID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -233,6 +245,10 @@ func (h *CorporateHandler) AttachDocument(w http.ResponseWriter, r *http.Request
 		writeJSONError(w, http.StatusUnauthorized, "Non authentifié")
 		return
 	}
+	if user.Role == string(domain.RoleAuditeurInspecteur) {
+		writeJSONError(w, http.StatusForbidden, "Accès restreint : consultez les agréments MIPH autorisés uniquement depuis votre Salle d'Inspection Virtuelle ANPP")
+		return
+	}
 
 	appID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -275,6 +291,10 @@ func (h *CorporateHandler) DetachDocument(w http.ResponseWriter, r *http.Request
 	user := GetSessionUser(r.Context())
 	if user == nil {
 		writeJSONError(w, http.StatusUnauthorized, "Non authentifié")
+		return
+	}
+	if user.Role == string(domain.RoleAuditeurInspecteur) {
+		writeJSONError(w, http.StatusForbidden, "Accès restreint : consultez les agréments MIPH autorisés uniquement depuis votre Salle d'Inspection Virtuelle ANPP")
 		return
 	}
 
@@ -352,6 +372,10 @@ func (h *CorporateHandler) SubmitTabadol(w http.ResponseWriter, r *http.Request)
 		writeJSONError(w, http.StatusUnauthorized, "Non authentifié")
 		return
 	}
+	if user.Role == string(domain.RoleAuditeurInspecteur) {
+		writeJSONError(w, http.StatusForbidden, "Accès restreint : consultez les agréments MIPH autorisés uniquement depuis votre Salle d'Inspection Virtuelle ANPP")
+		return
+	}
 
 	appID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -389,6 +413,10 @@ func (h *CorporateHandler) RecordMIPHReceipt(w http.ResponseWriter, r *http.Requ
 	user := GetSessionUser(r.Context())
 	if user == nil {
 		writeJSONError(w, http.StatusUnauthorized, "Non authentifié")
+		return
+	}
+	if user.Role == string(domain.RoleAuditeurInspecteur) {
+		writeJSONError(w, http.StatusForbidden, "Accès restreint : consultez les agréments MIPH autorisés uniquement depuis votre Salle d'Inspection Virtuelle ANPP")
 		return
 	}
 
@@ -440,6 +468,10 @@ func (h *CorporateHandler) GrantLicense(w http.ResponseWriter, r *http.Request) 
 	user := GetSessionUser(r.Context())
 	if user == nil {
 		writeJSONError(w, http.StatusUnauthorized, "Non authentifié")
+		return
+	}
+	if user.Role == string(domain.RoleAuditeurInspecteur) {
+		writeJSONError(w, http.StatusForbidden, "Accès restreint : consultez les agréments MIPH autorisés uniquement depuis votre Salle d'Inspection Virtuelle ANPP")
 		return
 	}
 
@@ -498,6 +530,10 @@ func (h *CorporateHandler) AuditTabadol(w http.ResponseWriter, r *http.Request) 
 		writeJSONError(w, http.StatusUnauthorized, "Non authentifié")
 		return
 	}
+	if user.Role == string(domain.RoleAuditeurInspecteur) {
+		writeJSONError(w, http.StatusForbidden, "Accès restreint : consultez les agréments MIPH autorisés uniquement depuis votre Salle d'Inspection Virtuelle ANPP")
+		return
+	}
 
 	appID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -522,6 +558,10 @@ func (h *CorporateHandler) ExportTabadolPackage(w http.ResponseWriter, r *http.R
 	user := GetSessionUser(r.Context())
 	if user == nil {
 		writeJSONError(w, http.StatusUnauthorized, "Non authentifié")
+		return
+	}
+	if user.Role == string(domain.RoleAuditeurInspecteur) {
+		writeJSONError(w, http.StatusForbidden, "Accès restreint : consultez les agréments MIPH autorisés uniquement depuis votre Salle d'Inspection Virtuelle ANPP")
 		return
 	}
 
@@ -590,6 +630,10 @@ func (h *CorporateHandler) GetMIPHBordereau(w http.ResponseWriter, r *http.Reque
 	user := GetSessionUser(r.Context())
 	if user == nil {
 		writeJSONError(w, http.StatusUnauthorized, "Non authentifié")
+		return
+	}
+	if user.Role == string(domain.RoleAuditeurInspecteur) {
+		writeJSONError(w, http.StatusForbidden, "Accès restreint : consultez les agréments MIPH autorisés uniquement depuis votre Salle d'Inspection Virtuelle ANPP")
 		return
 	}
 

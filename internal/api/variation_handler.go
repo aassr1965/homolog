@@ -83,6 +83,10 @@ func (h *VariationHandler) ListVariations(w http.ResponseWriter, r *http.Request
 		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
 		return
 	}
+	if user.Role == string(domain.RoleAuditeurInspecteur) {
+		writeJSONError(w, http.StatusForbidden, "Accès restreint : le registre global des variations est masqué en mode Inspecteur ANPP")
+		return
+	}
 
 	var medID *uuid.UUID
 	medIDStr := r.URL.Query().Get("medicine_id")
@@ -111,6 +115,10 @@ func (h *VariationHandler) CreateVariation(w http.ResponseWriter, r *http.Reques
 	user := GetSessionUser(r.Context())
 	if user == nil {
 		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
+		return
+	}
+	if user.Role == string(domain.RoleAuditeurInspecteur) {
+		writeJSONError(w, http.StatusForbidden, "Mode Inspecteur ANPP (Lecture Seule) : création de variation interdite")
 		return
 	}
 
@@ -225,6 +233,10 @@ func (h *VariationHandler) GetVariation(w http.ResponseWriter, r *http.Request) 
 		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
 		return
 	}
+	if user.Role == string(domain.RoleAuditeurInspecteur) {
+		writeJSONError(w, http.StatusForbidden, "Accès restreint : les variations hors périmètre d'inspection ne sont pas accessibles en mode Inspecteur ANPP")
+		return
+	}
 
 	idStr := chi.URLParam(r, "id")
 	varUUID, err := uuid.Parse(idStr)
@@ -254,6 +266,10 @@ func (h *VariationHandler) AddVariationItem(w http.ResponseWriter, r *http.Reque
 	user := GetSessionUser(r.Context())
 	if user == nil {
 		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
+		return
+	}
+	if user.Role == string(domain.RoleAuditeurInspecteur) {
+		writeJSONError(w, http.StatusForbidden, "Accès restreint : les variations hors périmètre d'inspection ne sont pas accessibles en mode Inspecteur ANPP")
 		return
 	}
 
@@ -337,6 +353,10 @@ func (h *VariationHandler) UpdateVariationItem(w http.ResponseWriter, r *http.Re
 		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
 		return
 	}
+	if user.Role == string(domain.RoleAuditeurInspecteur) {
+		writeJSONError(w, http.StatusForbidden, "Accès restreint : les variations hors périmètre d'inspection ne sont pas accessibles en mode Inspecteur ANPP")
+		return
+	}
 
 	idStr := chi.URLParam(r, "id")
 	varUUID, err := uuid.Parse(idStr)
@@ -400,6 +420,10 @@ func (h *VariationHandler) DeleteVariationItem(w http.ResponseWriter, r *http.Re
 	user := GetSessionUser(r.Context())
 	if user == nil {
 		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
+		return
+	}
+	if user.Role == string(domain.RoleAuditeurInspecteur) {
+		writeJSONError(w, http.StatusForbidden, "Accès restreint : les variations hors périmètre d'inspection ne sont pas accessibles en mode Inspecteur ANPP")
 		return
 	}
 

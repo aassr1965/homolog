@@ -688,6 +688,7 @@ const mockAuditTrail = [
             // Garde-Fou Zero-Trust & Univers Dédié Super-Admin Éditeur vs Admin Système Local :
             const isSuperAdmin = hasRole('super_admin_editeur');
             const isSystemAdmin = hasRole('admin_systeme_local');
+            const isInspector = hasRole('auditeur_inspecteur');
             if (isSuperAdmin) {
                 ['act-ref', 'act-corporate', 'act-ctd', 'act-deficiencies', 'act-variations', 'act-dm', 'act-ged', 'act-admin', 'act-sys', 'act-parapheur'].forEach(id => {
                     const el = document.getElementById(id);
@@ -734,6 +735,27 @@ const mockAuditTrail = [
                 // Rediriger automatiquement vers l'univers IT si l'utilisateur est sur un module pharma
                 if (currentDomain !== 'sys' && currentDomain !== 'audit') {
                     setTimeout(() => switchDomainModule('sys'), 10);
+                }
+            } else if (isInspector) {
+                // Cloisonnement strict Salle d'Inspection ANPP (Jalon 2.14) : lecture seule sur les dossiers activés + Audit Trail
+                ['act-ref', 'act-corporate', 'act-deficiencies', 'act-variations', 'act-dm', 'act-ged', 'act-admin', 'act-sys', 'act-parapheur', 'act-pv', 'act-super-admin'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.style.display = 'none';
+                });
+                ['mob-act-ref', 'mob-act-corporate', 'mob-act-deficiencies', 'mob-act-variations', 'mob-act-dm', 'mob-act-ged', 'mob-act-admin', 'mob-act-sys', 'mob-act-parapheur', 'mob-act-pv', 'mob-act-super-admin', 'mobnav-ref', 'mobnav-corporate', 'mobnav-ged', 'mobnav-dm'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.style.display = 'none';
+                });
+                ['act-ctd', 'mob-act-ctd', 'act-audit', 'mob-act-audit'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.style.display = '';
+                });
+                const tbPrimary = document.getElementById('tb-btn-primary');
+                if (tbPrimary) tbPrimary.style.display = 'none';
+                const mainTb = document.getElementById('main-toolbar');
+                if (mainTb) mainTb.style.display = '';
+                if (currentDomain !== 'ctd' && currentDomain !== 'audit') {
+                    setTimeout(() => switchDomainModule('ctd'), 10);
                 }
             } else {
                 // Pour les profils non-IT, masquer le Cockpit IT et Super-Admin et restaurer la toolbar métier

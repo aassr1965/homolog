@@ -144,7 +144,7 @@ function renderDeficienciesDashboardView(data) {
                         </div>
                     </div>
                     <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                        <button class="btn-pill" style="background:var(--accent-blue); color:white; font-weight:700; border:none; padding:6px 14px; font-size:11.5px;" onclick="openNewDeficiencyLetterModal()">➕ Enregistrer une Notification de Compléments ANPP</button>
+                        ${!(typeof hasRole === 'function' && hasRole('auditeur_inspecteur')) ? `<button class="btn-pill" style="background:var(--accent-blue); color:white; font-weight:700; border:none; padding:6px 14px; font-size:11.5px;" onclick="openNewDeficiencyLetterModal()">➕ Enregistrer une Notification de Compléments ANPP</button>` : ''}
                         <button class="btn-pill" onclick="loadDeficienciesDashboard(currentDeficiencyFilter || 'all')" title="Actualiser les compteurs">🔄 Actualiser</button>
                     </div>
                 </div>
@@ -181,7 +181,7 @@ function renderDeficienciesDashboardView(data) {
             <div class="deficiencies-table-wrapper" style="background:var(--bg-panel); border:1px solid var(--border-color); border-radius:8px; overflow:hidden; flex-shrink:0;">
                 <div style="padding:10px 14px; background:var(--bg-surface); border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                     <span style="font-weight:700; font-size:12px; color:var(--text-main);">📋 Notifications Officielles de Compléments en Instance (${letters.length}${currentDeficiencyFilter !== 'all' ? ` — Filtre: ${currentDeficiencyFilter}` : ''})</span>
-                    <button class="btn-pill" style="background:var(--accent-blue); color:white; font-size:11px; font-weight:700; border:none; padding:4px 12px;" onclick="openNewDeficiencyLetterModal()">➕ Nouvelle Notification ANPP</button>
+                    ${!(typeof hasRole === 'function' && hasRole('auditeur_inspecteur')) ? `<button class="btn-pill" style="background:var(--accent-blue); color:white; font-size:11px; font-weight:700; border:none; padding:4px 12px;" onclick="openNewDeficiencyLetterModal()">➕ Nouvelle Notification ANPP</button>` : ''}
                 </div>
     `;
 
@@ -192,7 +192,7 @@ function renderDeficienciesDashboardView(data) {
                 <div style="font-size:32px; margin-bottom:8px;">🎉</div>
                 <div style="font-weight:600; font-size:13px; color:var(--text-main);">Aucun complément ANPP ${filterDesc ? `correspondant au critère (${filterDesc})` : 'en instance'}</div>
                 <div style="font-size:11px; margin-top:4px; margin-bottom:16px;">Tous les dossiers d'enregistrement sont à jour ou en attente d'évaluation initiale.</div>
-                <button class="btn-pill" style="background:var(--accent-blue); color:white; font-weight:700; border:none; padding:8px 18px; font-size:12px; cursor:pointer;" onclick="openNewDeficiencyLetterModal()">➕ Enregistrer une Notification de Compléments ANPP</button>
+                ${!(typeof hasRole === 'function' && hasRole('auditeur_inspecteur')) ? `<button class="btn-pill" style="background:var(--accent-blue); color:white; font-weight:700; border:none; padding:8px 18px; font-size:12px; cursor:pointer;" onclick="openNewDeficiencyLetterModal()">➕ Enregistrer une Notification de Compléments ANPP</button>` : ''}
             </div>
         `;
     } else {
@@ -623,6 +623,10 @@ function syncDeficiencyDates(trigger) {
 
 // Ouverture de la modale de création d'une nouvelle notification ANPP
 async function openNewDeficiencyLetterModal(dossierId) {
+    if (typeof hasRole === 'function' && hasRole('auditeur_inspecteur')) {
+        if (typeof showToast === 'function') showToast('Mode Inspecteur ANPP (Lecture Seule) : création de notification interdite.', 'warning');
+        return;
+    }
     const modal = document.getElementById("modal-new-deficiency-letter");
     if (!modal) return;
 
