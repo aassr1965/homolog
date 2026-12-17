@@ -788,6 +788,10 @@ const mockAuditTrail = [
             if (btnBilling) {
                 btnBilling.style.display = hasRole('admin_laboratoire', 'directeur_technique') ? '' : 'none';
             }
+            const btnUserRegPkg = document.getElementById('btn-user-reg-pkg');
+            if (btnUserRegPkg) {
+                btnUserRegPkg.style.display = hasRole('directeur_technique', 'admin_laboratoire', 'admin_systeme_local', 'super_admin_editeur') ? '' : 'none';
+            }
             const btnHdrExtranet = document.getElementById('btn-hdr-extranet-asmf');
             if (btnHdrExtranet) {
                 btnHdrExtranet.style.display = hasRole('directeur_technique', 'pharmacien_assistant', 'admin_laboratoire', 'responsable_affaires_reglementaires', 'contributeur_qualite_bpf', 'partenaire_fournisseur_api', 'auditeur_inspecteur') ? '' : 'none';

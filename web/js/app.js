@@ -739,6 +739,7 @@ window.escapeHTML = escapeHtml;
                         <button class="tb-dropdown-item" id="tb-btn-members" onclick="closeAllToolbarDropdowns(); openDossierMembersModal()">👥 Équipe &amp; Secret Industriel</button>
                         <button class="tb-dropdown-item" id="tb-btn-extranet-asmf" onclick="closeAllToolbarDropdowns(); openExtranetASMFModal()">🔐 Extranet Consultants / ASMF 3.2.S &amp; QTA</button>
                         <button class="tb-dropdown-item" id="tb-btn-inspection-room" onclick="closeAllToolbarDropdowns(); openInspectionRoomModal()">🏛️ Salle d'Inspection Virtuelle ANPP</button>
+                        ${typeof hasRole === 'function' && hasRole('directeur_technique', 'admin_laboratoire', 'admin_systeme_local', 'super_admin_editeur') ? `<button class="tb-dropdown-item" id="tb-btn-reg-pkg-menu" onclick="closeAllToolbarDropdowns(); openRegPackagesModal()">📦 Mises à jour Réglementaires (.pkg)</button>` : ''}
                         <div class="tb-dropdown-sep"></div>
                         <button class="tb-dropdown-item" id="tb-btn-reg-watch" onclick="closeAllToolbarDropdowns(); openRegulatoryWatchModal()">📜 Veille Juridique (JORADP)</button>
                     </div>
