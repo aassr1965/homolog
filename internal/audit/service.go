@@ -69,6 +69,11 @@ const (
 	ActionQTAUpdated                = "QTA_UPDATED"
 	ActionQTADeleted                = "QTA_DELETED"
 	ActionContractExpiredBlocked    = "CONTRACT_EXPIRED_BLOCKED"
+	ActionInspectionRoomOpened      = "INSPECTION_ROOM_OPENED"
+	ActionInspectionRoomExtended    = "INSPECTION_ROOM_EXTENDED"
+	ActionInspectionRoomRevoked     = "INSPECTION_ROOM_REVOKED"
+	ActionInspectionRoomAccessed    = "INSPECTION_ROOM_ACCESSED"
+	ActionInspectionPackExported    = "INSPECTION_PACK_EXPORTED"
 )
 
 // Entry représente les données à consigner dans l'Audit Trail

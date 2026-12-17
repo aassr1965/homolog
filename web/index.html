@@ -479,6 +479,7 @@
                 <button class="btn-pill" id="tb-btn-primary" onclick="openUploadModal()">➕ Nouveau Document</button>
                 <button class="btn-pill" id="tb-btn-export" onclick="simulateExportZip()">📦 Exporter Dossier CTD (ZIP)</button>
                 <button class="btn-pill" id="tb-btn-extranet-asmf" onclick="openExtranetASMFModal()" title="Espace Consultants Externes, Coffre ASMF 3.2.S (Boîte Noire) &amp; Accords Qualité QTA">🔐 Extranet / ASMF / QTA</button>
+                <button class="btn-pill" id="tb-btn-inspection-room" onclick="openInspectionRoomModal()" title="Salle d'Inspection Virtuelle &amp; Mode Inspection ANPP (48h + Pack 1-Clic SHA-256)">🏛️ Salle d'Inspection</button>
                 <button class="btn-pill" onclick="openAuditModal()">🛡️ Audit Trail</button>
                 <button class="btn-pill" onclick="togglePreviewPane()" title="Afficher/Masquer le volet d'aperçu (Alt+P)">
                     👁️ <span id="txt-toggle-preview">Volet Aperçu (Alt+P)</span>
@@ -5642,6 +5643,28 @@
         </div>
     </div>
 
+    <!-- Modal Jalon 2.14 : Salle d'Inspection Virtuelle & Mode Inspection ANPP -->
+    <div class="modal-overlay" id="modal-inspection-room" onclick="if(event.target === this) closeModal('modal-inspection-room')">
+        <div class="modal modal-lg" style="width:980px; max-width:calc(100vw - 20px); max-height:88dvh; display:flex; flex-direction:column;">
+            <div class="modal-header" style="border-bottom:2px solid #6d28d9; background:rgba(124,58,237,0.06);">
+                <div class="modal-title" style="display:flex; align-items:center; gap:8px;">
+                    <span style="font-size:20px;">🏛️</span>
+                    <div>
+                        <span style="color:var(--text-main); font-weight:800; font-size:14px;">Salle d'Inspection Virtuelle — Mode « Inspection ANPP »</span>
+                        <div style="font-size:11px; color:var(--text-dim);">Session temporaire 48h, lecture seule cloisonnée, secret commercial masqué &amp; Pack d'Inspection 1-Clic SHA-256</div>
+                    </div>
+                </div>
+                <button class="close-btn" onclick="closeModal('modal-inspection-room')">✕</button>
+            </div>
+            <div class="modal-body" id="inspection-room-body" style="padding:16px; overflow-y:auto; flex:1;">
+                <!-- Rempli dynamiquement par inspection_room.js -->
+            </div>
+            <div class="modal-footer" style="padding:10px 16px; border-top:1px solid var(--border-color); display:flex; justify-content:flex-end; gap:8px;">
+                <button type="button" class="btn-pill" onclick="closeModal('modal-inspection-room')">Fermer</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Scripts applicatifs modulaires (Zéro dépendance externe) -->
     <script src="/js/app.js?v=2026.12.12.1"></script>
     <script src="/js/auth.js?v=2026.12.02.1"></script>
@@ -5667,6 +5690,7 @@
     <script src="/js/scanner.js?v=2026.12.12.1"></script>
     <script src="/js/demo_guard.js?v=2026.12.14.1"></script>
     <script src="/js/extranet_asmf.js?v=2026.12.17.1"></script>
+    <script src="/js/inspection_room.js?v=2026.12.17.1"></script>
     <script src="/js/assistant.js?v=2026.12.15.4"></script>
 </body>
 </html>

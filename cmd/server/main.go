@@ -85,6 +85,7 @@ func main() {
 	var encryptionHandler *api.EncryptionHandler
 	var assistantHandler *api.AssistantHandler
 	var extranetHandler *api.ExtranetHandler
+	var inspectionRoomHandler *api.InspectionRoomHandler
 
 	db, err = database.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -221,6 +222,9 @@ func main() {
 
 		extranetRepo := repository.NewExtranetRepository(db.Pool)
 		extranetHandler = api.NewExtranetHandler(extranetRepo, storageProvider, auditService)
+
+		inspectionRoomRepo := repository.NewInspectionRoomRepository(db.Pool)
+		inspectionRoomHandler = api.NewInspectionRoomHandler(inspectionRoomRepo, auditService)
 
 		// Indexation asynchrone de la base documentaire Sanad Assistant (Jalon 3.10 — 43 PDF officiels + Guides SANAD)
 		go func() {
@@ -760,6 +764,17 @@ func main() {
 				protected.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermDossierCreate, domain.PermRefEdit, domain.PermDocDraftMaker)).Post("/api/v1/qta", extranetHandler.CreateQTA)
 				protected.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermDossierCreate, domain.PermRefEdit, domain.PermDocDraftMaker)).Put("/api/v1/qta/{id}", extranetHandler.UpdateQTA)
 				protected.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermDossierCreate, domain.PermRefEdit)).Delete("/api/v1/qta/{id}", extranetHandler.DeleteQTA)
+			}
+
+			// Salle d'Inspection Virtuelle & Mode "Inspection ANPP" (Jalon 2.14 - Inspection Readiness)
+			if inspectionRoomHandler != nil {
+				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/inspection-room/inspectors", inspectionRoomHandler.ListInspectors)
+				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/inspection-room/sessions", inspectionRoomHandler.ListSessions)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermRefEdit)).Post("/api/v1/inspection-room/sessions", inspectionRoomHandler.CreateSession)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermRefEdit)).Post("/api/v1/inspection-room/sessions/{id}/extend", inspectionRoomHandler.ExtendSession)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermRefEdit)).Delete("/api/v1/inspection-room/sessions/{id}", inspectionRoomHandler.RevokeSession)
+				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/inspection-room/sessions/{id}/workspace", inspectionRoomHandler.GetWorkspace)
+				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/inspection-room/sessions/{id}/export-pack", inspectionRoomHandler.ExportInspectionPack)
 			}
 
 			// Dispositifs Médicaux : Homologation 6 sections, Recevabilité 13 points & Régularisation (Jalon 2.6 - Décret 20-324 / Arrêté 10 mai 2021)

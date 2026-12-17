@@ -128,6 +128,7 @@ func (db *DB) RunMigrations(ctx context.Context) error {
 		"migrations/069_assistant_code_derived_context.sql",
 		"migrations/070_audit_logs_hash_chain.sql",
 		"migrations/071_jalon_2_5_extranet_asmf_qta.sql",
+		"migrations/072_jalon_2_14_virtual_inspection_room.sql",
 	}
 
 	for _, file := range migrationFiles {

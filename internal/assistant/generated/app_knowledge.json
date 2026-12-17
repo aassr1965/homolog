@@ -321,6 +321,28 @@
       "content": "Procédure pas-à-pas « Cloisonnement Étanche des Consultants Externes \u0026 Expiration Automatique (Jalon 2.5) » (OQ-EXT-01).\nÉtapes :\n1. Connecté en PDT ou RA, ouvrir `🔐 Extranet / ASMF / QTA` → onglet `👤 Consultants \u0026 Accès`, sélectionner un dossier CTD et affecter un compte `consultant_externe` ou `partenaire_fournisseur_api` avec une date d'expiration contractuelle obligatoire.\n2. Connecté sous le compte externe affecté, vérifier qu'il ne voit que le dossier assigné (zéro accès à la GED transverse, à la recherche plein texte et aux dossiers non assignés) et que le fournisseur API ne visualise que les items `3.2.S`.\n3. En PDT, cliquer sur `Révoquer` (via `showConfirmModal`) ou définir `contract_expires_at` dans le passé : vérifier la coupure immédiate d'accès (`HTTP 403`) et l'enregistrement dans l'Audit Trail (`EXTERNAL_ACCESS_GRANTED`, `EXTERNAL_ACCESS_REVOKED`, `CONTRACT_EXPIRED_BLOCKED`)."
     },
     {
+      "key": "app:oq:oq-insp-room-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Salle d'Inspection Virtuelle — Ouverture 48h, Cloisonnement \u0026 Masquage Secret Commercial (Jalon 2.14) (OQ-INSP-ROOM-01)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Salle d'Inspection Virtuelle — Ouverture 48h, Cloisonnement \u0026 Masquage Secret Commercial (Jalon 2.14) » (OQ-INSP-ROOM-01).\nÉtapes :\n1. Connecté en Pharmacien Directeur Technique (PDT), cliquer sur `🏛️ Salle d'Inspection`, sélectionner un compte `auditeur_inspecteur`, cocher uniquement 1 dossier CTD et 1 lot DCE, laisser la durée `48 heures` et activer la session.\n2. Connecté sous le compte `auditeur_inspecteur` assigné, ouvrir la session : vérifier que seuls le dossier et le lot sélectionnés sont visibles, que les pièces financières (`1.A.4`, `1.H.4`, `1.H.5`, PCSU/FOB) affichent `[MASQUÉ — SECRET COMMERCIAL / PRIX PCSU-FOB]` et que les Parties Fermées ASMF `3.2.S` du dossier audité sont accessibles.\n3. Vérifier qu'un autre inspecteur non assigné reçoit `HTTP 403`.\n4. En PDT, tester `⏱️ +24h` puis `🚫 Clôturer` (via `showConfirmModal`) : vérifier la coupure immédiate d'accès (`HTTP 403 INSPECTION_SESSION_CLOSED`)."
+    },
+    {
+      "key": "app:oq:oq-insp-room-02",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Générateur de Pack d'Inspection en 1 Clic — Archive ZIP Scellée SHA-256 (Jalon 2.14) (OQ-INSP-ROOM-02)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Générateur de Pack d'Inspection en 1 Clic — Archive ZIP Scellée SHA-256 (Jalon 2.14) » (OQ-INSP-ROOM-02).\nÉtapes :\n1. Dans la Salle d'Inspection Virtuelle (en PDT ou inspecteur assigné), cliquer sur `📦 Pack 1-Clic` (ou `📦 Pack d'Inspection (1 Clic — ZIP SHA-256)`).\n2. Vérifier le téléchargement immédiat de `Pack_Inspection_\u003cCODE\u003e.zip`, l'en-tête `X-Content-SHA256` et le contenu de l'archive (`00_MANIFEST_SHA256.json`, `01_RESUME_INSPECTION.html`, dossiers CTD/DM, lots DCE, agréments MIPH, SOP en vigueur, métadonnées ASMF et Audit Trail circonscrit).\n3. Vérifier que le hash SHA-256 calculé localement sur le ZIP correspond à `X-Content-SHA256` et à l'entrée `INSPECTION_PACK_EXPORTED` dans l'Audit Trail."
+    },
+    {
       "key": "app:oq:oq-onboard-01",
       "source_type": "app_procedure_oq",
       "title": "Procédure pas-à-pas : Demande d'Enregistrement Client (Plan \u0026 Options), Activation Super-Admin \u0026 Assistant 5 Étapes (OQ-ONBOARD-01)",
