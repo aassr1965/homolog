@@ -44,6 +44,10 @@
         return currentRole() === 'partenaire_fournisseur_api';
     }
 
+    function isInspectorOnly() {
+        return currentRole() === 'auditeur_inspecteur';
+    }
+
     function formatBytes(bytes) {
         const b = Number(bytes || 0);
         if (b < 1024) return b + ' o';
@@ -78,7 +82,7 @@
         const modal = document.getElementById('modal-extranet-asmf');
         if (!modal) return;
 
-        if (isAPIHolder()) {
+        if (isAPIHolder() || isInspectorOnly()) {
             state.activeTab = 'asmf';
         } else if (initialTab && ['access', 'asmf', 'qta'].includes(initialTab)) {
             state.activeTab = initialTab;
@@ -98,13 +102,13 @@
     };
 
     function updateTabsVisibility() {
-        const apiOnly = isAPIHolder();
+        const asmfOnly = isAPIHolder() || isInspectorOnly();
         const btnAccess = document.getElementById('ext-tab-btn-access');
         const btnASMF = document.getElementById('ext-tab-btn-asmf');
         const btnQTA = document.getElementById('ext-tab-btn-qta');
 
-        if (btnAccess) btnAccess.style.display = apiOnly ? 'none' : '';
-        if (btnQTA) btnQTA.style.display = apiOnly ? 'none' : '';
+        if (btnAccess) btnAccess.style.display = asmfOnly ? 'none' : '';
+        if (btnQTA) btnQTA.style.display = asmfOnly ? 'none' : '';
         if (btnASMF) btnASMF.style.display = '';
 
         [btnAccess, btnASMF, btnQTA].forEach(function (btn) {
@@ -118,7 +122,7 @@
     }
 
     window.switchExtranetTab = async function (tab) {
-        if (isAPIHolder() && tab !== 'asmf') return;
+        if ((isAPIHolder() || isInspectorOnly()) && tab !== 'asmf') return;
         state.activeTab = tab;
         updateTabsVisibility();
         if (tab === 'access') {

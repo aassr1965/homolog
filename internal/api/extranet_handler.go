@@ -746,8 +746,8 @@ func (h *ExtranetHandler) ListQTAs(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
 		return
 	}
-	if user.Role == string(domain.RoleConsultantExterne) || user.Role == string(domain.RolePartenaireFournisseurAPI) {
-		writeJSONError(w, http.StatusForbidden, "Les tiers externes n'ont pas accès au registre global des QTA")
+	if user.Role == string(domain.RoleConsultantExterne) || user.Role == string(domain.RolePartenaireFournisseurAPI) || user.Role == string(domain.RoleAuditeurInspecteur) {
+		writeJSONError(w, http.StatusForbidden, "Les tiers externes et inspecteurs ANPP n'ont pas accès au registre global des QTA")
 		return
 	}
 

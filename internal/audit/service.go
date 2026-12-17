@@ -270,3 +270,55 @@ func (s *Service) List(ctx context.Context, orgID uuid.UUID, limit, offset int) 
 
 	return logs, total, nil
 }
+
+// ListByEntityIDs récupère les entrées d'Audit Trail strictement circonscrites à une liste d'entités (ex: Salle d'Inspection ANPP)
+func (s *Service) ListByEntityIDs(ctx context.Context, orgID uuid.UUID, entityIDs []string, limit, offset int) ([]*domain.AuditLog, int64, error) {
+	if len(entityIDs) == 0 {
+		return []*domain.AuditLog{}, 0, nil
+	}
+	if limit <= 0 || limit > 500 {
+		limit = 50
+	}
+	if offset < 0 {
+		offset = 0
+	}
+
+	var total int64
+	if err := s.pool.QueryRow(ctx, "SELECT COUNT(*) FROM audit_logs WHERE organization_id = $1 AND entity_id = ANY($2)", orgID, entityIDs).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	rows, err := s.pool.Query(ctx, `
+		SELECT
+			id, organization_id, user_id, user_email, user_role, action,
+			entity_type, entity_id, details, ip_address, user_agent,
+			COALESCE(location, ''), sha256_hash, created_at
+		FROM audit_logs
+		WHERE organization_id = $1 AND entity_id = ANY($2)
+		ORDER BY created_at DESC
+		LIMIT $3 OFFSET $4
+	`, orgID, entityIDs, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	logs := make([]*domain.AuditLog, 0)
+	for rows.Next() {
+		var l domain.AuditLog
+		var rawDetails []byte
+		if err := rows.Scan(
+			&l.ID, &l.OrganizationID, &l.UserID, &l.UserEmail, &l.UserRole, &l.Action,
+			&l.EntityType, &l.EntityID, &rawDetails, &l.IPAddress, &l.UserAgent,
+			&l.Location, &l.SHA256Hash, &l.CreatedAt,
+		); err != nil {
+			return nil, 0, err
+		}
+		if l.Location == "" || l.Location == "🌍 Connexion Distante Sécurisée" {
+			l.Location = ResolveLocation(l.IPAddress, l.UserAgent, nil)
+		}
+		l.Details = string(rawDetails)
+		logs = append(logs, &l)
+	}
+	return logs, total, nil
+}

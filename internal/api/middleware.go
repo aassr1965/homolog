@@ -113,6 +113,26 @@ func RequireRole(allowedRoles ...domain.UserRole) func(next http.Handler) http.H
 	}
 }
 
+// DenyRoles bloque explicitement les rôles listés (ex: cloisonnement strict auditeur_inspecteur hors Salle d'Inspection)
+func DenyRoles(deniedRoles ...domain.UserRole) func(next http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			user, ok := r.Context().Value(UserContextKey).(*auth.SessionUser)
+			if !ok || user == nil {
+				http.Error(w, `{"error":"Non authentifié"}`, http.StatusUnauthorized)
+				return
+			}
+			for _, role := range deniedRoles {
+				if string(role) == user.Role {
+					writeJSONError(w, http.StatusForbidden, "Accès refusé : ressource hors périmètre d'inspection ANPP (utilisez la Salle d'Inspection Virtuelle)")
+					return
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 // GetSessionUser extrait le SessionUser du contexte de la requête
 func GetSessionUser(ctx context.Context) *auth.SessionUser {
 	if val, ok := ctx.Value(UserContextKey).(*auth.SessionUser); ok {

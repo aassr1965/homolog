@@ -531,35 +531,38 @@ func main() {
 				protected.With(api.RequireAnyPermission(auditService, domain.PermSysMaint, domain.PermDocApprovePDT)).Post("/api/v1/system/backup/restore", systemHandler.RestoreHomologArchive)
 			}
 
-			// Référentiel Établissements, Sites & Produits (Jalon 1.3 - Guide ANPP 2025)
+			// Référentiel Établissements, Sites & Produits (Jalon 1.3 - Guide ANPP 2025) — Bloqué en global pour auditeur_inspecteur
 			if pharmaHandler != nil {
-				// Établissements
-				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/establishments", pharmaHandler.ListEstablishments)
-				protected.With(api.RequirePermission(auditService, domain.PermRefEdit)).Post("/api/v1/establishments", pharmaHandler.CreateEstablishment)
-				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/establishments/{id}", pharmaHandler.GetEstablishment)
-				protected.With(api.RequirePermission(auditService, domain.PermRefEdit)).Put("/api/v1/establishments/{id}", pharmaHandler.UpdateEstablishment)
+				protected.Group(func(refRouter chi.Router) {
+					refRouter.Use(api.DenyRoles(domain.RoleAuditeurInspecteur))
+					// Établissements
+					refRouter.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/establishments", pharmaHandler.ListEstablishments)
+					refRouter.With(api.RequirePermission(auditService, domain.PermRefEdit)).Post("/api/v1/establishments", pharmaHandler.CreateEstablishment)
+					refRouter.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/establishments/{id}", pharmaHandler.GetEstablishment)
+					refRouter.With(api.RequirePermission(auditService, domain.PermRefEdit)).Put("/api/v1/establishments/{id}", pharmaHandler.UpdateEstablishment)
 
-				// Sites intervenants (1.H.8)
-				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/manufacturing-sites", pharmaHandler.ListManufacturingSites)
-				protected.With(api.RequirePermission(auditService, domain.PermRefEdit)).Post("/api/v1/manufacturing-sites", pharmaHandler.CreateManufacturingSite)
-				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/manufacturing-sites/{id}", pharmaHandler.GetManufacturingSite)
-				protected.With(api.RequirePermission(auditService, domain.PermRefEdit)).Put("/api/v1/manufacturing-sites/{id}", pharmaHandler.UpdateManufacturingSite)
+					// Sites intervenants (1.H.8)
+					refRouter.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/manufacturing-sites", pharmaHandler.ListManufacturingSites)
+					refRouter.With(api.RequirePermission(auditService, domain.PermRefEdit)).Post("/api/v1/manufacturing-sites", pharmaHandler.CreateManufacturingSite)
+					refRouter.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/manufacturing-sites/{id}", pharmaHandler.GetManufacturingSite)
+					refRouter.With(api.RequirePermission(auditService, domain.PermRefEdit)).Put("/api/v1/manufacturing-sites/{id}", pharmaHandler.UpdateManufacturingSite)
 
-				// Médicaments (Princeps, Générique importé, Générique local)
-				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/medicines", pharmaHandler.ListMedicines)
-				protected.With(api.RequirePermission(auditService, domain.PermRefEdit)).Post("/api/v1/medicines", pharmaHandler.CreateMedicine)
-				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/medicines/{id}", pharmaHandler.GetMedicine)
-				protected.With(api.RequirePermission(auditService, domain.PermRefEdit)).Put("/api/v1/medicines/{id}", pharmaHandler.UpdateMedicine)
-				protected.With(api.RequirePermission(auditService, domain.PermRefEdit)).Post("/api/v1/medicines/{id}/archive", pharmaHandler.ArchiveMedicine)
-				protected.With(api.RequirePermission(auditService, domain.PermRefEdit)).Delete("/api/v1/medicines/{id}", pharmaHandler.ArchiveMedicine)
+					// Médicaments (Princeps, Générique importé, Générique local)
+					refRouter.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/medicines", pharmaHandler.ListMedicines)
+					refRouter.With(api.RequirePermission(auditService, domain.PermRefEdit)).Post("/api/v1/medicines", pharmaHandler.CreateMedicine)
+					refRouter.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/medicines/{id}", pharmaHandler.GetMedicine)
+					refRouter.With(api.RequirePermission(auditService, domain.PermRefEdit)).Put("/api/v1/medicines/{id}", pharmaHandler.UpdateMedicine)
+					refRouter.With(api.RequirePermission(auditService, domain.PermRefEdit)).Post("/api/v1/medicines/{id}/archive", pharmaHandler.ArchiveMedicine)
+					refRouter.With(api.RequirePermission(auditService, domain.PermRefEdit)).Delete("/api/v1/medicines/{id}", pharmaHandler.ArchiveMedicine)
 
-				// Dispositifs Médicaux (Décret 20-324 & Arrêté 10/05/2021)
-				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/medical-devices", pharmaHandler.ListMedicalDevices)
-				protected.With(api.RequirePermission(auditService, domain.PermRefEdit)).Post("/api/v1/medical-devices", pharmaHandler.CreateMedicalDevice)
-				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/medical-devices/{id}", pharmaHandler.GetMedicalDevice)
-				protected.With(api.RequirePermission(auditService, domain.PermRefEdit)).Put("/api/v1/medical-devices/{id}", pharmaHandler.UpdateMedicalDevice)
-				protected.With(api.RequirePermission(auditService, domain.PermRefEdit)).Post("/api/v1/medical-devices/{id}/archive", pharmaHandler.ArchiveMedicalDevice)
-				protected.With(api.RequirePermission(auditService, domain.PermRefEdit)).Delete("/api/v1/medical-devices/{id}", pharmaHandler.ArchiveMedicalDevice)
+					// Dispositifs Médicaux (Décret 20-324 & Arrêté 10/05/2021)
+					refRouter.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/medical-devices", pharmaHandler.ListMedicalDevices)
+					refRouter.With(api.RequirePermission(auditService, domain.PermRefEdit)).Post("/api/v1/medical-devices", pharmaHandler.CreateMedicalDevice)
+					refRouter.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/medical-devices/{id}", pharmaHandler.GetMedicalDevice)
+					refRouter.With(api.RequirePermission(auditService, domain.PermRefEdit)).Put("/api/v1/medical-devices/{id}", pharmaHandler.UpdateMedicalDevice)
+					refRouter.With(api.RequirePermission(auditService, domain.PermRefEdit)).Post("/api/v1/medical-devices/{id}/archive", pharmaHandler.ArchiveMedicalDevice)
+					refRouter.With(api.RequirePermission(auditService, domain.PermRefEdit)).Delete("/api/v1/medical-devices/{id}", pharmaHandler.ArchiveMedicalDevice)
+				})
 			}
 
 			// Coffre-Fort GED Pharmaceutique (Jalon 1.4 - BPF & ALCOA+)
@@ -620,30 +623,33 @@ func main() {
 				protected.With(api.RequirePermission(auditService, domain.PermDocApprovePDT)).Post("/api/v1/deficiencies/tasks/{taskId}/validate-dt", deficiencyHandler.ValidateDeficiencyTaskDT)
 			}
 
-			// Calculateur des Redevances ANPP & Bordereaux BV1/BV2 (Jalon 1.7 Phase 2)
+			// Calculateur des Redevances ANPP & Bordereaux BV1/BV2 (Jalon 1.7 Phase 2) — Secret commercial/financier interdit à auditeur_inspecteur
 			if feeHandler != nil {
-				// Consultation et mise à jour des barèmes légaux
-				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/fees/schedules", feeHandler.ListFeeSchedules)
-				protected.With(api.RequireAnyPermission(auditService, domain.PermUserManage, domain.PermRefEdit)).Post("/api/v1/fees/schedules", feeHandler.CreateOrUpdateFeeSchedule)
+				protected.Group(func(feeRouter chi.Router) {
+					feeRouter.Use(api.DenyRoles(domain.RoleAuditeurInspecteur))
+					// Consultation et mise à jour des barèmes légaux
+					feeRouter.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/fees/schedules", feeHandler.ListFeeSchedules)
+					feeRouter.With(api.RequireAnyPermission(auditService, domain.PermUserManage, domain.PermRefEdit)).Post("/api/v1/fees/schedules", feeHandler.CreateOrUpdateFeeSchedule)
 
-				// Bordereaux au sein du dossier
-				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/dossiers/{id}/fees", feeHandler.ListDossierPaymentSlips)
-				protected.With(api.RequireAnyPermission(auditService, domain.PermDossierCreate, domain.PermDocDraftMaker)).Post("/api/v1/dossiers/{id}/fees/generate-slip", feeHandler.GenerateDossierPaymentSlip)
+					// Bordereaux au sein du dossier
+					feeRouter.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/dossiers/{id}/fees", feeHandler.ListDossierPaymentSlips)
+					feeRouter.With(api.RequireAnyPermission(auditService, domain.PermDossierCreate, domain.PermDocDraftMaker)).Post("/api/v1/dossiers/{id}/fees/generate-slip", feeHandler.GenerateDossierPaymentSlip)
 
-				// Consultation, impression officielle et encaissement
-				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/fees/slips/{slipId}", feeHandler.GetPaymentSlip)
-				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/fees/slips/{slipId}/print-html", feeHandler.GetPaymentSlipPrintHTML)
-				protected.With(api.RequireAnyPermission(auditService, domain.PermDossierCreate, domain.PermUserManage)).Put("/api/v1/fees/slips/{slipId}/status", feeHandler.UpdatePaymentSlipStatus)
+					// Consultation, impression officielle et encaissement
+					feeRouter.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/fees/slips/{slipId}", feeHandler.GetPaymentSlip)
+					feeRouter.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/fees/slips/{slipId}/print-html", feeHandler.GetPaymentSlipPrintHTML)
+					feeRouter.With(api.RequireAnyPermission(auditService, domain.PermDossierCreate, domain.PermUserManage)).Put("/api/v1/fees/slips/{slipId}/status", feeHandler.UpdatePaymentSlipStatus)
 
-				// Volet 1.A.4 : Contrôle de concordance financière & attestation Banque d'Algérie
-				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/dossiers/{id}/fees/1a4-summary", feeHandler.GetSection1A4Summary)
-				protected.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermDocCheckReview, domain.PermDossierCreate)).Post("/api/v1/dossiers/{id}/fees/slips/{slipId}/verify-1a4", feeHandler.VerifyPaymentSlip1A4)
+					// Volet 1.A.4 : Contrôle de concordance financière & attestation Banque d'Algérie
+					feeRouter.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/dossiers/{id}/fees/1a4-summary", feeHandler.GetSection1A4Summary)
+					feeRouter.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermDocCheckReview, domain.PermDossierCreate)).Post("/api/v1/dossiers/{id}/fees/slips/{slipId}/verify-1a4", feeHandler.VerifyPaymentSlip1A4)
 
-				// Volet 1.A.5 : Suivi des frais de pré-soumission ANPP & Dashboard consolidé des coûts
-				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/dossiers/{id}/fees/1a5-summary", feeHandler.GetSection1A5Summary)
-				protected.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermDocCheckReview, domain.PermDossierCreate)).Post("/api/v1/dossiers/{id}/fees/verify-1a5", feeHandler.VerifyPreSubmission1A5)
-				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/fees/analytics/dashboard", feeHandler.GetCostConsolidationDashboard)
-				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/fees/analytics/export", feeHandler.ExportCostConsolidationCSV)
+					// Volet 1.A.5 : Suivi des frais de pré-soumission ANPP & Dashboard consolidé des coûts
+					feeRouter.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/dossiers/{id}/fees/1a5-summary", feeHandler.GetSection1A5Summary)
+					feeRouter.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermDocCheckReview, domain.PermDossierCreate)).Post("/api/v1/dossiers/{id}/fees/verify-1a5", feeHandler.VerifyPreSubmission1A5)
+					feeRouter.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/fees/analytics/dashboard", feeHandler.GetCostConsolidationDashboard)
+					feeRouter.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/fees/analytics/export", feeHandler.ExportCostConsolidationCSV)
+				})
 			}
 
 			// Assistant de Soumission E-Services ANPP & Validation Pré-Dépôt (Jalon 1.7 Phase 3)
@@ -653,12 +659,15 @@ func main() {
 				protected.With(api.RequirePermission(auditService, domain.PermDocApprovePDT)).Post("/api/v1/dossiers/{id}/lock-pre-submission", submissionHandler.LockPreSubmission)
 			}
 
-			// Gestion des Rendez-vous & Séances ANPP (Jalon 1.7 Phase 4)
+			// Gestion des Rendez-vous & Séances ANPP (Jalon 1.7 Phase 4) — Bloqué pour auditeur_inspecteur
 			if appointmentHandler != nil {
-				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/appointments", appointmentHandler.ListAppointments)
-				protected.With(api.RequireAnyPermission(auditService, domain.PermDossierCreate, domain.PermDocDraftMaker)).Post("/api/v1/appointments", appointmentHandler.CreateAppointment)
-				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/appointments/{appId}", appointmentHandler.GetAppointment)
-				protected.With(api.RequireAnyPermission(auditService, domain.PermDossierCreate, domain.PermDocDraftMaker)).Put("/api/v1/appointments/{appId}/status", appointmentHandler.UpdateAppointmentStatus)
+				protected.Group(func(appRouter chi.Router) {
+					appRouter.Use(api.DenyRoles(domain.RoleAuditeurInspecteur))
+					appRouter.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/appointments", appointmentHandler.ListAppointments)
+					appRouter.With(api.RequireAnyPermission(auditService, domain.PermDossierCreate, domain.PermDocDraftMaker)).Post("/api/v1/appointments", appointmentHandler.CreateAppointment)
+					appRouter.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/appointments/{appId}", appointmentHandler.GetAppointment)
+					appRouter.With(api.RequireAnyPermission(auditService, domain.PermDossierCreate, domain.PermDocDraftMaker)).Put("/api/v1/appointments/{appId}/status", appointmentHandler.UpdateAppointmentStatus)
+				})
 			}
 
 			// Veille Réglementaire & Corpus Juridique Pharmaceutique (Jalon 1.7 Phase 4)
@@ -698,18 +707,21 @@ func main() {
 				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/master-templates", workflowHandler.GetMasterTemplates)
 				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/master-templates/{code}", workflowHandler.GetMasterTemplateByCode)
 
-				// Cockpit de Supervision & Parapheur Électronique Pharmacien DT (CDC Section 7.4.6 & Décret 21-82)
-				protected.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermDossierView)).Get("/api/v1/parapheur/pending", workflowHandler.GetParapheurPendingItems)
-				protected.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermDocCheckReview)).Post("/api/v1/parapheur/batch-approve", workflowHandler.BatchApproveSections)
-				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/parapheur/delegations", workflowHandler.ListDTDelegations)
-				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/parapheur/delegation/active", workflowHandler.GetActiveDTDelegation)
-				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/parapheur/assistants", workflowHandler.GetAvailableAssistants)
-				protected.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermRefEdit)).Post("/api/v1/parapheur/delegations", workflowHandler.CreateDTDelegation)
-				protected.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermRefEdit)).Post("/api/v1/parapheur/delegations/{id}/revoke", workflowHandler.RevokeDTDelegation)
-				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/parapheur/permanent-delegations", workflowHandler.ListDTPermanentDelegations)
-				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/parapheur/permanent-delegation/active", workflowHandler.GetActiveDTPermanentDelegation)
-				protected.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermRefEdit)).Post("/api/v1/parapheur/permanent-delegations", workflowHandler.CreateDTPermanentDelegation)
-				protected.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermRefEdit)).Post("/api/v1/parapheur/permanent-delegations/{id}/revoke", workflowHandler.RevokeDTPermanentDelegation)
+				// Cockpit de Supervision & Parapheur Électronique Pharmacien DT (CDC Section 7.4.6 & Décret 21-82) — Bloqué pour auditeur_inspecteur
+				protected.Group(func(parRouter chi.Router) {
+					parRouter.Use(api.DenyRoles(domain.RoleAuditeurInspecteur))
+					parRouter.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermDossierView)).Get("/api/v1/parapheur/pending", workflowHandler.GetParapheurPendingItems)
+					parRouter.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermDocCheckReview)).Post("/api/v1/parapheur/batch-approve", workflowHandler.BatchApproveSections)
+					parRouter.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/parapheur/delegations", workflowHandler.ListDTDelegations)
+					parRouter.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/parapheur/delegation/active", workflowHandler.GetActiveDTDelegation)
+					parRouter.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/parapheur/assistants", workflowHandler.GetAvailableAssistants)
+					parRouter.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermRefEdit)).Post("/api/v1/parapheur/delegations", workflowHandler.CreateDTDelegation)
+					parRouter.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermRefEdit)).Post("/api/v1/parapheur/delegations/{id}/revoke", workflowHandler.RevokeDTDelegation)
+					parRouter.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/parapheur/permanent-delegations", workflowHandler.ListDTPermanentDelegations)
+					parRouter.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/parapheur/permanent-delegation/active", workflowHandler.GetActiveDTPermanentDelegation)
+					parRouter.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermRefEdit)).Post("/api/v1/parapheur/permanent-delegations", workflowHandler.CreateDTPermanentDelegation)
+					parRouter.With(api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermRefEdit)).Post("/api/v1/parapheur/permanent-delegations/{id}/revoke", workflowHandler.RevokeDTPermanentDelegation)
+				})
 			}
 
 			// Moteur de Reporting Réglementaire BPF & Référentiel des 28 États Documentaires (Jalon 2.2)

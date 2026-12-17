@@ -564,6 +564,47 @@ func (h *AuthHandler) GetAuditLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if user.Role == string(domain.RoleAuditeurInspecteur) {
+		entityIDs := make([]string, 0)
+		rows, qErr := h.pool.Query(r.Context(), `
+			SELECT id::text, allowed_dossier_ids, allowed_lot_release_ids
+			FROM inspection_room_sessions
+			WHERE organization_id = $1
+			  AND inspector_user_id = $2
+			  AND status = 'active'
+			  AND revoked_at IS NULL
+			  AND expires_at > NOW()
+		`, user.OrganizationID, user.UserID)
+		if qErr == nil {
+			for rows.Next() {
+				var sessID string
+				var dIDs, lIDs []uuid.UUID
+				if scanErr := rows.Scan(&sessID, &dIDs, &lIDs); scanErr == nil {
+					entityIDs = append(entityIDs, sessID)
+					for _, id := range dIDs {
+						entityIDs = append(entityIDs, id.String())
+					}
+					for _, id := range lIDs {
+						entityIDs = append(entityIDs, id.String())
+					}
+				}
+			}
+			rows.Close()
+		}
+		logs, total, err := h.auditService.ListByEntityIDs(r.Context(), user.OrganizationID, entityIDs, 50, 0)
+		if err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "Impossible de charger la piste d'audit circonscrite")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"total":  total,
+			"logs":   logs,
+			"scoped": true,
+		})
+		return
+	}
+
 	logs, total, err := h.auditService.List(r.Context(), user.OrganizationID, 50, 0)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Impossible de charger la piste d'audit")

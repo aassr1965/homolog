@@ -39,6 +39,35 @@ func TestIsFinancialSecretItem(t *testing.T) {
 	}
 }
 
+func TestDenyRolesMiddleware(t *testing.T) {
+	okHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	guarded := DenyRoles(domain.RoleAuditeurInspecteur)(okHandler)
+
+	// Inspecteur ANPP -> 403
+	reqInsp := httptest.NewRequest(http.MethodGet, "/api/v1/fees/analytics/dashboard", nil)
+	reqInsp = reqInsp.WithContext(context.WithValue(reqInsp.Context(), UserContextKey, &auth.SessionUser{
+		UserID: uuid.New(), Role: string(domain.RoleAuditeurInspecteur),
+	}))
+	recInsp := httptest.NewRecorder()
+	guarded.ServeHTTP(recInsp, reqInsp)
+	if recInsp.Code != http.StatusForbidden {
+		t.Fatalf("DenyRoles devait bloquer auditeur_inspecteur en 403, reçu %d", recInsp.Code)
+	}
+
+	// PDT -> 200
+	reqPDT := httptest.NewRequest(http.MethodGet, "/api/v1/fees/analytics/dashboard", nil)
+	reqPDT = reqPDT.WithContext(context.WithValue(reqPDT.Context(), UserContextKey, &auth.SessionUser{
+		UserID: uuid.New(), Role: string(domain.RoleDirecteurTechnique),
+	}))
+	recPDT := httptest.NewRecorder()
+	guarded.ServeHTTP(recPDT, reqPDT)
+	if recPDT.Code != http.StatusOK {
+		t.Fatalf("DenyRoles devait laisser passer directeur_technique en 200, reçu %d", recPDT.Code)
+	}
+}
+
 func TestInspectionRoomIntegration(t *testing.T) {
 	dbURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
 	if dbURL == "" {
