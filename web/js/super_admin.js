@@ -1552,7 +1552,7 @@ async function renderSuperAdminWatch() {
                 <td>
                     <div style="display:flex;gap:5px;flex-wrap:wrap;">
                         <button class="btn-pill" onclick="openGlobalWatchFormModal(${idx})">✏️ Éditer</button>
-                        <button class="btn-pill" style="background:#fee2e2;color:#991b1b;border-color:#fecaca;" onclick="deleteGlobalWatchSA('${escapeSA(it.id)}', '${escapeSA(it.legal_reference)}')">🗑️</button>
+                        <button class="btn-pill" style="background:#fee2e2;color:#991b1b;border-color:#fecaca;" data-id="${escapeSA(it.id)}" data-ref="${escapeSA(it.legal_reference)}" onclick="deleteGlobalWatchSA(this.dataset.id, this.dataset.ref)">🗑️</button>
                     </div>
                 </td>
             </tr>`;

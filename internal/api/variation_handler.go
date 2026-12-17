@@ -220,6 +220,12 @@ func (h *VariationHandler) CreateVariation(w http.ResponseWriter, r *http.Reques
 
 // GetVariation retourne les détails complets d'une variation
 func (h *VariationHandler) GetVariation(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if user == nil {
+		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
+		return
+	}
+
 	idStr := chi.URLParam(r, "id")
 	varUUID, err := uuid.Parse(idStr)
 	if err != nil {
@@ -227,7 +233,7 @@ func (h *VariationHandler) GetVariation(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	variation, err := h.varRepo.GetVariationRequestByID(r.Context(), varUUID)
+	variation, err := h.varRepo.GetVariationRequestByID(r.Context(), user.OrganizationID, varUUID)
 	if err != nil {
 		if err == repository.ErrVariationNotFound {
 			writeJSONError(w, http.StatusNotFound, "Variation introuvable")
@@ -286,13 +292,17 @@ func (h *VariationHandler) AddVariationItem(w http.ResponseWriter, r *http.Reque
 		Notes:               payload.Notes,
 	}
 
-	if err := h.varRepo.AddVariationItem(r.Context(), &item); err != nil {
+	if err := h.varRepo.AddVariationItem(r.Context(), user.OrganizationID, &item); err != nil {
+		if err == repository.ErrVariationNotFound {
+			writeJSONError(w, http.StatusNotFound, "Variation introuvable")
+			return
+		}
 		writeJSONError(w, http.StatusInternalServerError, "Échec ajout rubrique: "+err.Error())
 		return
 	}
 
 	// Récupérer la variation actualisée
-	updatedVar, _ := h.varRepo.GetVariationRequestByID(r.Context(), varUUID)
+	updatedVar, _ := h.varRepo.GetVariationRequestByID(r.Context(), user.OrganizationID, varUUID)
 
 	if h.auditService != nil {
 		_, _ = h.auditService.Log(r.Context(), &audit.Entry{
@@ -322,6 +332,12 @@ func (h *VariationHandler) AddVariationItem(w http.ResponseWriter, r *http.Reque
 
 // UpdateVariationItem met à jour les conditions d'une rubrique (déclenche réévaluation)
 func (h *VariationHandler) UpdateVariationItem(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if user == nil {
+		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
+		return
+	}
+
 	idStr := chi.URLParam(r, "id")
 	varUUID, err := uuid.Parse(idStr)
 	if err != nil {
@@ -359,12 +375,16 @@ func (h *VariationHandler) UpdateVariationItem(w http.ResponseWriter, r *http.Re
 		Notes:               payload.Notes,
 	}
 
-	if err := h.varRepo.UpdateVariationItem(r.Context(), &item); err != nil {
+	if err := h.varRepo.UpdateVariationItem(r.Context(), user.OrganizationID, &item); err != nil {
+		if err == repository.ErrVariationNotFound {
+			writeJSONError(w, http.StatusNotFound, "Variation introuvable")
+			return
+		}
 		writeJSONError(w, http.StatusInternalServerError, "Échec mise à jour rubrique: "+err.Error())
 		return
 	}
 
-	updatedVar, _ := h.varRepo.GetVariationRequestByID(r.Context(), varUUID)
+	updatedVar, _ := h.varRepo.GetVariationRequestByID(r.Context(), user.OrganizationID, varUUID)
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"success":      true,
@@ -377,6 +397,12 @@ func (h *VariationHandler) UpdateVariationItem(w http.ResponseWriter, r *http.Re
 
 // DeleteVariationItem supprime une rubrique
 func (h *VariationHandler) DeleteVariationItem(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if user == nil {
+		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
+		return
+	}
+
 	idStr := chi.URLParam(r, "id")
 	varUUID, err := uuid.Parse(idStr)
 	if err != nil {
@@ -391,12 +417,16 @@ func (h *VariationHandler) DeleteVariationItem(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	if err := h.varRepo.DeleteVariationItem(r.Context(), itemUUID, varUUID); err != nil {
+	if err := h.varRepo.DeleteVariationItem(r.Context(), user.OrganizationID, itemUUID, varUUID); err != nil {
+		if err == repository.ErrVariationNotFound {
+			writeJSONError(w, http.StatusNotFound, "Variation introuvable")
+			return
+		}
 		writeJSONError(w, http.StatusInternalServerError, "Échec suppression rubrique: "+err.Error())
 		return
 	}
 
-	updatedVar, _ := h.varRepo.GetVariationRequestByID(r.Context(), varUUID)
+	updatedVar, _ := h.varRepo.GetVariationRequestByID(r.Context(), user.OrganizationID, varUUID)
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"success":   true,
@@ -407,6 +437,12 @@ func (h *VariationHandler) DeleteVariationItem(w http.ResponseWriter, r *http.Re
 
 // AttachDocument rattache un document GED à l'une des 12 pièces requises
 func (h *VariationHandler) AttachDocument(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if user == nil {
+		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
+		return
+	}
+
 	docIDStr := chi.URLParam(r, "docId")
 	docUUID, err := uuid.Parse(docIDStr)
 	if err != nil {
@@ -428,7 +464,11 @@ func (h *VariationHandler) AttachDocument(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	if err := h.varRepo.AttachDocument(r.Context(), docUUID, gedUUID); err != nil {
+	if err := h.varRepo.AttachDocument(r.Context(), user.OrganizationID, docUUID, gedUUID); err != nil {
+		if err == repository.ErrDocumentNotFound {
+			writeJSONError(w, http.StatusNotFound, "Document introuvable ou variation verrouillée")
+			return
+		}
 		writeJSONError(w, http.StatusInternalServerError, "Échec rattachement pièce GED: "+err.Error())
 		return
 	}
@@ -480,7 +520,11 @@ func (h *VariationHandler) SealVariationDT(w http.ResponseWriter, r *http.Reques
 	hash := sha256.Sum256([]byte(rawSign))
 	seal := fmt.Sprintf("DT-SEAL-VAR-%s", hex.EncodeToString(hash[:16]))
 
-	if err := h.varRepo.SignAndSealVariationDT(r.Context(), varUUID, user.UserID, seal, payload.Notes); err != nil {
+	if err := h.varRepo.SignAndSealVariationDT(r.Context(), user.OrganizationID, varUUID, user.UserID, seal, payload.Notes); err != nil {
+		if err == repository.ErrVariationNotFound {
+			writeJSONError(w, http.StatusNotFound, "Variation introuvable")
+			return
+		}
 		writeJSONError(w, http.StatusInternalServerError, "Échec scellement variation: "+err.Error())
 		return
 	}
@@ -511,6 +555,12 @@ func (h *VariationHandler) SealVariationDT(w http.ResponseWriter, r *http.Reques
 
 // GetComparativeTableHTML génère l'état officiel haute fidélité A4 ES-REG-04
 func (h *VariationHandler) GetComparativeTableHTML(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if user == nil {
+		http.Error(w, "Authentification requise", http.StatusUnauthorized)
+		return
+	}
+
 	idStr := chi.URLParam(r, "id")
 	varUUID, err := uuid.Parse(idStr)
 	if err != nil {
@@ -518,13 +568,12 @@ func (h *VariationHandler) GetComparativeTableHTML(w http.ResponseWriter, r *htt
 		return
 	}
 
-	variation, err := h.varRepo.GetVariationRequestByID(r.Context(), varUUID)
+	variation, err := h.varRepo.GetVariationRequestByID(r.Context(), user.OrganizationID, varUUID)
 	if err != nil {
 		http.Error(w, "Variation introuvable: "+err.Error(), http.StatusNotFound)
 		return
 	}
 
-	user := GetSessionUser(r.Context())
 	estName := "Établissement Pharmaceutique Déposant"
 	estAgreement := "MIPH-AGR-2026"
 	estAddress := "Alger, Algérie"

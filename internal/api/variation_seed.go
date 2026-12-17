@@ -83,7 +83,7 @@ func SeedInitialVariations(ctx context.Context, pool *pgxpool.Pool, orgSlug stri
 		ProposedState: "Nouveau site de synthèse B (Gujarat, Inde)",
 		Notes:         "Protocole de stabilité Zone IVb engagé à M3",
 	}
-	_ = varRepo.AddVariationItem(ctx, &item1)
+	_ = varRepo.AddVariationItem(ctx, orgID, &item1)
 
 	// Ajouter l'item 10.a.1 (Mmin nominale)
 	item2 := domain.VariationItem{
@@ -96,7 +96,7 @@ func SeedInitialVariations(ctx context.Context, pool *pgxpool.Pool, orgSlug stri
 		CurrentState:  "Taille de lot SA : 50 kg",
 		ProposedState: "Taille de lot SA : 250 kg (facteur x5)",
 	}
-	_ = varRepo.AddVariationItem(ctx, &item2)
+	_ = varRepo.AddVariationItem(ctx, orgID, &item2)
 
 	// Lier un document GED existant si disponible
 	var sampleGEDDocID uuid.UUID
@@ -105,8 +105,8 @@ func SeedInitialVariations(ctx context.Context, pool *pgxpool.Pool, orgSlug stri
 		// Rattacher à la pièce 1 (Lettre de demande) et pièce 2 (Tableau comparatif)
 		docs, _ := varRepo.GetVariationDocuments(ctx, var1ID)
 		if len(docs) >= 2 {
-			_ = varRepo.AttachDocument(ctx, docs[0].ID, sampleGEDDocID)
-			_ = varRepo.AttachDocument(ctx, docs[1].ID, sampleGEDDocID)
+			_ = varRepo.AttachDocument(ctx, orgID, docs[0].ID, sampleGEDDocID)
+			_ = varRepo.AttachDocument(ctx, orgID, docs[1].ID, sampleGEDDocID)
 		}
 	}
 
@@ -144,7 +144,7 @@ func SeedInitialVariations(ctx context.Context, pool *pgxpool.Pool, orgSlug stri
 			CurrentState:  "Monographie Ph. Eur. 10.0",
 			ProposedState: "Monographie Ph. Eur. 11.4",
 		}
-		_ = varRepo.AddVariationItem(ctx, &item2A)
+		_ = varRepo.AddVariationItem(ctx, orgID, &item2A)
 	}
 
 	log.Printf("[SeedVariations] Variations post-AMM démo LD-DEPP07 initialisées avec succès (VAR-2026-AMOX-01 & 02).")

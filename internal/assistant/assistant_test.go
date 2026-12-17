@@ -170,3 +170,21 @@ sé c urité iss ue s de donn é e s non c li niques, de ve nue s non pe rtine n
 		t.Fatalf("expected clean article kept and gibberish stripped, got %q", got)
 	}
 }
+
+func TestValidateAPIBaseURLBlocksSSRF(t *testing.T) {
+	for _, bad := range []string{
+		"http://169.254.169.254/latest/meta-data",
+		"https://169.254.169.254/latest/meta-data",
+		"http://127.0.0.1:9099",
+		"https://127.0.0.1:9099",
+		"https://localhost:8080",
+		"http://api.openai.com/v1",
+	} {
+		if err := ValidateAPIBaseURL(ProviderOpenAI, bad); err == nil {
+			t.Errorf("ValidateAPIBaseURL(openai, %q) aurait dû échouer (SSRF)", bad)
+		}
+	}
+	if err := ValidateAPIBaseURL(ProviderGemini, ""); err != nil {
+		t.Errorf("URL vide (défaut) doit être acceptée : %v", err)
+	}
+}

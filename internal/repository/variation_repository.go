@@ -84,8 +84,8 @@ func (r *VariationRepository) CreateVariationRequest(ctx context.Context, req *d
 	return r.InitializeVariationDocuments(ctx, req.ID)
 }
 
-// GetVariationRequestByID récupère la demande avec tous ses items et ses 12 pièces
-func (r *VariationRepository) GetVariationRequestByID(ctx context.Context, id uuid.UUID) (*domain.VariationRequest, error) {
+// GetVariationRequestByID récupère la demande avec tous ses items et ses 12 pièces (cloisonné par organisation)
+func (r *VariationRepository) GetVariationRequestByID(ctx context.Context, orgID, id uuid.UUID) (*domain.VariationRequest, error) {
 	query := `
 		SELECT 
 			v.id, v.organization_id, v.medicine_id, v.dossier_id, v.tracking_number,
@@ -100,9 +100,9 @@ func (r *VariationRepository) GetVariationRequestByID(ctx context.Context, id uu
 			COALESCE(m.pharmaceutical_form_fr, ''), COALESCE(m.registration_decision_number, '')
 		FROM anpp_variation_requests v
 		LEFT JOIN medicines m ON v.medicine_id = m.id
-		WHERE v.id = $1
+		WHERE v.id = $1 AND v.organization_id = $2
 	`
-	row := r.pool.QueryRow(ctx, query, id)
+	row := r.pool.QueryRow(ctx, query, id, orgID)
 
 	var req domain.VariationRequest
 	var overallClass, nominalClass string
@@ -220,8 +220,27 @@ func (r *VariationRepository) ListVariationRequests(ctx context.Context, orgID u
 	return list, nil
 }
 
+// verifyVariationWritable vérifie l'appartenance au tenant et que la demande n'est pas déjà scellée DT.
+func (r *VariationRepository) verifyVariationWritable(ctx context.Context, orgID, varID uuid.UUID) error {
+	var status string
+	err := r.pool.QueryRow(ctx, `SELECT status FROM anpp_variation_requests WHERE id = $1 AND organization_id = $2`, varID, orgID).Scan(&status)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrVariationNotFound
+		}
+		return err
+	}
+	if status == "scelle_dt" || status == "soumis_anpp" {
+		return fmt.Errorf("demande de variation verrouillée (statut %s) : modification interdite après scellement DT", status)
+	}
+	return nil
+}
+
 // AddVariationItem ajoute une rubrique dans une demande et recalcule la criticité globale
-func (r *VariationRepository) AddVariationItem(ctx context.Context, item *domain.VariationItem) error {
+func (r *VariationRepository) AddVariationItem(ctx context.Context, orgID uuid.UUID, item *domain.VariationItem) error {
+	if err := r.verifyVariationWritable(ctx, orgID, item.VariationRequestID); err != nil {
+		return err
+	}
 	if item.ID == uuid.Nil {
 		item.ID = uuid.New()
 	}
@@ -276,7 +295,10 @@ func (r *VariationRepository) AddVariationItem(ctx context.Context, item *domain
 }
 
 // UpdateVariationItem met à jour les conditions et recalcule l'escalade
-func (r *VariationRepository) UpdateVariationItem(ctx context.Context, item *domain.VariationItem) error {
+func (r *VariationRepository) UpdateVariationItem(ctx context.Context, orgID uuid.UUID, item *domain.VariationItem) error {
+	if err := r.verifyVariationWritable(ctx, orgID, item.VariationRequestID); err != nil {
+		return err
+	}
 	item.UpdatedAt = time.Now().UTC()
 
 	nominal, effective, isEsc, reason := domain.EvaluateRubriqueItem(item.RubriqueCode, item.ConditionsEvaluated)
@@ -321,7 +343,10 @@ func (r *VariationRepository) UpdateVariationItem(ctx context.Context, item *dom
 }
 
 // DeleteVariationItem retire une rubrique et recalcule la sévérité
-func (r *VariationRepository) DeleteVariationItem(ctx context.Context, itemID uuid.UUID, variationRequestID uuid.UUID) error {
+func (r *VariationRepository) DeleteVariationItem(ctx context.Context, orgID, itemID, variationRequestID uuid.UUID) error {
+	if err := r.verifyVariationWritable(ctx, orgID, variationRequestID); err != nil {
+		return err
+	}
 	query := `DELETE FROM anpp_variation_items WHERE id = $1 AND variation_request_id = $2`
 	res, err := r.pool.Exec(ctx, query, itemID, variationRequestID)
 	if err != nil {
@@ -441,18 +466,27 @@ func (r *VariationRepository) GetVariationDocuments(ctx context.Context, variati
 	return docs, nil
 }
 
-// AttachDocument rattache un fichier GED à une pièce requise
-func (r *VariationRepository) AttachDocument(ctx context.Context, docID uuid.UUID, gedDocID uuid.UUID) error {
+// AttachDocument rattache un fichier GED à une pièce requise (cloisonné par organisation)
+func (r *VariationRepository) AttachDocument(ctx context.Context, orgID, docID, gedDocID uuid.UUID) error {
+	// Vérifier que le document GED appartient bien au tenant courant
+	var gedExists bool
+	if err := r.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM ged_documents WHERE id = $1 AND organization_id = $2)`, gedDocID, orgID).Scan(&gedExists); err != nil || !gedExists {
+		return ErrDocumentNotFound
+	}
 	now := time.Now().UTC()
 	query := `
-		UPDATE anpp_variation_documents SET
+		UPDATE anpp_variation_documents d SET
 			ged_document_id = $1,
 			is_attached = TRUE,
 			verified_status = 'conforme',
 			updated_at = $2
-		WHERE id = $3
+		FROM anpp_variation_requests v
+		WHERE d.id = $3
+		  AND d.variation_request_id = v.id
+		  AND v.organization_id = $4
+		  AND v.status NOT IN ('scelle_dt', 'soumis_anpp')
 	`
-	res, err := r.pool.Exec(ctx, query, gedDocID, now, docID)
+	res, err := r.pool.Exec(ctx, query, gedDocID, now, docID, orgID)
 	if err != nil {
 		return fmt.Errorf("rattachement document échoué: %w", err)
 	}
@@ -462,8 +496,8 @@ func (r *VariationRepository) AttachDocument(ctx context.Context, docID uuid.UUI
 	return nil
 }
 
-// SignAndSealVariationDT enregistre la signature 21 CFR Part 11 du Pharmacien DT
-func (r *VariationRepository) SignAndSealVariationDT(ctx context.Context, variationID uuid.UUID, dtUserID uuid.UUID, seal string, notes string) error {
+// SignAndSealVariationDT enregistre la signature 21 CFR Part 11 du Pharmacien DT (cloisonné par organisation)
+func (r *VariationRepository) SignAndSealVariationDT(ctx context.Context, orgID, variationID, dtUserID uuid.UUID, seal string, notes string) error {
 	now := time.Now().UTC()
 	query := `
 		UPDATE anpp_variation_requests SET
@@ -473,9 +507,9 @@ func (r *VariationRepository) SignAndSealVariationDT(ctx context.Context, variat
 			dt_signature_seal = $3,
 			dt_verification_notes = $4,
 			updated_at = $5
-		WHERE id = $6
+		WHERE id = $6 AND organization_id = $7
 	`
-	res, err := r.pool.Exec(ctx, query, dtUserID, now, seal, notes, now, variationID)
+	res, err := r.pool.Exec(ctx, query, dtUserID, now, seal, notes, now, variationID, orgID)
 	if err != nil {
 		return fmt.Errorf("scellement DT variation échoué: %w", err)
 	}

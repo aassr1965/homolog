@@ -776,12 +776,27 @@ func (h *SuperAdminHandler) UploadPaymentProof(w http.ResponseWriter, r *http.Re
 	}
 	defer file.Close()
 
+	// Lire l'en-tête pour détecter le type MIME réel (magic bytes) contre le Stored XSS HTML/SVG
+	var sniffBuf [512]byte
+	n, _ := io.ReadFull(file, sniffBuf[:])
+	detectedMIME := http.DetectContentType(sniffBuf[:n])
+	allowedProofMIMEs := map[string]bool{
+		"application/pdf": true,
+		"image/png":       true,
+		"image/jpeg":      true,
+	}
+	if !allowedProofMIMEs[detectedMIME] {
+		writeJSONError(w, http.StatusUnsupportedMediaType, "Type de justificatif non autorisé : seuls les fichiers PDF, PNG et JPEG valides sont acceptés")
+		return
+	}
+	fullReader := io.MultiReader(bytes.NewReader(sniffBuf[:n]), file)
+
 	payRef := strings.TrimSpace(r.FormValue("payment_reference"))
 	if payRef == "" {
 		payRef = header.Filename
 	}
 
-	_, _, storagePath, err := h.storage.SaveForTenant(r.Context(), user.OrganizationID.String(), file)
+	_, _, storagePath, err := h.storage.SaveForTenant(r.Context(), user.OrganizationID.String(), fullReader)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("Erreur stockage preuve CAS: %v", err))
 		return
@@ -793,18 +808,7 @@ func (h *SuperAdminHandler) UploadPaymentProof(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	mimeType := header.Header.Get("Content-Type")
-	if mimeType == "" {
-		ext := strings.ToLower(filepath.Ext(header.Filename))
-		switch ext {
-		case ".pdf":
-			mimeType = "application/pdf"
-		case ".png":
-			mimeType = "image/png"
-		default:
-			mimeType = "image/jpeg"
-		}
-	}
+	mimeType := detectedMIME
 
 	if err := h.repo.AttachPaymentProof(r.Context(), invoiceID, *accID, user.OrganizationID, user.UserID, payRef, storagePath, header.Filename, mimeType); err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
@@ -844,11 +848,20 @@ func (h *SuperAdminHandler) ViewInvoiceProof(w http.ResponseWriter, r *http.Requ
 	}
 	defer rc.Close()
 
-	if mimeType == "" {
-		mimeType = "application/octet-stream"
+	safeFilename := strings.NewReplacer(`"`, "", "\r", "", "\n", "", "/", "_", `\`, "_").Replace(filepath.Base(filename))
+	if safeFilename == "" || safeFilename == "." {
+		safeFilename = "justificatif"
 	}
-	w.Header().Set("Content-Type", mimeType)
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, filename))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "sandbox")
+	switch strings.ToLower(strings.TrimSpace(mimeType)) {
+	case "application/pdf", "image/png", "image/jpeg":
+		w.Header().Set("Content-Type", mimeType)
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, safeFilename))
+	default:
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, safeFilename))
+	}
 	_, _ = io.Copy(w, rc)
 }
 

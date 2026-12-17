@@ -497,8 +497,12 @@ type CreateUserRequest struct {
 	ContractExpiresAt *time.Time `json:"contract_expires_at,omitempty"`
 }
 
-// canAdminLabAssignRole vérifie le garde-fou SoD tout en autorisant le bootstrap du premier DT actif dans une unité vierge.
+// canAdminLabAssignRole vérifie les garde-fous anti-escalade et SoD.
 func (h *AdminHandler) canAdminLabAssignRole(ctx context.Context, actorRole, targetRole string, orgID uuid.UUID) (bool, string) {
+	// Personne d'autre que le Super-Admin Éditeur ne peut jamais attribuer le rôle super_admin_editeur.
+	if targetRole == string(domain.RoleSuperAdminEditeur) && actorRole != string(domain.RoleSuperAdminEditeur) {
+		return false, "Garde-fou Sécurité : Seul le Super-Admin Éditeur peut attribuer le rôle super_admin_editeur."
+	}
 	if actorRole != string(domain.RoleAdminLaboratoire) {
 		return true, ""
 	}
@@ -964,6 +968,21 @@ func (h *AdminHandler) UpdateUserPermissions(w http.ResponseWriter, r *http.Requ
 		"DOC_CHECK_REVIEW": "La revue critique relève du Contrôle/Assurance Qualité",
 		"DOC_APPROVE_PDT":  "Le visa légal relève du monopole exclusif du Pharmacien Directeur Technique titulaire (1.A.7)",
 		"SYS_MAINT":        "La maintenance serveur relève exclusivement de l'administrateur infrastructure IT",
+	}
+
+	// Garde-fou 2bis : Un acteur non Super-Admin ne peut jamais modifier les permissions d'un Super-Admin,
+	// et un Admin Laboratoire ne peut accorder SYS_MAINT ou DOC_APPROVE_PDT à aucun compte tiers (anti-escalade SoD).
+	if targetRole == string(domain.RoleSuperAdminEditeur) && admin.Role != string(domain.RoleSuperAdminEditeur) {
+		writeJSONError(w, http.StatusForbidden, "Accès refusé : impossible de modifier les permissions d'un compte Super-Admin Éditeur.")
+		return
+	}
+	if admin.Role == string(domain.RoleAdminLaboratoire) {
+		for _, item := range req.Overrides {
+			if item.Granted != nil && *item.Granted && (item.PermissionID == "SYS_MAINT" || item.PermissionID == "DOC_APPROVE_PDT") {
+				writeJSONError(w, http.StatusForbidden, fmt.Sprintf("Garde-fou SoD (BPF) : L'Administrateur Laboratoire ne peut pas accorder la permission privilégiée '%s' à un tiers.", item.PermissionID))
+				return
+			}
+		}
 	}
 
 	if targetRole == "admin_laboratoire" {

@@ -49,3 +49,23 @@ func TestScanAgentRejectsGETOnScan(t *testing.T) {
 		t.Fatalf("GET /scan = %d, want 405", w.Code)
 	}
 }
+
+func TestScanAgentRejectsUntrustedOriginAndEnforcesToken(t *testing.T) {
+	handler := buildRouter()
+
+	reqEvil := httptest.NewRequest(http.MethodPost, "/scan", nil)
+	reqEvil.Header.Set("Origin", "https://evil.example")
+	wEvil := httptest.NewRecorder()
+	handler.ServeHTTP(wEvil, reqEvil)
+	if wEvil.Code != http.StatusForbidden {
+		t.Fatalf("Origin non autorisée = %d, want 403", wEvil.Code)
+	}
+
+	t.Setenv("SANAD_SCAN_AGENT_TOKEN", "secret-pairing-token-123")
+	reqNoTok := httptest.NewRequest(http.MethodGet, "/devices", nil)
+	wNoTok := httptest.NewRecorder()
+	handler.ServeHTTP(wNoTok, reqNoTok)
+	if wNoTok.Code != http.StatusUnauthorized {
+		t.Fatalf("Requête sans jeton X-Scan-Agent-Token = %d, want 401", wNoTok.Code)
+	}
+}

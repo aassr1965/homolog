@@ -700,7 +700,7 @@ async function viewCorporateChecklist(appId) {
                 if (it.ged_document_id) {
                     docInfo = `
                         <div style="display:flex; flex-direction:column; gap:2px;">
-                            <a href="javascript:void(0)" onclick="openCorporateDocumentViewer('${it.ged_document_id}', '${escapeHtml(it.document_name)}', '${it.item_code}')" style="font-weight:700; color:var(--accent-blue); font-size:11px; text-decoration:underline; display:inline-flex; align-items:center; gap:4px;" title="Cliquer pour visionner la pièce jointe">
+                            <a href="javascript:void(0)" data-doc-id="${escapeHtml(it.ged_document_id)}" data-doc-name="${escapeHtml(it.document_name)}" data-item-code="${escapeHtml(it.item_code)}" onclick="openCorporateDocumentViewer(this.dataset.docId, this.dataset.docName, this.dataset.itemCode)" style="font-weight:700; color:var(--accent-blue); font-size:11px; text-decoration:underline; display:inline-flex; align-items:center; gap:4px;" title="Cliquer pour visionner la pièce jointe">
                                 <span>📄 ${escapeHtml(it.document_name || 'Document GED')}</span>
                             </a>
                             <span style="font-size:9px; color:var(--text-dim); font-family:var(--font-mono);">
@@ -711,7 +711,7 @@ async function viewCorporateChecklist(appId) {
                     if (canAttach) {
                         actionBtn = `
                             <div style="display:inline-flex; gap:4px; align-items:center; justify-content:center;">
-                                <button class="btn-table-icon btn-table-icon-primary" onclick="openCorporateDocumentViewer('${it.ged_document_id}', '${escapeHtml(it.document_name)}', '${it.item_code}')" title="Visionner la pièce jointe">👁️</button>
+                                <button class="btn-table-icon btn-table-icon-primary" data-doc-id="${escapeHtml(it.ged_document_id)}" data-doc-name="${escapeHtml(it.document_name)}" data-item-code="${escapeHtml(it.item_code)}" onclick="openCorporateDocumentViewer(this.dataset.docId, this.dataset.docName, this.dataset.itemCode)" title="Visionner la pièce jointe">👁️</button>
                                 <button class="btn-table-icon" onclick="openCorporateUploadModal('${app.id}', '${it.id}')" title="Téléverser un nouveau document / remplacer">📤</button>
                                 <button class="btn-table-icon" onclick="openGEDPickerForCorporateItem('${app.id}', '${it.id}')" title="Remplacer par un autre document GED existant">🔄</button>
                                 <button class="btn-table-icon btn-table-icon-del" onclick="detachGEDDocumentFromItem('${app.id}', '${it.id}')" title="Détacher la pièce de l'exigence">❌</button>
@@ -720,7 +720,7 @@ async function viewCorporateChecklist(appId) {
                     } else {
                         actionBtn = `
                             <div style="display:inline-flex; gap:4px; align-items:center; justify-content:center;">
-                                <button class="btn-table-icon btn-table-icon-primary" onclick="openCorporateDocumentViewer('${it.ged_document_id}', '${escapeHtml(it.document_name)}', '${it.item_code}')" title="Visionner la pièce jointe">👁️</button>
+                                <button class="btn-table-icon btn-table-icon-primary" data-doc-id="${escapeHtml(it.ged_document_id)}" data-doc-name="${escapeHtml(it.document_name)}" data-item-code="${escapeHtml(it.item_code)}" onclick="openCorporateDocumentViewer(this.dataset.docId, this.dataset.docName, this.dataset.itemCode)" title="Visionner la pièce jointe">👁️</button>
                             </div>
                         `;
                     }

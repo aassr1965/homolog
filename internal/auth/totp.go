@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/pquerna/otp"
@@ -72,6 +73,58 @@ func ValidateTOTPCode(passcode, secret string) bool {
 
 	valid, err := totp.ValidateCustom(cleanPasscode, secret, time.Now().UTC(), opts)
 	return err == nil && valid
+}
+
+var (
+	totpReplayMu    sync.Mutex
+	totpLastStepMap = make(map[string]int64)
+)
+
+// ValidateTOTPCodeWithReplayGuard valide un code TOTP à 6 chiffres (±30s) et empêche
+// toute réutilisation d'un même pas de 30s pour un utilisateur donné (anti-replay 21 CFR Part 11).
+func ValidateTOTPCodeWithReplayGuard(userID, passcode, secret string) bool {
+	cleanPasscode := strings.TrimSpace(passcode)
+	if len(cleanPasscode) != 6 || strings.TrimSpace(secret) == "" {
+		return false
+	}
+	now := time.Now().UTC()
+	currentStep := now.Unix() / 30
+	opts := totp.ValidateOpts{
+		Period:    30,
+		Skew:      0,
+		Digits:    otp.DigitsSix,
+		Algorithm: otp.AlgorithmSHA1,
+	}
+
+	var matchedStep int64
+	matched := false
+	for _, delta := range []int64{-1, 0, 1} {
+		candidateStep := currentStep + delta
+		if candidateStep <= 0 {
+			continue
+		}
+		valid, err := totp.ValidateCustom(cleanPasscode, secret, time.Unix(candidateStep*30, 0).UTC(), opts)
+		if err == nil && valid {
+			matchedStep = candidateStep
+			matched = true
+			break
+		}
+	}
+	if !matched {
+		return false
+	}
+
+	key := strings.TrimSpace(userID)
+	if key == "" {
+		return true
+	}
+	totpReplayMu.Lock()
+	defer totpReplayMu.Unlock()
+	if prev, ok := totpLastStepMap[key]; ok && matchedStep <= prev {
+		return false
+	}
+	totpLastStepMap[key] = matchedStep
+	return true
 }
 
 // ValidateAndConsumeBackupCode vérifie un code de secours et le retire de la liste si valide

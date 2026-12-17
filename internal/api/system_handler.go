@@ -15,10 +15,13 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"homolog/internal/audit"
 	"homolog/internal/auth"
 	"homolog/internal/config"
+	"homolog/internal/domain"
 )
 
 // SystemHandler gère la console technique d'infrastructure et de maintenance (SYS_MAINT / PSSI)
@@ -150,20 +153,43 @@ type ActiveSessionItem struct {
 	ExpiresAt      time.Time `json:"expires_at"`
 }
 
-// ListActiveSessions retourne la liste des sessions connectées sur la plateforme
+// ListActiveSessions retourne la liste des sessions connectées (cloisonnée par organisation hors Super-Admin Éditeur)
 func (h *SystemHandler) ListActiveSessions(w http.ResponseWriter, r *http.Request) {
-	query := `
-		SELECT 
-			s.id, s.user_id, u.email, u.first_name, u.last_name, u.role,
-			COALESCE(s.ip_address, '127.0.0.1'), COALESCE(s.user_agent, 'Inconnu'),
-			s.created_at, s.last_activity_at, s.expires_at
-		FROM sessions s
-		JOIN users u ON s.user_id = u.id
-		WHERE s.expires_at > NOW()
-		ORDER BY s.last_activity_at DESC
-	`
+	admin := GetSessionUser(r.Context())
+	if admin == nil {
+		writeJSONError(w, http.StatusUnauthorized, "Non authentifié")
+		return
+	}
 
-	rows, err := h.pool.Query(r.Context(), query)
+	var (
+		rows pgx.Rows
+		err  error
+	)
+	if admin.Role == string(domain.RoleSuperAdminEditeur) {
+		query := `
+			SELECT 
+				s.id, s.user_id, u.email, u.first_name, u.last_name, u.role,
+				COALESCE(s.ip_address, '127.0.0.1'), COALESCE(s.user_agent, 'Inconnu'),
+				s.created_at, s.last_activity_at, s.expires_at
+			FROM sessions s
+			JOIN users u ON s.user_id = u.id
+			WHERE s.expires_at > NOW()
+			ORDER BY s.last_activity_at DESC
+		`
+		rows, err = h.pool.Query(r.Context(), query)
+	} else {
+		query := `
+			SELECT 
+				s.id, s.user_id, u.email, u.first_name, u.last_name, u.role,
+				COALESCE(s.ip_address, '127.0.0.1'), COALESCE(s.user_agent, 'Inconnu'),
+				s.created_at, s.last_activity_at, s.expires_at
+			FROM sessions s
+			JOIN users u ON s.user_id = u.id
+			WHERE s.expires_at > NOW() AND u.organization_id = $1
+			ORDER BY s.last_activity_at DESC
+		`
+		rows, err = h.pool.Query(r.Context(), query, admin.OrganizationID)
+	}
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Erreur lors du chargement des sessions actives")
 		return
@@ -207,13 +233,23 @@ func (h *SystemHandler) RevokeSession(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var targetEmail string
-	query := `
-		DELETE FROM sessions s
-		USING users u
-		WHERE s.user_id = u.id AND s.id = $1
-		RETURNING u.email
-	`
-	err = h.pool.QueryRow(r.Context(), query, sessionID).Scan(&targetEmail)
+	if admin.Role == string(domain.RoleSuperAdminEditeur) {
+		query := `
+			DELETE FROM sessions s
+			USING users u
+			WHERE s.user_id = u.id AND s.id = $1
+			RETURNING u.email
+		`
+		err = h.pool.QueryRow(r.Context(), query, sessionID).Scan(&targetEmail)
+	} else {
+		query := `
+			DELETE FROM sessions s
+			USING users u
+			WHERE s.user_id = u.id AND s.id = $1 AND u.organization_id = $2
+			RETURNING u.email
+		`
+		err = h.pool.QueryRow(r.Context(), query, sessionID, admin.OrganizationID).Scan(&targetEmail)
+	}
 	if err != nil {
 		writeJSONError(w, http.StatusNotFound, "Session introuvable ou déjà expirée")
 		return
@@ -261,8 +297,20 @@ func (h *SystemHandler) EmergencyLockdown(w http.ResponseWriter, r *http.Request
 		req.Reason = "Verrouillage d'urgence de sécurité déclenché par l'administrateur système (PSSI)"
 	}
 
-	// Suppression de toutes les sessions actives SAUF celles de l'administrateur en cours
-	tag, err := h.pool.Exec(r.Context(), "DELETE FROM sessions WHERE user_id != $1", admin.UserID)
+	// Suppression de toutes les sessions actives SAUF celles de l'administrateur en cours (cloisonné par organisation hors Super-Admin)
+	var (
+		tag pgconn.CommandTag
+		err error
+	)
+	if admin.Role == string(domain.RoleSuperAdminEditeur) {
+		tag, err = h.pool.Exec(r.Context(), "DELETE FROM sessions WHERE user_id != $1", admin.UserID)
+	} else {
+		tag, err = h.pool.Exec(r.Context(), `
+			DELETE FROM sessions s
+			USING users u
+			WHERE s.user_id = u.id AND s.user_id != $1 AND u.organization_id = $2
+		`, admin.UserID, admin.OrganizationID)
+	}
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Erreur lors de la révocation des sessions")
 		return

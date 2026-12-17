@@ -142,6 +142,11 @@ func (h *GEDHandler) GetDocumentVersions(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	if user.Role == string(domain.RoleConsultantExterne) {
+		writeJSONError(w, http.StatusForbidden, "Accès restreint : un consultant externe ne peut pas consulter l'historique GED complet")
+		return
+	}
+
 	idStr := chi.URLParam(r, "id")
 	docID, err := uuid.Parse(idStr)
 	if err != nil {
@@ -149,7 +154,7 @@ func (h *GEDHandler) GetDocumentVersions(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	versions, err := h.repo.GetDocumentVersions(r.Context(), docID)
+	versions, err := h.repo.GetDocumentVersions(r.Context(), user.OrganizationID, docID)
 	if err != nil {
 		log.Printf("[ERREUR] GetDocumentVersions: %v", err)
 		writeJSONError(w, http.StatusInternalServerError, "Impossible de charger les versions")

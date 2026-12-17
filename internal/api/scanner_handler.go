@@ -10,7 +10,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -232,6 +234,18 @@ func (h *ScannerHandler) UpdateScannerConfig(w http.ResponseWriter, r *http.Requ
 		req.HotFolderArchiveMode = "move_processed"
 	}
 
+	cleanHotFolder := strings.TrimSpace(req.HotFolderPath)
+	if cleanHotFolder != "" {
+		if strings.EqualFold(strings.TrimSpace(os.Getenv("DEPLOYMENT_MODE")), "saas") {
+			writeJSONError(w, http.StatusForbidden, "Le Hot Folder serveur est désactivé en mode SaaS mutualisé")
+			return
+		}
+		if err := validateHotFolderPath(cleanHotFolder); err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+
 	_, err := h.pool.Exec(r.Context(), `
 		INSERT INTO scanner_configs (
 			organization_id, default_source, escl_host, escl_username, escl_skip_tls_verify,
@@ -434,6 +448,14 @@ func (h *ScannerHandler) ProbeESCLScanner(w http.ResponseWriter, r *http.Request
 		writeJSONError(w, http.StatusBadRequest, "Adresse scanner eSCL invalide (ex: http://192.168.1.50/eSCL)")
 		return
 	}
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("DEPLOYMENT_MODE")), "saas") {
+		writeJSONError(w, http.StatusForbidden, "La sonde scanner eSCL réseau est désactivée en mode SaaS")
+		return
+	}
+	if err := validateESCLHostURL(host); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 
 	client := &http.Client{
 		Timeout: 4 * time.Second,
@@ -502,20 +524,46 @@ func (h *ScannerHandler) FetchHotFolderFile(w http.ResponseWriter, r *http.Reque
 		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
 		return
 	}
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("DEPLOYMENT_MODE")), "saas") {
+		writeJSONError(w, http.StatusForbidden, "Le Hot Folder serveur est désactivé en mode SaaS mutualisé")
+		return
+	}
 	cfg := h.fetchConfig(r.Context(), user.OrganizationID)
 	dir := strings.TrimSpace(cfg.HotFolderPath)
 	name := filepath.Base(strings.TrimSpace(r.URL.Query().Get("name")))
-	if dir == "" || name == "" || name == "." || name == "/" {
+	if dir == "" || name == "" || name == "." || name == "/" || name == ".." {
 		writeJSONError(w, http.StatusBadRequest, "Nom de fichier Hot Folder invalide")
 		return
 	}
-	fullPath := filepath.Join(dir, name)
+	if err := validateHotFolderPath(dir); err != nil {
+		writeJSONError(w, http.StatusForbidden, err.Error())
+		return
+	}
+	ext := strings.ToLower(filepath.Ext(name))
+	if ext != ".pdf" && ext != ".jpg" && ext != ".jpeg" && ext != ".png" {
+		writeJSONError(w, http.StatusForbidden, "Type de fichier interdit dans le Hot Folder (uniquement PDF, JPG, PNG)")
+		return
+	}
+	absDir, err := filepath.Abs(dir)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Répertoire Hot Folder invalide")
+		return
+	}
+	fullPath := filepath.Join(absDir, name)
+	rel, err := filepath.Rel(absDir, fullPath)
+	if err != nil || strings.HasPrefix(rel, "..") || filepath.IsAbs(rel) {
+		writeJSONError(w, http.StatusForbidden, "Chemin Hot Folder interdit")
+		return
+	}
+	if fi, lerr := os.Lstat(fullPath); lerr != nil || fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 {
+		writeJSONError(w, http.StatusNotFound, "Fichier introuvable ou lien symbolique interdit dans le Hot Folder")
+		return
+	}
 	data, err := os.ReadFile(fullPath)
 	if err != nil {
 		writeJSONError(w, http.StatusNotFound, "Fichier introuvable dans le Hot Folder")
 		return
 	}
-	ext := strings.ToLower(filepath.Ext(name))
 	mime := "application/pdf"
 	if ext == ".jpg" || ext == ".jpeg" {
 		mime = "image/jpeg"
@@ -585,4 +633,66 @@ func (h *ScannerHandler) ListScanLogs(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"logs": logs})
+}
+
+// validateHotFolderPath interdit la configuration d'un répertoire système, racine ou applicatif comme Hot Folder.
+func validateHotFolderPath(rawDir string) error {
+	clean := filepath.Clean(strings.TrimSpace(rawDir))
+	if clean == "" || clean == "." || clean == ".." || clean == "/" || clean == `\` {
+		return fmt.Errorf("chemin Hot Folder interdit (répertoire racine ou relatif non autorisé)")
+	}
+	absDir, err := filepath.Abs(clean)
+	if err != nil {
+		return fmt.Errorf("chemin Hot Folder invalide")
+	}
+	if wd, werr := os.Getwd(); werr == nil {
+		absWD, _ := filepath.Abs(wd)
+		if strings.EqualFold(absDir, absWD) {
+			return fmt.Errorf("le répertoire applicatif serveur ne peut pas être utilisé comme Hot Folder")
+		}
+	}
+	// Refuser tout répertoire contenant .env ou go.mod
+	if _, err := os.Stat(filepath.Join(absDir, ".env")); err == nil {
+		return fmt.Errorf("répertoire protégé interdit comme Hot Folder")
+	}
+	if _, err := os.Stat(filepath.Join(absDir, "go.mod")); err == nil {
+		return fmt.Errorf("répertoire applicatif interdit comme Hot Folder")
+	}
+	lower := strings.ToLower(filepath.ToSlash(absDir))
+	for _, forbidden := range []string{"/etc", "/proc", "/sys", "/root", "c:/windows"} {
+		if lower == forbidden || strings.HasPrefix(lower, forbidden+"/") {
+			return fmt.Errorf("répertoire système interdit comme Hot Folder")
+		}
+	}
+	return nil
+}
+
+// validateESCLHostURL bloque les cibles SSRF critiques (loopback, link-local / cloud metadata).
+func validateESCLHostURL(rawHost string) error {
+	u, err := url.Parse(rawHost)
+	if err != nil || u.Host == "" {
+		return fmt.Errorf("adresse scanner eSCL invalide")
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return fmt.Errorf("seuls http et https sont autorisés pour eSCL")
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "" || host == "localhost" {
+		return fmt.Errorf("adresse loopback interdite pour une sonde eSCL")
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() {
+			return fmt.Errorf("adresse loopback ou metadata interdite pour une sonde eSCL")
+		}
+		return nil
+	}
+	if ips, lerr := net.LookupIP(host); lerr == nil {
+		for _, ip := range ips {
+			if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() {
+				return fmt.Errorf("l'hôte eSCL résout vers une adresse loopback ou metadata interdite")
+			}
+		}
+	}
+	return nil
 }

@@ -236,7 +236,7 @@ func TestGlobalTenantIsolationSecurity(t *testing.T) {
 
 	// 1.5 Approbation cross-tenant -> 404
 	w5 := httptest.NewRecorder()
-	r5 := httptest.NewRequest("POST", "/api/v1/dossiers/"+dossierAID.String()+"/items/"+itemAID.String()+"/approve", bytes.NewReader([]byte(`{"solemn_declaration_accepted":true}`)))
+	r5 := httptest.NewRequest("POST", "/api/v1/dossiers/"+dossierAID.String()+"/items/"+itemAID.String()+"/approve", bytes.NewReader([]byte(`{"password":"PassSec123!#","solemn_declaration_accepted":true}`)))
 	routerBeta.ServeHTTP(w5, r5)
 	if w5.Code != http.StatusNotFound {
 		t.Fatalf("Approve cross-tenant : attendu HTTP 404, obtenu %d: %s", w5.Code, w5.Body.String())

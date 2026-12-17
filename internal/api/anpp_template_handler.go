@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
 	"path"
 	"strings"
 	"time"
@@ -96,7 +97,13 @@ func canManageOrgTemplates(role string) bool {
 }
 
 func canManageGlobalTemplates(role string) bool {
-	return role == "super_admin_editeur" || role == "admin_systeme_local"
+	if role == "super_admin_editeur" {
+		return true
+	}
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("DEPLOYMENT_MODE")), "saas") {
+		return false
+	}
+	return role == "admin_systeme_local"
 }
 
 // ListTemplates retourne la liste des 28 gabarits ANPP avec leur source active (embarqué vs surchargé).

@@ -660,6 +660,7 @@ func TestPharmacienAssistantAndDTDelegations(t *testing.T) {
 		// 4b. Signature par lot avec mention d'intérim
 		batchReq, _ := json.Marshal(domain.BatchApproveRequest{
 			ItemIDs:                   []uuid.UUID{itemID},
+			Password:                  "Pass123!#",
 			SolemnDeclarationAccepted: true,
 		})
 		reqSign := httptest.NewRequest("POST", "/api/v1/parapheur/batch-approve", bytes.NewReader(batchReq))

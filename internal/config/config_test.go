@@ -49,6 +49,16 @@ func TestConfig_ProductionGuards(t *testing.T) {
 		t.Errorf("Expected DevSwitcherEnabled() to be false when set to false")
 	}
 
+	// Test case 5 (SEC-08): Production with GATE_PASSCODE must NEVER enable DevSwitcher
+	os.Clearenv()
+	os.Setenv("APP_ENV", "production")
+	os.Setenv("GATE_PASSCODE", "PreviewSecret2026!")
+	os.Setenv("ENABLE_DEV_SWITCHER", "true")
+	cfgProdGate := Load()
+	if cfgProdGate.DevSwitcherEnabled() {
+		t.Errorf("Expected DevSwitcherEnabled() to be strictly false in production even when GATE_PASSCODE is set")
+	}
+
 	// Cleanup
 	os.Clearenv()
 }

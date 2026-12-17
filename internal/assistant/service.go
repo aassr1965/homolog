@@ -120,6 +120,7 @@ func (s *Service) TestSuperAdminConnection(ctx context.Context, override *Update
 		return "", 0, err
 	}
 	if override != nil {
+		origBaseURL := cfg.APIBaseURL
 		if strings.TrimSpace(override.Provider) != "" {
 			cfg.Provider = NormalizeProvider(override.Provider)
 		}
@@ -127,7 +128,15 @@ func (s *Service) TestSuperAdminConnection(ctx context.Context, override *Update
 			cfg.ModelName = strings.TrimSpace(override.ModelName)
 		}
 		if strings.TrimSpace(override.APIBaseURL) != "" {
-			cfg.APIBaseURL = strings.TrimRight(strings.TrimSpace(override.APIBaseURL), "/")
+			newBase := strings.TrimRight(strings.TrimSpace(override.APIBaseURL), "/")
+			if err := ValidateAPIBaseURL(cfg.Provider, newBase); err != nil {
+				return "", 0, err
+			}
+			// Ne jamais envoyer une clé API déjà enregistrée en base vers une URL surchargée non enregistrée
+			if newBase != origBaseURL && strings.TrimSpace(override.APIKey) == "" {
+				return "", 0, fmt.Errorf("veuillez resaisir la clé API pour tester une nouvelle URL de base")
+			}
+			cfg.APIBaseURL = newBase
 		}
 		if strings.TrimSpace(override.APIKey) != "" {
 			cfg.decryptedKey = strings.TrimSpace(override.APIKey)

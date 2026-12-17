@@ -247,12 +247,13 @@ function renderAdminUsersTable() {
         const isPDT = u.role === 'directeur_technique';
         const isZeroTrust = u.role === 'admin_systeme_local' || u.role === 'super_admin_editeur';
 
+        const uidEsc = escapeAdminHtml(u.id);
         const fullNameEsc = escapeAdminHtml(`${u.first_name} ${u.last_name}`);
         const emailEsc = escapeAdminHtml(u.email);
 
         let badgeStatus = u.is_active 
-            ? `<span class="status-tag status-ok status-tag-interactive" style="cursor:pointer;" onclick="openUserStatusModal('${u.id}', false, '${fullNameEsc}', '${emailEsc}')" title="Compte Actif. Cliquer pour suspendre / désactiver">ACTIF 🟢</span>`
-            : `<span class="status-tag status-tag-interactive" style="background:#ef4444; color:white; cursor:pointer;" onclick="openUserStatusModal('${u.id}', true, '${fullNameEsc}', '${emailEsc}')" title="Compte Suspendu. Cliquer pour réactiver">SUSPENDU 🔴</span>`;
+            ? `<span class="status-tag status-ok status-tag-interactive" style="cursor:pointer;" data-uid="${uidEsc}" data-name="${fullNameEsc}" data-email="${emailEsc}" onclick="openUserStatusModal(this.dataset.uid, false, this.dataset.name, this.dataset.email)" title="Compte Actif. Cliquer pour suspendre / désactiver">ACTIF 🟢</span>`
+            : `<span class="status-tag status-tag-interactive" style="background:#ef4444; color:white; cursor:pointer;" data-uid="${uidEsc}" data-name="${fullNameEsc}" data-email="${emailEsc}" onclick="openUserStatusModal(this.dataset.uid, true, this.dataset.name, this.dataset.email)" title="Compte Suspendu. Cliquer pour réactiver">SUSPENDU 🔴</span>`;
 
         if (isCurrentActiveUser) {
             badgeStatus = `<span class="status-tag" style="background:#0284c7; color:white; font-weight:700;">VOUS ${u.is_active ? '🟢' : '🔴'}</span>`;
@@ -261,22 +262,24 @@ function renderAdminUsersTable() {
         tr.innerHTML = `
             <td>${badgeStatus}</td>
             <td style="font-weight:600; color:var(--text-main);">
-                ${u.first_name} ${u.last_name}
+                ${fullNameEsc}
                 ${isPDT ? '<span title="Pharmacien Directeur Technique titulaire de l\'agrément nominatif (1.A.7)" style="margin-left:4px; font-size:12px;">💊</span>' : ''}
                 ${isZeroTrust ? '<span title="Profil Technique soumis au Zero-Trust strict" style="margin-left:4px; font-size:12px;">🛡️</span>' : ''}
                 ${!u.is_active ? '<span title="Accès suspendu" style="margin-left:4px; font-size:11px; color:#ef4444;">(Désactivé)</span>' : ''}
             </td>
-            <td style="font-family:monospace; font-size:11px; color:var(--text-muted);">${u.email}</td>
+            <td style="font-family:monospace; font-size:11px; color:var(--text-muted);">${emailEsc}</td>
             <td>
                 <select class="btn-pill" style="font-size:11px; padding:3px 6px; background:var(--bg-surface); color:var(--text-main); border:1px solid var(--border-color); cursor:pointer;"
-                        onchange="handleUserRoleChange('${u.id}', this.value, '${u.email}')">
+                        data-uid="${uidEsc}" data-email="${emailEsc}"
+                        onchange="handleUserRoleChange(this.dataset.uid, this.value, this.dataset.email)">
                     ${roleOptions}
                 </select>
             </td>
             <td>
                 <span class="status-tag" style="background:var(--badge-bg); color:var(--accent-blue); font-weight:600; cursor:pointer;" 
-                      onclick="openUserPermissionsModal('${u.id}')"
-                      title="Cliquer pour gérer les dérogations de permissions : ${(u.permissions || []).join(', ')}">
+                      data-uid="${uidEsc}"
+                      onclick="openUserPermissionsModal(this.dataset.uid)"
+                      title="Cliquer pour gérer les dérogations de permissions : ${escapeAdminHtml((u.permissions || []).join(', '))}">
                     ${permsCount}/14 droits ${(u.overrides && u.overrides.length > 0) ? `<strong style="color:var(--accent-amber);">(${u.overrides.length} dérog.)</strong>` : ''} (v${u.permissions_version || 1})
                 </span>
             </td>
@@ -288,23 +291,27 @@ function renderAdminUsersTable() {
             <td style="text-align:center; white-space:nowrap;">
                 <div style="display:inline-flex; gap:3px;">
                     <button class="btn-pill" style="font-size:10px; padding:2px 6px; border-color:var(--accent-blue); color:var(--accent-blue);" 
-                            onclick="openUserPermissionsModal('${u.id}')" 
+                            data-uid="${uidEsc}"
+                            onclick="openUserPermissionsModal(this.dataset.uid)" 
                             title="Gérer les dérogations unitaires (Table user_permissions)">
                         🔐 Droits
                     </button>
                     <button class="btn-pill" style="font-size:10px; padding:2px 6px; border-color:var(--accent-amber); color:var(--accent-amber);" 
-                            onclick="openResetPasswordModal('${u.id}', '${emailEsc}', '${fullNameEsc}')" 
+                            data-uid="${uidEsc}" data-email="${emailEsc}" data-name="${fullNameEsc}"
+                            onclick="openResetPasswordModal(this.dataset.uid, this.dataset.email, this.dataset.name)" 
                             title="Réinitialiser le mot de passe (21 CFR Part 11)">
                         🔑 Pwd
                     </button>
                     ${u.totp_enabled ? `
                     <button class="btn-pill" style="font-size:10px; padding:2px 6px; border-color:var(--accent-emerald); color:var(--accent-emerald);" 
-                            onclick="handleResetTOTP('${u.id}', '${emailEsc}')" 
+                            data-uid="${uidEsc}" data-email="${emailEsc}"
+                            onclick="handleResetTOTP(this.dataset.uid, this.dataset.email)" 
                             title="Réinitialiser le 2FA TOTP (Perte de terminal)">
                         📱 2FA
                     </button>` : ''}
                     <button class="btn-pill" style="font-size:10px; padding:2px 6px; border-color:#64748b; color:#64748b;" 
-                            onclick="devSwitchRole('${u.email}')" 
+                            data-email="${emailEsc}"
+                            onclick="devSwitchRole(this.dataset.email)" 
                             title="Basculer instantanément sur ce compte pour vérifier les masquages">
                         🧪 Test
                     </button>

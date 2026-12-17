@@ -390,8 +390,8 @@ func (r *GEDRepository) GetDocumentByID(ctx context.Context, orgID, docID uuid.U
 	return &doc, nil
 }
 
-// GetDocumentVersions retourne l'historique complet des versions d'un document
-func (r *GEDRepository) GetDocumentVersions(ctx context.Context, docID uuid.UUID) ([]domain.GEDVersionDetail, error) {
+// GetDocumentVersions retourne l'historique complet des versions d'un document (cloisonné par tenant)
+func (r *GEDRepository) GetDocumentVersions(ctx context.Context, orgID, docID uuid.UUID) ([]domain.GEDVersionDetail, error) {
 	query := `
 		SELECT 
 			v.id, v.document_id, v.version_label, v.is_major_version, v.revision_summary,
@@ -406,12 +406,13 @@ func (r *GEDRepository) GetDocumentVersions(ctx context.Context, docID uuid.UUID
 			COALESCE(ua.first_name || ' ' || ua.last_name, ua.email, ''),
 			v.created_at
 		FROM ged_versions v
+		JOIN ged_documents d ON v.document_id = d.id
 		LEFT JOIN users us ON v.signed_by_dt_id = us.id
 		LEFT JOIN users ua ON v.author_id = ua.id
-		WHERE v.document_id = $1
+		WHERE v.document_id = $1 AND d.organization_id = $2
 		ORDER BY v.created_at DESC
 	`
-	rows, err := r.pool.Query(ctx, query, docID)
+	rows, err := r.pool.Query(ctx, query, docID, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("échec de lecture des versions : %w", err)
 	}

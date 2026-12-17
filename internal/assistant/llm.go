@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -162,6 +164,9 @@ func SaveSettings(ctx context.Context, pool *pgxpool.Pool, secretKey []byte, in 
 		model = DefaultModelForProvider(prov)
 	}
 	baseURL := strings.TrimRight(strings.TrimSpace(in.APIBaseURL), "/")
+	if err := ValidateAPIBaseURL(prov, baseURL); err != nil {
+		return nil, err
+	}
 	maxChunks := in.MaxContextChunks
 	if maxChunks < 2 {
 		maxChunks = 6
@@ -507,4 +512,51 @@ func truncateString(s string, max int) string {
 		return s
 	}
 	return s[:max] + "..."
+}
+
+// ValidateAPIBaseURL protège contre le SSRF sur les fournisseurs LLM cloud (Gemini / OpenAI)
+// en exigeant HTTPS et en bloquant les adresses loopback, privées et link-local / cloud metadata.
+func ValidateAPIBaseURL(provider, rawURL string) error {
+	rawURL = strings.TrimSpace(rawURL)
+	if rawURL == "" {
+		return nil
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Host == "" {
+		return errors.New("URL de base API LLM invalide")
+	}
+	scheme := strings.ToLower(u.Scheme)
+	prov := NormalizeProvider(provider)
+	if prov == ProviderOllama {
+		if scheme != "http" && scheme != "https" {
+			return errors.New("schéma Ollama invalide (http ou https requis)")
+		}
+		return nil
+	}
+	if scheme != "https" {
+		return errors.New("seul le protocole HTTPS est autorisé pour une URL API LLM personnalisée")
+	}
+	host := u.Hostname()
+	if strings.EqualFold(host, "localhost") || strings.HasSuffix(strings.ToLower(host), ".local") {
+		return errors.New("hôte local interdit pour une URL API LLM cloud")
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		if isBlockedSSRFIP(ip) {
+			return errors.New("adresse IP interne ou metadata interdite pour une URL API LLM cloud")
+		}
+		return nil
+	}
+	ips, err := net.LookupIP(host)
+	if err == nil {
+		for _, ip := range ips {
+			if isBlockedSSRFIP(ip) {
+				return errors.New("l'hôte API LLM résout vers une adresse interne interdite")
+			}
+		}
+	}
+	return nil
+}
+
+func isBlockedSSRFIP(ip net.IP) bool {
+	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified()
 }

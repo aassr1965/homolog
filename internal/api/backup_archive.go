@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -193,8 +194,14 @@ func (h *SystemHandler) RestoreHomologArchive(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	// Limite HTTP stricte 512 Mo contre les uploads abusifs (DoS)
+	const maxArchiveUploadBytes = 512 << 20
+	const maxEntryReadBytes = 100 << 20
+	const maxTotalDecompressedBytes = 600 << 20
+	r.Body = http.MaxBytesReader(w, r.Body, maxArchiveUploadBytes)
+
 	// Limite d'upload 500 Mo pour les archives
-	if err := r.ParseMultipartForm(500 << 20); err != nil {
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Fichier d'archive invalide ou taille supérieure à 500 Mo")
 		return
 	}
@@ -222,10 +229,26 @@ func (h *SystemHandler) RestoreHomologArchive(w http.ResponseWriter, r *http.Req
 
 	tr := tar.NewReader(gzr)
 
-	// Variables de collecte
+	// Variables de collecte (avec plafond anti Gzip/Tar Bomb)
 	var manifestContent []byte
+	var totalDecompressed int64
 	databaseFiles := make(map[string][]byte)
 	extractedBlobs := make(map[string][]byte)
+
+	readBoundedEntry := func(rd io.Reader) ([]byte, error) {
+		data, rerr := io.ReadAll(io.LimitReader(rd, maxEntryReadBytes+1))
+		if rerr != nil {
+			return nil, rerr
+		}
+		if int64(len(data)) > maxEntryReadBytes {
+			return nil, fmt.Errorf("entrée d'archive dépassant la limite de sécurité (%d Mo)", maxEntryReadBytes>>20)
+		}
+		totalDecompressed += int64(len(data))
+		if totalDecompressed > maxTotalDecompressedBytes {
+			return nil, fmt.Errorf("taille totale décompressée dépassant le plafond de sécurité (anti Gzip Bomb)")
+		}
+		return data, nil
+	}
 
 	for {
 		hdr, err := tr.Next()
@@ -243,14 +266,27 @@ func (h *SystemHandler) RestoreHomologArchive(w http.ResponseWriter, r *http.Req
 
 		cleanedName := filepath.Clean(hdr.Name)
 		if cleanedName == "manifest.json" {
-			manifestContent, _ = io.ReadAll(tr)
+			data, rerr := readBoundedEntry(tr)
+			if rerr != nil {
+				writeJSONError(w, http.StatusRequestEntityTooLarge, rerr.Error())
+				return
+			}
+			manifestContent = data
 		} else if strings.HasPrefix(cleanedName, "database"+string(filepath.Separator)) || strings.HasPrefix(cleanedName, "database/") {
-			data, _ := io.ReadAll(tr)
+			data, rerr := readBoundedEntry(tr)
+			if rerr != nil {
+				writeJSONError(w, http.StatusRequestEntityTooLarge, rerr.Error())
+				return
+			}
 			tblName := strings.TrimSuffix(filepath.Base(cleanedName), ".json")
 			databaseFiles[tblName] = data
 		} else if strings.HasPrefix(cleanedName, "blobs"+string(filepath.Separator)) || strings.HasPrefix(cleanedName, "blobs/") {
 			sha := filepath.Base(cleanedName)
-			blobData, _ := io.ReadAll(tr)
+			blobData, rerr := readBoundedEntry(tr)
+			if rerr != nil {
+				writeJSONError(w, http.StatusRequestEntityTooLarge, rerr.Error())
+				return
+			}
 			extractedBlobs[sha] = blobData
 		}
 	}
@@ -267,10 +303,23 @@ func (h *SystemHandler) RestoreHomologArchive(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	// Contrôle de cloisonnement strict multi-tenant : Un laboratoire ne peut réinjecter que son archive propre
-	if !user.HasPermission("SYS_MAINT") && user.Role != "super_admin_editeur" {
-		if manifest.OrganizationID != "" && manifest.OrganizationID != user.OrganizationID.String() {
-			writeJSONError(w, http.StatusForbidden, "Accès refusé : Tentative de restauration trans-tenant non autorisée (cloisonnement multi-tenant BPF)")
+	// Vérification de l'empreinte de scellement ArchiveSeal si présente
+	if strings.TrimSpace(manifest.ArchiveSeal) != "" {
+		sealCopy := manifest
+		sealCopy.ArchiveSeal = ""
+		rawForSeal, _ := json.MarshalIndent(sealCopy, "", "  ")
+		calcSeal := sha256.Sum256(rawForSeal)
+		if !strings.EqualFold(manifest.ArchiveSeal, hex.EncodeToString(calcSeal[:])) {
+			writeJSONError(w, http.StatusUnprocessableEntity, "Échec d'intégrité BPF : le sceau ArchiveSeal du manifeste est invalide ou altéré")
+			return
+		}
+	}
+
+	// Contrôle de cloisonnement strict multi-tenant : un laboratoire ne peut réinjecter que son archive propre (OrganizationID obligatoire)
+	isSuperOrSys := user.HasPermission("SYS_MAINT") || user.Role == "super_admin_editeur"
+	if !isSuperOrSys {
+		if strings.TrimSpace(manifest.OrganizationID) == "" || manifest.OrganizationID != user.OrganizationID.String() {
+			writeJSONError(w, http.StatusForbidden, "Accès refusé : Tentative de restauration trans-tenant ou sans identifiant d'organisation non autorisée")
 			return
 		}
 	}
@@ -304,8 +353,12 @@ func (h *SystemHandler) RestoreHomologArchive(w http.ResponseWriter, r *http.Req
 		}
 	}
 
-	// 5. Restauration des données de base de données
-	restoredTables, err := h.restoreTablesData(ctx, databaseFiles)
+	// 5. Restauration des données de base de données (avec garde-fous tenant & anti-escalade)
+	var enforceOrgID string
+	if !isSuperOrSys {
+		enforceOrgID = user.OrganizationID.String()
+	}
+	restoredTables, err := h.restoreTablesData(ctx, databaseFiles, enforceOrgID, isSuperOrSys)
 	if err != nil {
 		log.Printf("[ERREUR RESTORE] Tables: %v", err)
 		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("Erreur lors de la réinjection des tables : %v", err))
@@ -531,7 +584,7 @@ func (h *SystemHandler) collectCASFiles(ctx context.Context, orgID uuid.UUID, st
 }
 
 // restoreTablesData réinjecte réellement les données de l'archive dans la base PostgreSQL dans l'ordre des contraintes d'intégrité
-func (h *SystemHandler) restoreTablesData(ctx context.Context, dataFiles map[string][]byte) ([]string, error) {
+func (h *SystemHandler) restoreTablesData(ctx context.Context, dataFiles map[string][]byte, enforceOrgID string, allowPrivileged bool) ([]string, error) {
 	// Ordre strict des dépendances de clés étrangères
 	orderedTables := []string{
 		"organizations",
@@ -587,11 +640,34 @@ func (h *SystemHandler) restoreTablesData(ctx context.Context, dataFiles map[str
 				continue
 			}
 
-			// Traitement de sécurité pour la table users si le hash a été caviardé
+			// Contrôle de cloisonnement ligne-par-ligne pour les restaurations non Super-Admin/SYS_MAINT
+			if enforceOrgID != "" {
+				if tblName == "audit_logs" {
+					// Un tenant ne peut pas injecter arbitrairement des lignes dans la piste d'audit immuable
+					continue
+				}
+				if rowOrg, ok := row["organization_id"].(string); ok && rowOrg != "" && rowOrg != enforceOrgID {
+					return nil, fmt.Errorf("violation d'isolation multi-tenant détectée dans %s (organization_id étranger)", tblName)
+				}
+				if tblName == "organizations" {
+					if rowID, ok := row["id"].(string); ok && rowID != "" && rowID != enforceOrgID {
+						return nil, fmt.Errorf("violation d'isolation multi-tenant détectée dans organizations")
+					}
+				}
+			}
+
+			// Traitement de sécurité pour la table users
 			if tblName == "users" {
+				if !allowPrivileged {
+					if roleVal, ok := row["role"].(string); ok && (roleVal == "super_admin_editeur" || roleVal == "admin_systeme_local") {
+						return nil, fmt.Errorf("escalade de privilèges bloquée : impossible de restaurer un compte %s sans droit SYS_MAINT/Super-Admin", roleVal)
+					}
+				}
 				if pwd, ok := row["password_hash"].(string); ok && pwd == "[REDACTED]" {
-					// Attribuer un mot de passe temporaire scellé si l'utilisateur n'existe pas encore
-					tempHash, _ := auth.HashPassword("Homolog2026!Restored", nil)
+					// Générer un mot de passe aléatoire unique (CSPRNG) — jamais de mot de passe codé en dur
+					rnd := make([]byte, 24)
+					_, _ = rand.Read(rnd)
+					tempHash, _ := auth.HashPassword("Rst!"+hex.EncodeToString(rnd), nil)
 					row["password_hash"] = tempHash
 				}
 			}

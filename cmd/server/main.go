@@ -858,7 +858,7 @@ func main() {
 				protected.With(api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/recalls", recallHandler.ListRecalls)
 				protected.With(api.RequirePermission(auditService, domain.PermRefEdit)).Post("/api/v1/recalls", recallHandler.CreateRecall)
 				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocApprovePDT)).Post("/api/v1/recalls/{id}/notify-anpp", recallHandler.NotifyANPP)
-				protected.With(api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocApprovePDT)).Post("/api/v1/recalls/{id}/close", recallHandler.CloseRecall)
+				protected.With(api.RequirePermission(auditService, domain.PermDocApprovePDT)).Post("/api/v1/recalls/{id}/close", recallHandler.CloseRecall)
 			}
 
 			// Module Pharmacovigilance Complète (BPPV v2.0 — Arrêté du 10/09/2025 — Jalon 3.2)

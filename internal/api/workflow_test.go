@@ -257,6 +257,7 @@ func TestWorkflowMakerCheckerCycle(t *testing.T) {
 	// Test 7 : Tentative d'approbation finale par un non-DT (Rejeté 403)
 	// =========================================================================
 	appPayload, _ := json.Marshal(map[string]interface{}{
+		"password":           "Pass123!#",
 		"solemn_declaration": true,
 	})
 	req7 := httptest.NewRequest("POST", "/api/v1/dossiers/"+dossierID.String()+"/items/"+itemID.String()+"/approve", bytes.NewReader(appPayload))

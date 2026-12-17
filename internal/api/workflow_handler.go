@@ -414,9 +414,9 @@ func (h *WorkflowHandler) ApproveSection(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	// Contrôle d'éligibilité du rôle (PDT légal ou Admin labo habilité)
+	// Contrôle d'éligibilité du rôle (PDT titulaire exclusivement — 1.A.7)
 	normRole := strings.ToLower(user.Role)
-	if normRole != "pharmacien_responsable" && normRole != "directeur_technique" && normRole != "admin" {
+	if normRole != "pharmacien_responsable" && normRole != "directeur_technique" {
 		writeJSONError(w, http.StatusForbidden, "Garde-fou BPF : Seul le Pharmacien Directeur Technique titulaire (1.A.7) est habilité à apposer le visa légal d'approbation")
 		return
 	}
@@ -445,8 +445,46 @@ func (h *WorkflowHandler) ApproveSection(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	// Génération de l'empreinte de signature cryptographique SHA-256
-	sealInput := fmt.Sprintf("HOMOLOG-PDT-SEAL:%s:%s:%s:%d", itemID, user.UserID, user.Email, time.Now().UnixNano())
+	// Ré-authentification obligatoire 21 CFR Part 11 (§11.200) : mot de passe + TOTP si 2FA activé
+	if strings.TrimSpace(req.Password) == "" {
+		writeJSONError(w, http.StatusUnauthorized, "Ré-authentification 21 CFR Part 11 obligatoire : veuillez saisir votre mot de passe pour signer")
+		return
+	}
+	if h.pool != nil {
+		var passwordHash string
+		var totpEnabled bool
+		var totpSecret *string
+		if err := h.pool.QueryRow(r.Context(), `SELECT password_hash, totp_enabled, totp_secret FROM users WHERE id = $1`, user.UserID).Scan(&passwordHash, &totpEnabled, &totpSecret); err != nil {
+			writeJSONError(w, http.StatusUnauthorized, "Impossible de vérifier les identifiants du signataire")
+			return
+		}
+		validPwd, err := auth.VerifyPassword(req.Password, passwordHash)
+		if err != nil || !validPwd {
+			writeJSONError(w, http.StatusUnauthorized, "Mot de passe incorrect : signature électronique 21 CFR Part 11 refusée")
+			return
+		}
+		if totpEnabled && totpSecret != nil && *totpSecret != "" {
+			if strings.TrimSpace(req.TOTPCode) == "" || !auth.ValidateTOTPCodeWithReplayGuard(user.UserID.String(), req.TOTPCode, *totpSecret) {
+				writeJSONError(w, http.StatusUnauthorized, "Code 2FA TOTP obligatoire et valide pour signer sur ce compte")
+				return
+			}
+		}
+	}
+
+	// Liaison cryptographique 21 CFR Part 11 §11.70 : inclure l'identifiant GED, le SHA-256 du fichier et la révision courante
+	var linkedGEDID, linkedFileSHA, currentRev string
+	if h.pool != nil {
+		_ = h.pool.QueryRow(r.Context(), `
+			SELECT COALESCE(dci.ged_document_id::text, ''),
+			       COALESCE((SELECT v.file_sha256 FROM ged_versions v WHERE v.document_id = dci.ged_document_id ORDER BY v.created_at DESC LIMIT 1), ''),
+			       COALESCE(dci.current_revision, 'v0.1')
+			FROM dossier_checklist_items dci
+			JOIN dossiers d ON dci.dossier_id = d.id
+			WHERE dci.id = $1 AND d.organization_id = $2
+		`, itemID, user.OrganizationID).Scan(&linkedGEDID, &linkedFileSHA, &currentRev)
+	}
+	signedAtUTC := time.Now().UTC().Format(time.RFC3339Nano)
+	sealInput := fmt.Sprintf("HOMOLOG-PDT-SEAL:%s:%s:%s:%s:%s:%s:%s", itemID, linkedGEDID, linkedFileSHA, currentRev, user.UserID, user.Email, signedAtUTC)
 	sealHashBytes := sha256.Sum256([]byte(sealInput))
 	sealHash := hex.EncodeToString(sealHashBytes[:])
 
@@ -949,27 +987,28 @@ func (h *WorkflowHandler) BatchApproveSections(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	// Re-authentification de sécurité (mot de passe ou TOTP 21 CFR Part 11) si mot de passe ou code fourni
-	if strings.TrimSpace(req.Password) != "" || strings.TrimSpace(req.TOTPCode) != "" {
-		var passwordHash string
-		var totpEnabled bool
-		var totpSecret *string
-		userQuery := `SELECT password_hash, totp_enabled, totp_secret FROM users WHERE id = $1`
-		err := h.pool.QueryRow(r.Context(), userQuery, user.UserID).Scan(&passwordHash, &totpEnabled, &totpSecret)
-		if err == nil {
-			if strings.TrimSpace(req.Password) != "" {
-				validPassword, err := auth.VerifyPassword(req.Password, passwordHash)
-				if err != nil || !validPassword {
-					writeJSONError(w, http.StatusUnauthorized, "Mot de passe incorrect : signature par lot refusée")
-					return
-				}
-			}
-			if totpEnabled && totpSecret != nil && strings.TrimSpace(req.TOTPCode) != "" {
-				if !auth.ValidateTOTPCode(req.TOTPCode, *totpSecret) {
-					writeJSONError(w, http.StatusUnauthorized, "Code 2FA TOTP invalide : signature par lot refusée")
-					return
-				}
-			}
+	// Ré-authentification obligatoire 21 CFR Part 11 (§11.200) : mot de passe + TOTP si 2FA activé
+	if strings.TrimSpace(req.Password) == "" {
+		writeJSONError(w, http.StatusUnauthorized, "Ré-authentification 21 CFR Part 11 obligatoire : veuillez saisir votre mot de passe pour la signature par lot")
+		return
+	}
+	var passwordHash string
+	var totpEnabled bool
+	var totpSecret *string
+	userQuery := `SELECT password_hash, totp_enabled, totp_secret FROM users WHERE id = $1`
+	if err := h.pool.QueryRow(r.Context(), userQuery, user.UserID).Scan(&passwordHash, &totpEnabled, &totpSecret); err != nil {
+		writeJSONError(w, http.StatusUnauthorized, "Impossible de vérifier les identifiants du signataire")
+		return
+	}
+	validPassword, err := auth.VerifyPassword(req.Password, passwordHash)
+	if err != nil || !validPassword {
+		writeJSONError(w, http.StatusUnauthorized, "Mot de passe incorrect : signature par lot refusée")
+		return
+	}
+	if totpEnabled && totpSecret != nil && *totpSecret != "" {
+		if strings.TrimSpace(req.TOTPCode) == "" || !auth.ValidateTOTPCodeWithReplayGuard(user.UserID.String(), req.TOTPCode, *totpSecret) {
+			writeJSONError(w, http.StatusUnauthorized, "Code 2FA TOTP obligatoire et valide : signature par lot refusée")
+			return
 		}
 	}
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -186,6 +187,16 @@ func (h *EncryptionHandler) GenerateShamirShares(w http.ResponseWriter, r *http.
 	}
 	if h.resolver == nil {
 		writeJSONError(w, http.StatusPreconditionFailed, "Chiffrement GED non actif sur cette instance")
+		return
+	}
+	// En mode SaaS mutualisé, la Master Key (KEK) protège tous les tenants : seul le Super-Admin Éditeur peut générer des parts Shamir.
+	isSaaS := strings.EqualFold(strings.TrimSpace(h.deploymentMode), "saas") || strings.EqualFold(strings.TrimSpace(os.Getenv("DEPLOYMENT_MODE")), "saas")
+	if isSaaS && user.Role != "super_admin_editeur" {
+		writeJSONError(w, http.StatusForbidden, "Opération réservée au Super-Admin Éditeur en mode SaaS multi-tenant (isolation KEK)")
+		return
+	}
+	if !isSaaS && user.Role != "super_admin_editeur" && user.Role != "admin_systeme_local" && user.Role != "directeur_technique" {
+		writeJSONError(w, http.StatusForbidden, "Seul le Pharmacien Directeur Technique, l'Administrateur Système ou le Super-Admin peut initialiser le séquestre Shamir")
 		return
 	}
 

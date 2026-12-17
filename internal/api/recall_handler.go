@@ -219,6 +219,10 @@ func (h *RecallHandler) CloseRecall(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
 		return
 	}
+	if user.Role != string(domain.RoleDirecteurTechnique) && !user.HasPermission(string(domain.PermDocApprovePDT)) {
+		writeJSONError(w, http.StatusForbidden, "Garde-fou BPF : Seul le Pharmacien Directeur Technique (ou délégataire PDT habilité) peut clôturer et signer un PV de rappel de lot")
+		return
+	}
 
 	recallID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {

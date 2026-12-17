@@ -94,12 +94,12 @@ var currentRefSection = window.currentRefSection || 'establishments';
                     };
                     tr.innerHTML = `
                         <td><span class="status-tag status-ok">AGRÉÉ MIPH</span></td>
-                        <td style="font-weight:600; color:var(--text-main);">${item.name_fr}</td>
-                        <td class="col-hide-md">${item.legal_status || 'SPA'}</td>
-                        <td class="col-hide-sm" style="font-family:monospace; color:var(--accent-blue);">${item.miph_license_number || '-'}</td>
-                        <td style="font-weight:600;">${item.technical_director_name}</td>
-                        <td class="col-hide-lg" style="font-family:monospace; color:var(--text-muted);">${item.technical_director_decision_ref || '-'}</td>
-                        <td class="col-hide-sm">${item.wilaya || '-'}</td>
+                        <td style="font-weight:600; color:var(--text-main);">${escapeHtml(item.name_fr)}</td>
+                        <td class="col-hide-md">${escapeHtml(item.legal_status || 'SPA')}</td>
+                        <td class="col-hide-sm" style="font-family:monospace; color:var(--accent-blue);">${escapeHtml(item.miph_license_number || '-')}</td>
+                        <td style="font-weight:600;">${escapeHtml(item.technical_director_name)}</td>
+                        <td class="col-hide-lg" style="font-family:monospace; color:var(--text-muted);">${escapeHtml(item.technical_director_decision_ref || '-')}</td>
+                        <td class="col-hide-sm">${escapeHtml(item.wilaya || '-')}</td>
                     `;
                     tbody.appendChild(tr);
                 });
@@ -129,12 +129,12 @@ var currentRefSection = window.currentRefSection || 'establishments';
                     };
                     tr.innerHTML = `
                         <td><span class="status-tag status-ok">CONFORME BPF</span></td>
-                        <td style="font-weight:600; color:var(--text-main);">${item.site_name_fr}</td>
-                        <td class="col-hide-sm"><span style="background:var(--badge-bg); padding:2px 6px; border-radius:3px; font-weight:600; font-size:10px;">${item.site_role}</span></td>
-                        <td style="font-weight:700;">${item.country_code}</td>
-                        <td class="col-hide-lg" style="font-family:monospace;">${item.manufacturing_license_number || '-'}</td>
-                        <td class="col-hide-md" style="font-family:monospace; color:var(--accent-emerald);">${item.gmp_certificate_number || '-'}</td>
-                        <td class="col-hide-lg">${item.gmp_issuing_authority || '-'}</td>
+                        <td style="font-weight:600; color:var(--text-main);">${escapeHtml(item.site_name_fr)}</td>
+                        <td class="col-hide-sm"><span style="background:var(--badge-bg); padding:2px 6px; border-radius:3px; font-weight:600; font-size:10px;">${escapeHtml(item.site_role)}</span></td>
+                        <td style="font-weight:700;">${escapeHtml(item.country_code)}</td>
+                        <td class="col-hide-lg" style="font-family:monospace;">${escapeHtml(item.manufacturing_license_number || '-')}</td>
+                        <td class="col-hide-md" style="font-family:monospace; color:var(--accent-emerald);">${escapeHtml(item.gmp_certificate_number || '-')}</td>
+                        <td class="col-hide-lg">${escapeHtml(item.gmp_issuing_authority || '-')}</td>
                     `;
                     tbody.appendChild(tr);
                 });
@@ -174,15 +174,15 @@ var currentRefSection = window.currentRefSection || 'establishments';
                         tagClass = "status-req";
                         tagLabel = "GÉNÉRIQUE IMPORTÉ";
                     }
-                    let ecoLabel = item.economic_file_type === 'pcsu' ? `PCSU : ${item.pcsu_amount || 0} DZD` : `FOB : ${item.fob_price || 0} ${item.fob_currency || 'EUR'}`;
+                    let ecoLabel = item.economic_file_type === 'pcsu' ? `PCSU : ${escapeHtml(item.pcsu_amount || 0)} DZD` : `FOB : ${escapeHtml(item.fob_price || 0)} ${escapeHtml(item.fob_currency || 'EUR')}`;
                     tr.innerHTML = `
                         <td><span class="status-tag ${tagClass}">${tagLabel}</span></td>
-                        <td style="font-weight:600; color:var(--text-main);">${item.brand_name_fr}</td>
-                        <td style="color:var(--accent-blue);">${item.dci_fr}</td>
-                        <td class="col-hide-sm">${item.pharmaceutical_form_fr}</td>
-                        <td style="font-weight:600;">${item.dosage_fr}</td>
+                        <td style="font-weight:600; color:var(--text-main);">${escapeHtml(item.brand_name_fr)}</td>
+                        <td style="color:var(--accent-blue);">${escapeHtml(item.dci_fr)}</td>
+                        <td class="col-hide-sm">${escapeHtml(item.pharmaceutical_form_fr)}</td>
+                        <td style="font-weight:600;">${escapeHtml(item.dosage_fr)}</td>
                         <td class="col-hide-lg" style="font-family:monospace; font-size:11px;">${ecoLabel}</td>
-                        <td class="col-hide-md" style="font-family:monospace; color:var(--text-dim);">${item.atc_code || '-'}</td>
+                        <td class="col-hide-md" style="font-family:monospace; color:var(--text-dim);">${escapeHtml(item.atc_code || '-')}</td>
                     `;
                     tbody.appendChild(tr);
                 });
@@ -211,10 +211,10 @@ var currentRefSection = window.currentRefSection || 'establishments';
                         if (window.innerWidth < 1400) togglePreviewPane(true);
                     };
                     tr.innerHTML = `
-                        <td><span class="status-tag status-ok">CLASSE ${item.dm_class}</span></td>
-                        <td style="font-weight:600; color:var(--text-main);">${item.commercial_name_fr}</td>
-                        <td class="col-hide-sm" style="font-family:monospace; color:var(--text-muted);">${item.manufacturer_reference}</td>
-                        <td class="col-hide-lg" style="font-size:11px;">${item.classification_rule || '-'}</td>
+                        <td><span class="status-tag status-ok">CLASSE ${escapeHtml(item.dm_class)}</span></td>
+                        <td style="font-weight:600; color:var(--text-main);">${escapeHtml(item.commercial_name_fr)}</td>
+                        <td class="col-hide-sm" style="font-family:monospace; color:var(--text-muted);">${escapeHtml(item.manufacturer_reference)}</td>
+                        <td class="col-hide-lg" style="font-size:11px;">${escapeHtml(item.classification_rule || '-')}</td>
                         <td class="col-hide-md">${item.is_sterile ? '✓ Oui' : 'Non'}</td>
                         <td class="col-hide-md">${item.is_single_use ? '✓ Oui' : 'Non'}</td>
                         <td><span style="color:var(--accent-emerald); font-weight:600;">EN COURS</span></td>
@@ -244,23 +244,23 @@ var currentRefSection = window.currentRefSection || 'establishments';
                         </div>
                         <div style="font-size:11px; line-height:1.6;">
                             Il est certifié que l'établissement :<br>
-                            <strong>${item.name_fr}</strong> (${item.legal_status || 'SPA'})<br>
-                            Adresse : ${item.address_fr || 'Non renseignée'}, ${item.wilaya || 'Alger'}<br><br>
+                            <strong>${escapeHtml(item.name_fr)}</strong> (${escapeHtml(item.legal_status || 'SPA')})<br>
+                            Adresse : ${escapeHtml(item.address_fr || 'Non renseignée')}, ${escapeHtml(item.wilaya || 'Alger')}<br><br>
                             Est dûment agréé sous le numéro :<br>
-                            <span style="font-size:13px; font-weight:700; color:var(--accent-blue); font-family:monospace;">${item.miph_license_number}</span><br><br>
+                            <span style="font-size:13px; font-weight:700; color:var(--accent-blue); font-family:monospace;">${escapeHtml(item.miph_license_number)}</span><br><br>
                             <strong>Pharmacien Directeur Technique Titulaire (1.A.7) :</strong><br>
-                            ${item.technical_director_name}<br>
-                            Décision ministérielle nominative : <code>${item.technical_director_decision_ref || 'DEC-MIPH-DT-01'}</code>
+                            ${escapeHtml(item.technical_director_name)}<br>
+                            Décision ministérielle nominative : <code>${escapeHtml(item.technical_director_decision_ref || 'DEC-MIPH-DT-01')}</code>
                         </div>
                     </div>
 
                     <div class="meta-box">
-                        <div class="meta-row"><span class="meta-label">Raison Sociale :</span><span class="meta-val">${item.name_fr}</span></div>
-                        <div class="meta-row"><span class="meta-label">Agrément MIPH :</span><span class="meta-val">${item.miph_license_number}</span></div>
-                        <div class="meta-row"><span class="meta-label">Pharmacien DT :</span><span class="meta-val">${item.technical_director_name}</span></div>
-                        <div class="meta-row"><span class="meta-label">Wilaya :</span><span class="meta-val">${item.wilaya}</span></div>
-                        <div class="meta-row"><span class="meta-label">Téléphone :</span><span class="meta-val">${item.phone || '-'}</span></div>
-                        <div class="meta-row"><span class="meta-label">Email :</span><span class="meta-val">${item.email || '-'}</span></div>
+                        <div class="meta-row"><span class="meta-label">Raison Sociale :</span><span class="meta-val">${escapeHtml(item.name_fr)}</span></div>
+                        <div class="meta-row"><span class="meta-label">Agrément MIPH :</span><span class="meta-val">${escapeHtml(item.miph_license_number)}</span></div>
+                        <div class="meta-row"><span class="meta-label">Pharmacien DT :</span><span class="meta-val">${escapeHtml(item.technical_director_name)}</span></div>
+                        <div class="meta-row"><span class="meta-label">Wilaya :</span><span class="meta-val">${escapeHtml(item.wilaya)}</span></div>
+                        <div class="meta-row"><span class="meta-label">Téléphone :</span><span class="meta-val">${escapeHtml(item.phone || '-')}</span></div>
+                        <div class="meta-row"><span class="meta-label">Email :</span><span class="meta-val">${escapeHtml(item.email || '-')}</span></div>
                     </div>
 
                     <div style="margin-top:14px; padding-top:10px; border-top:1px solid var(--border-color);">
@@ -280,11 +280,11 @@ var currentRefSection = window.currentRefSection || 'establishments';
                             CERTIFICAT DE BONNES PRATIQUES DE FABRICATION (BPF)
                         </div>
                         <div style="font-size:11px; line-height:1.6;">
-                            Site : <strong>${item.site_name_fr}</strong><br>
-                            Pays : <strong>${item.country_code}</strong> | Rôle : <code>${item.site_role}</code><br><br>
-                            Certificat GMP/BPF : <strong>${item.gmp_certificate_number || '-'}</strong><br>
-                            Autorité émettrice : ${item.gmp_issuing_authority || 'ANPP'}<br>
-                            Licence de fabrication (ML) : ${item.manufacturing_license_number || '-'}
+                            Site : <strong>${escapeHtml(item.site_name_fr)}</strong><br>
+                            Pays : <strong>${escapeHtml(item.country_code)}</strong> | Rôle : <code>${escapeHtml(item.site_role)}</code><br><br>
+                            Certificat GMP/BPF : <strong>${escapeHtml(item.gmp_certificate_number || '-')}</strong><br>
+                            Autorité émettrice : ${escapeHtml(item.gmp_issuing_authority || 'ANPP')}<br>
+                            Licence de fabrication (ML) : ${escapeHtml(item.manufacturing_license_number || '-')}
                         </div>
                     </div>
 
@@ -302,35 +302,35 @@ var currentRefSection = window.currentRefSection || 'establishments';
                             FICHE TECHNIQUE RÉGLEMENTAIRE MÉDICAMENT
                         </div>
                         <div style="font-size:13px; font-weight:700; color:#0369a1; text-align:center; margin-bottom:10px;">
-                            ${item.brand_name_fr}
+                            ${escapeHtml(item.brand_name_fr)}
                         </div>
                         <div style="font-size:11px; line-height:1.6;">
-                            <strong>DCI :</strong> ${item.dci_fr}<br>
-                            <strong>Forme galénique :</strong> ${item.pharmaceutical_form_fr}<br>
-                            <strong>Dosage :</strong> ${item.dosage_fr} | <strong>Voie :</strong> ${item.administration_route_fr}<br>
-                            <strong>Code ATC :</strong> <code>${item.atc_code || '-'}</code><br>
-                            <strong>Typologie :</strong> <code>${item.origin_type}</code><br>
-                            <strong>Péremption :</strong> ${item.shelf_life_months} mois<br>
-                            <strong>Conservation :</strong> ${item.storage_conditions_fr || '-'}<br><br>
+                            <strong>DCI :</strong> ${escapeHtml(item.dci_fr)}<br>
+                            <strong>Forme galénique :</strong> ${escapeHtml(item.pharmaceutical_form_fr)}<br>
+                            <strong>Dosage :</strong> ${escapeHtml(item.dosage_fr)} | <strong>Voie :</strong> ${escapeHtml(item.administration_route_fr)}<br>
+                            <strong>Code ATC :</strong> <code>${escapeHtml(item.atc_code || '-')}</code><br>
+                            <strong>Typologie :</strong> <code>${escapeHtml(item.origin_type)}</code><br>
+                            <strong>Péremption :</strong> ${escapeHtml(item.shelf_life_months)} mois<br>
+                            <strong>Conservation :</strong> ${escapeHtml(item.storage_conditions_fr || '-')}<br><br>
                             <strong>Volet Économique :</strong><br>
-                            ${item.economic_file_type === 'pcsu' ? `PCSU Sortie Usine : <strong>${item.pcsu_amount} DZD</strong> (Fabrication Locale)` : `Prix FOB : <strong>${item.fob_price} ${item.fob_currency}</strong> (Importation avec Benchmark 1.H.5)`}
+                            ${item.economic_file_type === 'pcsu' ? `PCSU Sortie Usine : <strong>${escapeHtml(item.pcsu_amount)} DZD</strong> (Fabrication Locale)` : `Prix FOB : <strong>${escapeHtml(item.fob_price)} ${escapeHtml(item.fob_currency)}</strong> (Importation avec Benchmark 1.H.5)`}
                             ${item.foreign_mah_name ? `
                             <br><br><strong>Producteur Étranger &amp; Certificat CPP (1.H.1 &amp; 1.H.8) :</strong><br>
-                            Titulaire MAH : <strong>${item.foreign_mah_name}</strong> (${item.foreign_mah_country || 'Étranger'})<br>
-                            ${item.cpp_number ? `Certificat CPP OMS : <strong>${item.cpp_number}</strong> (${item.cpp_issuing_authority || 'Autorité étrangère'})<br>` : ''}
-                            ${item.cpp_issue_date ? `Date délivrance CPP : ${item.cpp_issue_date.slice(0, 10)}<br>` : ''}
+                            Titulaire MAH : <strong>${escapeHtml(item.foreign_mah_name)}</strong> (${escapeHtml(item.foreign_mah_country || 'Étranger')})<br>
+                            ${item.cpp_number ? `Certificat CPP OMS : <strong>${escapeHtml(item.cpp_number)}</strong> (${escapeHtml(item.cpp_issuing_authority || 'Autorité étrangère')})<br>` : ''}
+                            ${item.cpp_issue_date ? `Date délivrance CPP : ${escapeHtml(item.cpp_issue_date.slice(0, 10))}<br>` : ''}
                             ` : ''}
                         </div>
                     </div>
                     <div class="meta-box">
-                        <div class="meta-row"><span class="meta-label">Spécialité :</span><span class="meta-val">${item.brand_name_fr}</span></div>
-                        <div class="meta-row"><span class="meta-label">DCI :</span><span class="meta-val">${item.dci_fr}</span></div>
-                        <div class="meta-row"><span class="meta-label">Typologie :</span><span class="meta-val">${item.origin_type}</span></div>
-                        <div class="meta-row"><span class="meta-label">Statut Catalogue :</span><span class="meta-val" style="font-weight:700; color:${item.status === 'archive' || item.status === 'retire' ? 'var(--accent-red)' : 'var(--accent-emerald)'};">${item.status === 'archive' || item.status === 'retire' ? 'ARCHIVÉ / RETIRÉ' : (item.status || 'EN PRÉPARATION').toUpperCase()}</span></div>
-                        ${item.foreign_mah_name ? `<div class="meta-row"><span class="meta-label">Titulaire MAH :</span><span class="meta-val">${item.foreign_mah_name} (${item.foreign_mah_country})</span></div>` : ''}
-                        ${item.cpp_number ? `<div class="meta-row"><span class="meta-label">Certificat CPP :</span><span class="meta-val"><code>${item.cpp_number}</code></span></div>` : ''}
+                        <div class="meta-row"><span class="meta-label">Spécialité :</span><span class="meta-val">${escapeHtml(item.brand_name_fr)}</span></div>
+                        <div class="meta-row"><span class="meta-label">DCI :</span><span class="meta-val">${escapeHtml(item.dci_fr)}</span></div>
+                        <div class="meta-row"><span class="meta-label">Typologie :</span><span class="meta-val">${escapeHtml(item.origin_type)}</span></div>
+                        <div class="meta-row"><span class="meta-label">Statut Catalogue :</span><span class="meta-val" style="font-weight:700; color:${item.status === 'archive' || item.status === 'retire' ? 'var(--accent-red)' : 'var(--accent-emerald)'};">${item.status === 'archive' || item.status === 'retire' ? 'ARCHIVÉ / RETIRÉ' : escapeHtml((item.status || 'EN PRÉPARATION').toUpperCase())}</span></div>
+                        ${item.foreign_mah_name ? `<div class="meta-row"><span class="meta-label">Titulaire MAH :</span><span class="meta-val">${escapeHtml(item.foreign_mah_name)} (${escapeHtml(item.foreign_mah_country)})</span></div>` : ''}
+                        ${item.cpp_number ? `<div class="meta-row"><span class="meta-label">Certificat CPP :</span><span class="meta-val"><code>${escapeHtml(item.cpp_number)}</code></span></div>` : ''}
                         <div class="meta-row"><span class="meta-label">Monographie Ph. Eur. :</span><span class="meta-val">${item.has_pharmacopoeia_monograph ? 'Oui' : 'Non'}</span></div>
-                        <div class="meta-row"><span class="meta-label">CEP EDQM :</span><span class="meta-val">${item.cep_number || 'Non requis'}</span></div>
+                        <div class="meta-row"><span class="meta-label">CEP EDQM :</span><span class="meta-val">${escapeHtml(item.cep_number || 'Non requis')}</span></div>
                     </div>
 
                     ${item.status === 'archive' || item.status === 'retire' ? `

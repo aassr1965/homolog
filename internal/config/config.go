@@ -181,35 +181,26 @@ func (c *Config) PortalEnabled() bool {
 	return true
 }
 
-// DevSwitcherEnabled returns true only in non-production environments when explicitly enabled, or in protected preview mode (GateEnabled)
-// In DEMO_PROTECTED_MODE, the dev role switcher is ALWAYS forcibly disabled for IP & security protection.
+// DevSwitcherEnabled returns true only in non-production environments when explicitly enabled.
+// In production, in DEMO_PROTECTED_MODE, or when ENABLE_DEV_SWITCHER=false, it is ALWAYS disabled.
 func (c *Config) DevSwitcherEnabled() bool {
 	if strings.EqualFold(strings.TrimSpace(os.Getenv("DEMO_PROTECTED_MODE")), "true") {
 		return false
 	}
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("ENABLE_DEV_SWITCHER")), "false") {
+		return false
+	}
 	if c == nil {
-		if os.Getenv("GATE_PASSCODE") != "" {
-			return true
-		}
-		appEnv := strings.ToLower(os.Getenv("APP_ENV"))
+		appEnv := strings.ToLower(strings.TrimSpace(os.Getenv("APP_ENV")))
 		if appEnv == "production" || appEnv == "prod" {
 			return false
 		}
-		if os.Getenv("ENABLE_DEV_SWITCHER") == "false" {
-			return false
-		}
 		return true
 	}
-	if c.DemoProtectedMode {
+	if c.DemoProtectedMode || c.IsProduction() {
 		return false
 	}
-	if c.GateEnabled() {
-		return true
-	}
-	if os.Getenv("ENABLE_DEV_SWITCHER") == "false" {
-		return false
-	}
-	return !c.IsProduction() && c.EnableDevSwitcher
+	return c.EnableDevSwitcher
 }
 
 // PitchDeckEnabled returns true only in non-production environments when pitch deck is enabled, or in protected preview mode (GateEnabled)

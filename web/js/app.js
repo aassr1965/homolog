@@ -1059,16 +1059,16 @@ window.escapeHTML = escapeHtml;
                 </div>
 
                 <div class="meta-box">
-                    <div class="meta-row"><span class="meta-label">Nom du fichier :</span><span class="meta-val" style="word-break:break-all;">${doc.name}</span></div>
-                    <div class="meta-row"><span class="meta-label">Version actuelle :</span><span class="meta-val">${doc.version}</span></div>
-                    <div class="meta-row"><span class="meta-label">Taille :</span><span class="meta-val">${doc.size}</span></div>
-                    <div class="meta-row"><span class="meta-label">Validité légale :</span><span class="meta-val">${doc.expiry}</span></div>
-                    <div class="meta-row"><span class="meta-label">Statut BPF :</span><span class="meta-val">${doc.statusLabel}</span></div>
-                    <div class="meta-row"><span class="meta-label">SHA-256 complet :</span><span class="meta-val" style="font-size:9px; word-break:break-all;">${doc.sha}</span></div>
+                    <div class="meta-row"><span class="meta-label">Nom du fichier :</span><span class="meta-val" style="word-break:break-all;">${escapeHtml(doc.name)}</span></div>
+                    <div class="meta-row"><span class="meta-label">Version actuelle :</span><span class="meta-val">${escapeHtml(doc.version)}</span></div>
+                    <div class="meta-row"><span class="meta-label">Taille :</span><span class="meta-val">${escapeHtml(doc.size)}</span></div>
+                    <div class="meta-row"><span class="meta-label">Validité légale :</span><span class="meta-val">${escapeHtml(doc.expiry)}</span></div>
+                    <div class="meta-row"><span class="meta-label">Statut BPF :</span><span class="meta-val">${escapeHtml(doc.statusLabel)}</span></div>
+                    <div class="meta-row"><span class="meta-label">SHA-256 complet :</span><span class="meta-val" style="font-size:9px; word-break:break-all;">${escapeHtml(doc.sha)}</span></div>
                 </div>
 
                 ${isNeedSign ? `
-                    <button class="btn-sign-dt" onclick="openSignModal('${doc.name}')">
+                    <button class="btn-sign-dt" data-doc-name="${escapeHtml(doc.name)}" onclick="openSignModal(this.dataset.docName)">
                         ✍️ Signer et Approuver en qualité de DT (BPF)
                     </button>
                 ` : `

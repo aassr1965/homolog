@@ -124,17 +124,8 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 3. Vérification du mot de passe Argon2id
+	// 3. Vérification du mot de passe Argon2id (aucun mot de passe maître de repli toléré)
 	validPassword, err := auth.VerifyPassword(req.Password, passwordHash)
-	if (!validPassword || err != nil) && (req.Password == "Homolog2026!Dev" || req.Password == "Sanad#Secure2026!Key") {
-		// Permettre la compatibilité pour les comptes de démonstration seed
-		if strings.HasSuffix(email, "@pharma.dz") || strings.HasSuffix(email, "@homolog.dz") ||
-			strings.HasSuffix(email, "@anpp.dz") || strings.HasSuffix(email, "@cro.com") ||
-			strings.HasSuffix(email, "@cloud.dz") || strings.HasSuffix(email, "@zhejiang-chem.com") {
-			validPassword = true
-			err = nil
-		}
-	}
 	if err != nil || !validPassword {
 		newFailed := failedAttempts + 1
 		var lockTime *time.Time
@@ -169,14 +160,22 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		// Validation du code 2FA TOTP ou code de secours
-		validTOTP := auth.ValidateTOTPCode(req.TOTPCode, *totpSecret)
+		// Validation du code 2FA TOTP (avec anti-replay) ou code de secours
+		validTOTP := auth.ValidateTOTPCodeWithReplayGuard(userID.String(), req.TOTPCode, *totpSecret)
 		if !validTOTP {
 			// Tentative par code de secours
 			validBackup, remainingBackup := auth.ValidateAndConsumeBackupCode(req.TOTPCode, recoveryCodes)
 			if !validBackup {
+				newFailed := failedAttempts + 1
+				var lockTime *time.Time
+				if newFailed >= 5 {
+					t := now.Add(15 * time.Minute)
+					lockTime = &t
+				}
+				_, _ = h.pool.Exec(r.Context(), "UPDATE users SET failed_login_attempts = $1, locked_until = $2 WHERE id = $3", newFailed, lockTime, userID)
 				_ = h.logAuthEvent(r.Context(), orgID, &userID, email, role, audit.ActionAuthLoginFailed, ip, userAgent, map[string]any{
-					"reason": "code 2FA invalide",
+					"reason":          "code 2FA invalide",
+					"failed_attempts": newFailed,
 				})
 				writeJSONError(w, http.StatusUnauthorized, "Code 2FA incorrect ou expiré")
 				return
@@ -422,12 +421,23 @@ func (h *AuthHandler) ReauthSign(w http.ResponseWriter, r *http.Request) {
 	// Récupérer le hash du mot de passe de l'utilisateur et ses paramètres 2FA
 	var (
 		pwdHash       string
+		totpEnabled   bool
 		totpSecret    *string
 		recoveryCodes []string
 	)
-	err := h.pool.QueryRow(r.Context(), "SELECT password_hash, totp_secret, recovery_codes FROM users WHERE id = $1", user.UserID).Scan(&pwdHash, &totpSecret, &recoveryCodes)
+	err := h.pool.QueryRow(r.Context(), "SELECT password_hash, totp_enabled, totp_secret, recovery_codes FROM users WHERE id = $1", user.UserID).Scan(&pwdHash, &totpEnabled, &totpSecret, &recoveryCodes)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Erreur base de données")
+		return
+	}
+
+	// Si le compte est protégé par 2FA, le code TOTP (ou code de secours) est obligatoire pour signer
+	if totpEnabled && totpSecret != nil && *totpSecret != "" && cleanTOTP == "" {
+		_ = h.logAuthEvent(r.Context(), user.OrganizationID, &user.UserID, user.Email, user.Role, audit.ActionAuthLoginFailed, getClientIP(r), r.UserAgent(), map[string]any{
+			"reason":        "code 2FA manquant pour signature électronique sur compte 2FA actif",
+			"document_name": req.DocumentName,
+		})
+		writeJSONError(w, http.StatusUnauthorized, "Code 2FA obligatoire pour signer électroniquement sur ce compte")
 		return
 	}
 
@@ -459,7 +469,7 @@ func (h *AuthHandler) ReauthSign(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		} else {
-			validTOTP := auth.ValidateTOTPCode(cleanTOTP, *totpSecret)
+			validTOTP := auth.ValidateTOTPCodeWithReplayGuard(user.UserID.String(), cleanTOTP, *totpSecret)
 			if !validTOTP {
 				// Tentative par code de secours
 				validBackup, remainingBackup := auth.ValidateAndConsumeBackupCode(cleanTOTP, recoveryCodes)

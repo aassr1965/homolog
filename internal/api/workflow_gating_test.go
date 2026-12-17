@@ -155,6 +155,7 @@ func TestWorkflowGatingIntegration(t *testing.T) {
 	// =========================================================================
 	pdtRouter := buildRouter(pdtUser)
 	approveBody, _ := json.Marshal(map[string]any{
+		"password":                    "Pass123!#",
 		"solemn_declaration_accepted": true,
 	})
 

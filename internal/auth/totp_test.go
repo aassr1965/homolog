@@ -91,3 +91,21 @@ func TestBackupCodeConsumption(t *testing.T) {
 		t.Errorf("Attendu 8 codes restants, reçu %d", len(remaining2))
 	}
 }
+
+func TestValidateTOTPCodeWithReplayGuard(t *testing.T) {
+	setup, err := GenerateTOTPSetup("replay@pharma.dz")
+	if err != nil {
+		t.Fatalf("GenerateTOTPSetup: %v", err)
+	}
+	code, err := totp.GenerateCode(setup.Secret, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("GenerateCode: %v", err)
+	}
+	uid := "user-replay-test-001"
+	if !ValidateTOTPCodeWithReplayGuard(uid, code, setup.Secret) {
+		t.Fatal("Premier usage d'un code TOTP valide doit être accepté")
+	}
+	if ValidateTOTPCodeWithReplayGuard(uid, code, setup.Secret) {
+		t.Fatal("Rejeu immédiat du même code TOTP doit être rejeté (anti-replay 21 CFR Part 11)")
+	}
+}
