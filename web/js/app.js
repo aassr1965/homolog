@@ -737,9 +737,13 @@ window.escapeHTML = escapeHtml;
                     <div class="tb-dropdown-menu" id="tb-menu-dossier">
                         <button class="tb-dropdown-item" id="tb-btn-new-dossier" data-perm="DOSSIER_CREATE" onclick="closeAllToolbarDropdowns(); openNewDossierModal()">➕ Nouveau Dossier ANPP</button>
                         <button class="tb-dropdown-item" id="tb-btn-members" onclick="closeAllToolbarDropdowns(); openDossierMembersModal()">👥 Équipe &amp; Secret Industriel</button>
+                        <button class="tb-dropdown-item" id="tb-btn-extranet-asmf" onclick="closeAllToolbarDropdowns(); openExtranetASMFModal()">🔐 Extranet Consultants / ASMF 3.2.S &amp; QTA</button>
+                        <button class="tb-dropdown-item" id="tb-btn-inspection-room" onclick="closeAllToolbarDropdowns(); openInspectionRoomModal()">🏛️ Salle d'Inspection Virtuelle ANPP</button>
                         <div class="tb-dropdown-sep"></div>
                         <button class="tb-dropdown-item" id="tb-btn-reg-watch" onclick="closeAllToolbarDropdowns(); openRegulatoryWatchModal()">📜 Veille Juridique (JORADP)</button>
                     </div>
+
+                    <button class="btn-pill" id="tb-btn-inspection-quick" onclick="openInspectionRoomModal()" title="Salle d'Inspection Virtuelle &amp; Mode Inspection ANPP (48h + Pack 1-Clic SHA-256)">🏛️ Inspection ANPP</button>
 
                     <button class="btn-table-icon" onclick="loadDossiers()" title="Actualiser le dossier">🔄</button>
                     <button class="btn-table-icon" data-perm="AUDIT_VIEW" onclick="openAuditModal()" title="Journal d'Audit Trail Réglementaire">🛡️</button>
