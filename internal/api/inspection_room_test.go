@@ -109,8 +109,10 @@ func TestInspectionRoomIntegration(t *testing.T) {
 	}
 
 	repo := repository.NewInspectionRoomRepository(db.Pool)
+	dossierRepo := repository.NewDossierRepository(db.Pool)
 	auditSvc := audit.NewService(db.Pool)
 	handler := NewInspectionRoomHandler(repo, auditSvc)
+	dossierHandler := NewDossierHandler(dossierRepo, nil, nil, auditSvc, db.Pool)
 
 	withUser := func(req *http.Request, uid uuid.UUID, role string) *http.Request {
 		su := &auth.SessionUser{
@@ -132,6 +134,8 @@ func TestInspectionRoomIntegration(t *testing.T) {
 	router.Delete("/api/v1/inspection-room/sessions/{id}", handler.RevokeSession)
 	router.Get("/api/v1/inspection-room/sessions/{id}/workspace", handler.GetWorkspace)
 	router.Get("/api/v1/inspection-room/sessions/{id}/export-pack", handler.ExportInspectionPack)
+	router.Get("/api/v1/dossiers", dossierHandler.ListDossiers)
+	router.Get("/api/v1/dossiers/{id}", dossierHandler.GetDossier)
 
 	// 1. Ouverture session 48h par le PDT
 	createBody := `{"title":"Inspection BPF 48h","inspector_user_id":"` + insp1ID.String() + `","duration_hours":48,"allowed_dossier_ids":["` + dossierInScope.String() + `"]}`
@@ -164,6 +168,31 @@ func TestInspectionRoomIntegration(t *testing.T) {
 	}
 	if strings.Contains(wsRec.Body.String(), "12.50 EUR") || strings.Contains(wsRec.Body.String(), "DOS-OUT-SCOPE") {
 		t.Fatalf("fuite de secret commercial ou dossier hors périmètre détectée dans le workspace")
+	}
+
+	// 2bis. Cloisonnement global sur /api/v1/dossiers : insp1 ne voit QUE dossierInScope et est bloqué (403) sur dossierOutScope
+	listDReq := httptest.NewRequest(http.MethodGet, "/api/v1/dossiers", nil)
+	listDReq = withUser(listDReq, insp1ID, string(domain.RoleAuditeurInspecteur))
+	listDRec := httptest.NewRecorder()
+	router.ServeHTTP(listDRec, listDReq)
+	if listDRec.Code != http.StatusOK || !strings.Contains(listDRec.Body.String(), "DOS-IN-SCOPE") || strings.Contains(listDRec.Body.String(), "DOS-OUT-SCOPE") {
+		t.Fatalf("Cloisonnement global ListDossiers violé pour inspecteur: HTTP %d, body=%s", listDRec.Code, listDRec.Body.String())
+	}
+
+	getOutReq := httptest.NewRequest(http.MethodGet, "/api/v1/dossiers/"+dossierOutScope.String(), nil)
+	getOutReq = withUser(getOutReq, insp1ID, string(domain.RoleAuditeurInspecteur))
+	getOutRec := httptest.NewRecorder()
+	router.ServeHTTP(getOutRec, getOutReq)
+	if getOutRec.Code != http.StatusForbidden {
+		t.Fatalf("GetDossier hors périmètre pour inspecteur devait renvoyer 403, reçu %d", getOutRec.Code)
+	}
+
+	getInReq := httptest.NewRequest(http.MethodGet, "/api/v1/dossiers/"+dossierInScope.String(), nil)
+	getInReq = withUser(getInReq, insp1ID, string(domain.RoleAuditeurInspecteur))
+	getInRec := httptest.NewRecorder()
+	router.ServeHTTP(getInRec, getInReq)
+	if getInRec.Code != http.StatusOK || strings.Contains(getInRec.Body.String(), "12.50 EUR") {
+		t.Fatalf("GetDossier in-scope inattendu ou fuite commerciale: HTTP %d", getInRec.Code)
 	}
 
 	// 3. Un autre inspecteur non assigné (insp2) reçoit HTTP 403

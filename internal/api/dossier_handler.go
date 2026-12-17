@@ -65,10 +65,11 @@ func (h *DossierHandler) ListDossiers(w http.ResponseWriter, r *http.Request) {
 	statusFilter := r.URL.Query().Get("status")
 
 	var restrictedUserID *uuid.UUID
-	// Principe du "Besoin d'en connaître" (Need-to-Know) : Les contributeurs opérationnels, consultants et partenaires API
-	// ne voient que les dossiers auxquels ils sont expressément affectés
+	// Principe du "Besoin d'en connaître" (Need-to-Know) : Les contributeurs opérationnels, consultants, partenaires API et inspecteurs ANPP
+	// ne voient que les dossiers auxquels ils sont expressément affectés (ou activés en Salle d'Inspection Virtuelle)
 	if user.Role == string(domain.RoleConsultantExterne) ||
 		user.Role == string(domain.RolePartenaireFournisseurAPI) ||
+		user.Role == string(domain.RoleAuditeurInspecteur) ||
 		user.Role == string(domain.RoleContributeurQualiteBPF) ||
 		user.Role == string(domain.RoleContributeurRDProd) {
 		restrictedUserID = &user.UserID
@@ -106,9 +107,10 @@ func (h *DossierHandler) GetDossier(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 1. Cloisonnement strict "Besoin d'en connaître" (Need-to-Know) pour les contributeurs, consultants et partenaires API
+	// 1. Cloisonnement strict "Besoin d'en connaître" (Need-to-Know) pour les contributeurs, consultants, partenaires API et inspecteurs ANPP
 	isOperational := user.Role == string(domain.RoleConsultantExterne) ||
 		user.Role == string(domain.RolePartenaireFournisseurAPI) ||
+		user.Role == string(domain.RoleAuditeurInspecteur) ||
 		user.Role == string(domain.RoleContributeurQualiteBPF) ||
 		user.Role == string(domain.RoleContributeurRDProd)
 

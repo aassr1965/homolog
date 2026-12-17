@@ -400,7 +400,9 @@ func (r *DossierRepository) ListDossiers(ctx context.Context, orgID uuid.UUID, r
 			SELECT dossier_id FROM dossier_assignments WHERE user_id = $%d AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)
 			UNION
 			SELECT dossier_id FROM dossier_consultants WHERE user_id = $%d AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)
-		)`, argIdx, argIdx)
+			UNION
+			SELECT unnest(allowed_dossier_ids) FROM inspection_room_sessions WHERE inspector_user_id = $%d AND status = 'active' AND revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP
+		)`, argIdx, argIdx, argIdx)
 		args = append(args, *restrictedUserID)
 		argIdx++
 	}
@@ -916,7 +918,43 @@ func (r *DossierRepository) GetDossierAssignment(ctx context.Context, dossierID,
 			)
 			if extErr != nil {
 				if errors.Is(extErr, pgx.ErrNoRows) {
-					return nil, ErrNotFound
+					// Fallback Jalon 2.14 : vérifier les sessions actives de Salle d'Inspection Virtuelle ANPP
+					inspQuery := `
+						SELECT
+							s.id, $1::uuid, s.inspector_user_id, 'auditeur_inspecteur',
+							s.starts_at, s.expires_at, COALESCE(s.title, ''), s.created_at,
+							u.email, u.first_name, u.last_name, u.role
+						FROM inspection_room_sessions s
+						JOIN users u ON s.inspector_user_id = u.id
+						WHERE s.inspector_user_id = $2
+						  AND $1 = ANY(s.allowed_dossier_ids)
+						  AND s.status = 'active'
+						  AND s.revoked_at IS NULL
+						  AND s.expires_at > CURRENT_TIMESTAMP
+						ORDER BY s.created_at DESC
+						LIMIT 1
+					`
+					var insp domain.DossierAssignment
+					var inspNotes string
+					inspErr := r.pool.QueryRow(ctx, inspQuery, dossierID, userID).Scan(
+						&insp.ID, &insp.DossierID, &insp.UserID, &insp.RoleInDossier,
+						&insp.AssignedAt, &insp.ExpiresAt, &inspNotes, &insp.CreatedAt,
+						&email, &fn, &ln, &role,
+					)
+					if inspErr != nil {
+						if errors.Is(inspErr, pgx.ErrNoRows) {
+							return nil, ErrNotFound
+						}
+						return nil, fmt.Errorf("erreur lecture session inspection dossier: %w", inspErr)
+					}
+					insp.Notes = &inspNotes
+					insp.CanViewFinancials = false
+					insp.CanViewIndustrialSecret = true
+					insp.UserEmail = email
+					insp.UserFirstName = fn
+					insp.UserLastName = ln
+					insp.UserRole = role
+					return &insp, nil
 				}
 				return nil, fmt.Errorf("erreur lecture affectation externe dossier: %w", extErr)
 			}
