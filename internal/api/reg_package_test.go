@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -95,7 +96,11 @@ func TestRegPackagePreviewAndHotApplyIntegration(t *testing.T) {
 	}
 
 	pkgID := "TEST-PKG-" + orgID.String()[:8]
+	watchRef := "NOTE-TEST-PKG-" + orgID.String()[:8]
+	watchFile := "note_test_pkg_" + orgID.String()[:8] + ".pdf"
 	defer func() {
+		_, _ = db.Pool.Exec(context.Background(), `DELETE FROM regulatory_watch_items WHERE legal_reference = $1 AND organization_id IS NULL`, watchRef)
+		_, _ = db.Pool.Exec(context.Background(), `DELETE FROM regulatory_watch_documents WHERE document_filename = $1`, watchFile)
 		_, _ = db.Pool.Exec(context.Background(), `DELETE FROM regulatory_model_overrides WHERE source_package_id = $1`, pkgID)
 		_, _ = db.Pool.Exec(context.Background(), `DELETE FROM regulatory_update_packages WHERE package_id = $1`, pkgID)
 		_, _ = db.Pool.Exec(context.Background(), `DELETE FROM organizations WHERE id = $1`, orgID)
@@ -132,6 +137,17 @@ func TestRegPackagePreviewAndHotApplyIntegration(t *testing.T) {
 			{ProcedureCode: "NF", ModuleNumber: 1, SubModule: "1.A", ItemCode: "1.A.999", TitleFR: "Exigence test ajoutée", RequirementLevel: "E"},
 			{ProcedureCode: "NF", ModuleNumber: 1, SubModule: "1.A", ItemCode: "1.A.1", TitleFR: "Lettre de demande mise à jour 2026", RequirementLevel: "E"},
 		},
+		RegulatoryWatchItems: []domain.RegulatoryWatchUpdate{
+			{
+				LegalReference:   watchRef,
+				TitleFR:          "Note ANPP Test .pkg",
+				Category:         "enregistrement",
+				ImpactLevel:      "majeur",
+				SummaryFR:        "Texte réglementaire déployé par .pkg signé",
+				DocumentFilename: watchFile,
+				PDFBase64:        base64.StdEncoding.EncodeToString([]byte("%PDF-1.4\n%%EOF\n")),
+			},
+		},
 	}
 	signed, err := domain.SignRegulatoryPackage(payload, handler.signingPriv)
 	if err != nil {
@@ -151,7 +167,7 @@ func TestRegPackagePreviewAndHotApplyIntegration(t *testing.T) {
 	if err := json.Unmarshal(prevRec.Body.Bytes(), &diff); err != nil {
 		t.Fatalf("décodage diff échoué: %v", err)
 	}
-	if !diff.SignatureValid || diff.AddedCount != 1 || diff.ModifiedCount != 1 {
+	if !diff.SignatureValid || diff.AddedCount != 2 || diff.ModifiedCount != 1 {
 		t.Fatalf("diff inattendu: sig=%v added=%d mod=%d", diff.SignatureValid, diff.AddedCount, diff.ModifiedCount)
 	}
 
@@ -191,5 +207,13 @@ func TestRegPackagePreviewAndHotApplyIntegration(t *testing.T) {
 	router.ServeHTTP(listRec, listReq)
 	if listRec.Code != http.StatusOK || !strings.Contains(listRec.Body.String(), pkgID) {
 		t.Fatalf("ListPackages ne contient pas %s: HTTP %d", pkgID, listRec.Code)
+	}
+
+	// Vérification persistance du texte réglementaire + PDF officiel dans regulatory_watch_items & regulatory_watch_documents
+	var watchExists, pdfExists bool
+	_ = db.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM regulatory_watch_items WHERE legal_reference = $1 AND organization_id IS NULL)`, watchRef).Scan(&watchExists)
+	_ = db.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM regulatory_watch_documents WHERE document_filename = $1)`, watchFile).Scan(&pdfExists)
+	if !watchExists || !pdfExists {
+		t.Fatalf("texte réglementaire (%v) ou PDF (%v) non déployé par ApplyPackage", watchExists, pdfExists)
 	}
 }

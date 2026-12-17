@@ -1,9 +1,11 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -11,6 +13,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -25,12 +28,19 @@ const maxRegPackageBytes int64 = 10 << 20 // 10 Mo max pour un paquet réglement
 
 // RegPackageHandler gère les mises à jour réglementaires hors-ligne (.pkg signés Ed25519 - Jalon 2.10)
 type RegPackageHandler struct {
-	pool         *pgxpool.Pool
-	auditService *audit.Service
-	trustedPub   ed25519.PublicKey
-	signingPriv  ed25519.PrivateKey // Optionnel (dev / éditeur) pour générer des paquets .pkg signés
-	mu           sync.RWMutex
-	activeCache  map[string]domain.RegPackageDiffItem
+	pool          *pgxpool.Pool
+	auditService  *audit.Service
+	trustedPub    ed25519.PublicKey
+	signingPriv   ed25519.PrivateKey // Optionnel (dev / éditeur) pour générer des paquets .pkg signés
+	mu            sync.RWMutex
+	activeCache   map[string]domain.RegPackageDiffItem
+	onAppliedHook func(context.Context)
+}
+
+// WithOnAppliedHook enregistre un rappel exécuté en arrière-plan après déploiement d'un .pkg (ex: réindexation Sanad Assistant)
+func (h *RegPackageHandler) WithOnAppliedHook(fn func(context.Context)) *RegPackageHandler {
+	h.onAppliedHook = fn
+	return h
 }
 
 // NewRegPackageHandler instancie le gestionnaire de paquets .pkg signés avec clé publique Ed25519
@@ -232,6 +242,54 @@ func (h *RegPackageHandler) buildDiffReport(ctx context.Context, pkg *domain.Sig
 			NewRequirement:      vr.VariationType,
 			OldDescriptionFR:    oldDesc,
 			NewDescriptionFR:    vr.DescriptionFR,
+		})
+	}
+
+	for _, rw := range pkg.Payload.RegulatoryWatchItems {
+		var oldTitle, oldSummary, oldImpact string
+		exists := false
+		if h.pool != nil && strings.TrimSpace(rw.LegalReference) != "" {
+			err := h.pool.QueryRow(ctx, `
+				SELECT COALESCE(title_fr, ''), COALESCE(summary_fr, ''), COALESCE(impact_level, '')
+				FROM regulatory_watch_items
+				WHERE organization_id IS NULL AND legal_reference = $1
+				LIMIT 1
+			`, strings.TrimSpace(rw.LegalReference)).Scan(&oldTitle, &oldSummary, &oldImpact)
+			if err == nil {
+				exists = true
+			}
+		}
+		change := "added"
+		if exists {
+			if strings.TrimSpace(oldTitle) == strings.TrimSpace(rw.TitleFR) &&
+				strings.TrimSpace(oldSummary) == strings.TrimSpace(rw.SummaryFR) {
+				change = "unchanged"
+				report.UnchangedCount++
+			} else {
+				change = "modified"
+				report.ModifiedCount++
+			}
+		} else {
+			report.AddedCount++
+		}
+		reqBadge := rw.ImpactLevel
+		if reqBadge == "" {
+			reqBadge = "majeur"
+		}
+		if rw.PDFBase64 != "" {
+			reqBadge += " + PDF"
+		}
+		report.Items = append(report.Items, domain.RegPackageDiffItem{
+			ModelKind:           "regulatory_watch",
+			ProcedureOrCategory: rw.Category,
+			ItemCode:            rw.LegalReference,
+			ChangeType:          change,
+			OldTitleFR:          oldTitle,
+			NewTitleFR:          rw.TitleFR,
+			OldRequirement:      oldImpact,
+			NewRequirement:      reqBadge,
+			OldDescriptionFR:    oldSummary,
+			NewDescriptionFR:    rw.SummaryFR,
 		})
 	}
 
@@ -482,6 +540,95 @@ func (h *RegPackageHandler) ApplyPackage(w http.ResponseWriter, r *http.Request)
 		}
 	}
 
+	watchAppliedCount := 0
+	for _, rw := range pkg.Payload.RegulatoryWatchItems {
+		ref := strings.TrimSpace(rw.LegalReference)
+		if ref == "" || strings.TrimSpace(rw.TitleFR) == "" {
+			continue
+		}
+		cat := strings.TrimSpace(rw.Category)
+		if cat == "" {
+			cat = "enregistrement"
+		}
+		imp := strings.TrimSpace(rw.ImpactLevel)
+		if imp == "" {
+			imp = "majeur"
+		}
+		joradp := strings.TrimSpace(rw.JORADPNumber)
+		if joradp == "" {
+			joradp = "Paquet Réglementaire SANAD " + pkg.Payload.PackageVersion
+		}
+		pubDate := time.Now().UTC().Format("2006-01-02")
+		if d := strings.TrimSpace(rw.PublishedDate); d != "" {
+			if _, pErr := time.Parse("2006-01-02", d); pErr == nil {
+				pubDate = d
+			}
+		}
+
+		var docFilename string
+		var docSHA string
+		var docSize int64
+		if strings.TrimSpace(rw.PDFBase64) != "" {
+			pdfBytes, decErr := base64.StdEncoding.DecodeString(strings.TrimSpace(rw.PDFBase64))
+			if decErr != nil || !bytes.HasPrefix(pdfBytes, []byte("%PDF-")) {
+				writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("PDF Base64 invalide pour le texte %s", ref))
+				return
+			}
+			docFilename = filepath.Base(strings.TrimSpace(rw.DocumentFilename))
+			if docFilename == "" || docFilename == "." || docFilename == "/" {
+				docFilename = strings.ToLower(strings.ReplaceAll(ref, "/", "_")) + ".pdf"
+			}
+			sum := sha256.Sum256(pdfBytes)
+			docSHA = hex.EncodeToString(sum[:])
+			docSize = int64(len(pdfBytes))
+
+			_, err = tx.Exec(r.Context(), `
+				INSERT INTO regulatory_watch_documents (document_filename, document_pdf, document_sha256, document_size_bytes, updated_at)
+				VALUES ($1, $2, $3, $4, NOW())
+				ON CONFLICT (document_filename) DO UPDATE SET
+					document_pdf = EXCLUDED.document_pdf,
+					document_sha256 = EXCLUDED.document_sha256,
+					document_size_bytes = EXCLUDED.document_size_bytes,
+					updated_at = NOW()
+			`, docFilename, pdfBytes, docSHA, docSize)
+			if err != nil {
+				writeJSONError(w, http.StatusInternalServerError, "Erreur enregistrement PDF réglementaire")
+				return
+			}
+		}
+
+		_, err = tx.Exec(r.Context(), `
+			INSERT INTO regulatory_watch_items (
+				organization_id, title_fr, legal_reference, joradp_number,
+				published_date, effective_date, category, impact_level,
+				summary_fr, impact_analysis, compliance_status,
+				document_filename, document_sha256, document_size_bytes
+			) VALUES (
+				NULL, $1, $2, $3,
+				$4::date, $4::date, $5, $6,
+				$7, $8, 'en_vigueur',
+				NULLIF($9, ''), NULLIF($10, ''), $11
+			)
+			ON CONFLICT (legal_reference) WHERE organization_id IS NULL DO UPDATE SET
+				title_fr = EXCLUDED.title_fr,
+				joradp_number = EXCLUDED.joradp_number,
+				published_date = EXCLUDED.published_date,
+				category = EXCLUDED.category,
+				impact_level = EXCLUDED.impact_level,
+				summary_fr = EXCLUDED.summary_fr,
+				impact_analysis = EXCLUDED.impact_analysis,
+				document_filename = COALESCE(EXCLUDED.document_filename, regulatory_watch_items.document_filename),
+				document_sha256 = COALESCE(EXCLUDED.document_sha256, regulatory_watch_items.document_sha256),
+				document_size_bytes = CASE WHEN EXCLUDED.document_size_bytes > 0 THEN EXCLUDED.document_size_bytes ELSE regulatory_watch_items.document_size_bytes END
+		`, rw.TitleFR, ref, joradp, pubDate, cat, imp, rw.SummaryFR, rw.ImpactAnalysis, docFilename, docSHA, docSize)
+		if err != nil {
+			log.Printf("[ERROR] ApplyPackage watch upsert (%s): %v", ref, err)
+			writeJSONError(w, http.StatusInternalServerError, "Erreur mise à jour de la veille réglementaire")
+			return
+		}
+		watchAppliedCount++
+	}
+
 	if err := tx.Commit(r.Context()); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Échec validation transactionnelle du déploiement .pkg")
 		return
@@ -489,6 +636,15 @@ func (h *RegPackageHandler) ApplyPackage(w http.ResponseWriter, r *http.Request)
 
 	// Rechargement à chaud en mémoire sans redémarrage serveur
 	_ = h.reloadActiveOverrides(r.Context())
+
+	// Réindexation à chaud asynchrone de Sanad Assistant si de nouveaux textes réglementaires ont été déployés
+	if watchAppliedCount > 0 && h.onAppliedHook != nil {
+		go func() {
+			bgCtx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			h.onAppliedHook(bgCtx)
+		}()
+	}
 
 	if h.auditService != nil {
 		_, _ = h.auditService.Log(r.Context(), &audit.Entry{
@@ -564,6 +720,20 @@ func (h *RegPackageHandler) GenerateSampleSignedPackage(w http.ResponseWriter, r
 				DescriptionFR:    "Mise à jour incluant le contrôle de transfert analytique local (Note ANPP 60-2026).",
 				VariationType:    "Mmod",
 				RequiredDocsNote: "Agrément MIPH + Rapport de transfert analytique signé PDT",
+			},
+		},
+		RegulatoryWatchItems: []domain.RegulatoryWatchUpdate{
+			{
+				LegalReference:   "Note-ANPP-2026-DEMO-PKG",
+				TitleFR:          "Note Circulaire ANPP 2026 — Mise à jour Démonstration Hors-Ligne (.pkg)",
+				JORADPNumber:     "Circulaire ANPP 2026",
+				PublishedDate:    time.Now().UTC().Format("2006-01-02"),
+				Category:         "enregistrement",
+				ImpactLevel:      "majeur",
+				SummaryFR:        "Exemple de texte réglementaire officiellement diffusé et signé Ed25519 via paquet hors-ligne .pkg, indexé automatiquement dans Sanad Assistant.",
+				ImpactAnalysis:   "Pris en compte automatiquement dans la Veille Juridique et Sanad Assistant sans redémarrage.",
+				DocumentFilename: "note_anpp_2026_demo_pkg.pdf",
+				PDFBase64:        base64.StdEncoding.EncodeToString([]byte("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n")),
 			},
 		},
 	}

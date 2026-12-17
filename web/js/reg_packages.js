@@ -134,7 +134,7 @@
                 } else if (it.change_type === 'modified') {
                     badge = '<span style="background:rgba(245,158,11,0.18); color:#b45309; padding:2px 7px; border-radius:999px; font-weight:700; font-size:10.5px;">~ MODIFIÉ</span>';
                 }
-                const kindLbl = it.model_kind === 'variation_rubrique' ? 'Variation' : 'CTD';
+                const kindLbl = it.model_kind === 'variation_rubrique' ? 'Variation' : (it.model_kind === 'regulatory_watch' ? '📜 Veille & PDF' : 'CTD');
                 html += '<tr style="border-bottom:1px solid var(--border-color);">';
                 html += '<td style="padding:7px;">' + badge + '</td>';
                 html += '<td style="padding:7px;"><strong>' + esc(it.item_code) + '</strong><div style="font-size:10.5px; color:var(--text-muted);">' + kindLbl + ' · ' + esc(it.procedure_or_category) + '</div></td>';

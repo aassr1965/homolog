@@ -227,7 +227,11 @@ func main() {
 		inspectionRoomRepo := repository.NewInspectionRoomRepository(db.Pool)
 		inspectionRoomHandler = api.NewInspectionRoomHandler(inspectionRoomRepo, auditService)
 
-		regPackageHandler = api.NewRegPackageHandler(db.Pool, auditService, cfg.JWTSecret)
+		regPackageHandler = api.NewRegPackageHandler(db.Pool, auditService, cfg.JWTSecret).WithOnAppliedHook(func(bgCtx context.Context) {
+			if _, err := assistantService.Reindex(bgCtx); err != nil {
+				log.Printf("[SanadAssistant] Réindexation post-.pkg : %v", err)
+			}
+		})
 
 		// Indexation asynchrone de la base documentaire Sanad Assistant (Jalon 3.10 — 43 PDF officiels + Guides SANAD)
 		go func() {

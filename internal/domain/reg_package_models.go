@@ -32,16 +32,31 @@ type VariationRubriqueUpdate struct {
 	RequiredDocsNote string `json:"required_docs_note"`
 }
 
+// RegulatoryWatchUpdate définit un texte officiel ANPP / JORADP (+ PDF optionnel) ajouté ou mis à jour par un .pkg
+type RegulatoryWatchUpdate struct {
+	LegalReference   string `json:"legal_reference"` // ex: Note-ANPP-99-2026
+	TitleFR          string `json:"title_fr"`
+	JORADPNumber     string `json:"joradp_number,omitempty"`
+	PublishedDate    string `json:"published_date,omitempty"` // YYYY-MM-DD
+	Category         string `json:"category,omitempty"`       // enregistrement, dm, pharmacovigilance, agrements, dce
+	ImpactLevel      string `json:"impact_level,omitempty"`   // critique, majeur, mineur
+	SummaryFR        string `json:"summary_fr"`
+	ImpactAnalysis   string `json:"impact_analysis,omitempty"`
+	DocumentFilename string `json:"document_filename,omitempty"`
+	PDFBase64        string `json:"pdf_base64,omitempty"`
+}
+
 // RegulatoryPackagePayload représente le contenu réglementaire canonique signé dans un fichier .pkg
 type RegulatoryPackagePayload struct {
-	PackageID          string                    `json:"package_id"`
-	PackageVersion     string                    `json:"package_version"`
-	Title              string                    `json:"title"`
-	IssuedBy           string                    `json:"issued_by"`
-	IssuedAt           time.Time                 `json:"issued_at"`
-	ReleaseNotes       string                    `json:"release_notes"`
-	ChecklistTemplates []ChecklistTemplateUpdate `json:"checklist_templates"`
-	VariationRubriques []VariationRubriqueUpdate `json:"variation_rubriques"`
+	PackageID            string                    `json:"package_id"`
+	PackageVersion       string                    `json:"package_version"`
+	Title                string                    `json:"title"`
+	IssuedBy             string                    `json:"issued_by"`
+	IssuedAt             time.Time                 `json:"issued_at"`
+	ReleaseNotes         string                    `json:"release_notes"`
+	ChecklistTemplates   []ChecklistTemplateUpdate `json:"checklist_templates"`
+	VariationRubriques   []VariationRubriqueUpdate `json:"variation_rubriques"`
+	RegulatoryWatchItems []RegulatoryWatchUpdate   `json:"regulatory_watch_items,omitempty"`
 }
 
 // SignedRegulatoryPackage est l'enveloppe cryptographique officielle d'un paquet .pkg hors-ligne SANAD PHARMA
