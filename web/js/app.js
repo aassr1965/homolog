@@ -528,6 +528,9 @@ window.escapeHTML = escapeHtml;
                 } else if (domain === 'pv') {
                     icon = "🩺";
                     text = isArabic ? "اليقظة الصيدلانية (BPPV v2.0)" : "Pharmacovigilance (BPPV v2.0 · CNPM)";
+                } else if (domain === 'eqms') {
+                    icon = "✅";
+                    text = isArabic ? "نظام إدارة الجودة (Sanad eQMS)" : "Sanad eQMS · Qualité BPF (Décret 22-247)";
                 } else if (domain === 'ged') {
                     icon = "📁";
                     text = isArabic ? "التوثيق الصيدلاني BPF" : "GED Pharmaceutique & BPF";
@@ -612,6 +615,14 @@ window.escapeHTML = escapeHtml;
                 document.getElementById("bc-mod").innerText = "CNPM / ICH E2B(R3)";
                 if (typeof initPVDashboard === 'function') {
                     initPVDashboard();
+                }
+            } else if (domain === 'eqms') {
+                document.getElementById("bc-root").innerText = "SANAD_EQMS";
+                document.getElementById("bc-sec").innerText = "Décret_22-247_BPF";
+                document.getElementById("bc-prod").innerText = "Déviations_CAPA_CC";
+                document.getElementById("bc-mod").innerText = "21 CFR Part 11";
+                if (typeof initEQMSDashboard === 'function') {
+                    initEQMSDashboard();
                 }
             } else if (domain === 'ged') {
                 document.getElementById("bc-root").innerText = "COFFRE-FORT";

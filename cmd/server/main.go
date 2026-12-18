@@ -87,6 +87,7 @@ func main() {
 	var extranetHandler *api.ExtranetHandler
 	var inspectionRoomHandler *api.InspectionRoomHandler
 	var regPackageHandler *api.RegPackageHandler
+	var eqmsHandler *api.EQMSHandler
 
 	db, err = database.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -212,6 +213,7 @@ func main() {
 
 		dmQMSRepo := repository.NewDMQMSRepository(db.Pool)
 		dmQMSHandler = api.NewDMQMSHandler(dmQMSRepo, auditService)
+		eqmsHandler = api.NewEQMSHandler(db.Pool, auditService, varRepo)
 		if !skipDemoSeed {
 			api.SeedDMQMSData(ctx, db.Pool)
 		}
@@ -846,6 +848,50 @@ func main() {
 				protected.With(qmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker)).Post("/api/v1/dm/qms/capas", dmQMSHandler.CreateNCCAPA)
 				protected.With(qmsFlag, api.RequireAnyPermission(auditService, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Put("/api/v1/dm/qms/capas/{id}/verify-voe", dmQMSHandler.VerifyCAPAVOE)
 				protected.With(qmsFlag, api.RequirePermission(auditService, domain.PermDocApprovePDT)).Post("/api/v1/dm/qms/capas/{id}/close", dmQMSHandler.CloseNCCAPA)
+			}
+
+			// Module Optionnel « Sanad eQMS » (Jalon 3.7 - Décret exécutif 22-247 BPF)
+			if eqmsHandler != nil {
+				eqmsFlag := api.RequireFeatureFlag(db.Pool, "eqms")
+				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/eqms/overview", eqmsHandler.GetOverview)
+
+				// Déviations & Non-Conformités BPF
+				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/eqms/deviations", eqmsHandler.ListDeviations)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker, domain.PermDocCheckReview)).Post("/api/v1/eqms/deviations", eqmsHandler.CreateDeviation)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker, domain.PermDocCheckReview)).Put("/api/v1/eqms/deviations/{id}/investigation", eqmsHandler.UpdateDeviationInvestigation)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/eqms/deviations/{id}/close", eqmsHandler.CloseDeviation)
+
+				// CAPA & Vérification d'Efficacité (VOE)
+				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/eqms/capas", eqmsHandler.ListCAPAs)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker, domain.PermDocCheckReview)).Post("/api/v1/eqms/capas", eqmsHandler.CreateCAPA)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker, domain.PermDocCheckReview)).Post("/api/v1/eqms/capas/{id}/actions", eqmsHandler.AddCAPAAction)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker, domain.PermDocCheckReview)).Put("/api/v1/eqms/capas/{id}/actions/{actionId}", eqmsHandler.UpdateCAPAAction)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Put("/api/v1/eqms/capas/{id}/verify-voe", eqmsHandler.VerifyCAPAVOE)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/eqms/capas/{id}/close", eqmsHandler.CloseCAPA)
+
+				// Change Control Interne BPF & Passerelle 1-Clic Sanad Variations
+				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/eqms/change-controls", eqmsHandler.ListChangeControls)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker, domain.PermDocCheckReview)).Post("/api/v1/eqms/change-controls", eqmsHandler.CreateChangeControl)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Put("/api/v1/eqms/change-controls/{id}/review", eqmsHandler.ReviewChangeControl)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermDossierCreate, domain.PermDocDraftMaker, domain.PermDocApprovePDT)).Post("/api/v1/eqms/change-controls/{id}/spawn-variation", eqmsHandler.SpawnVariationFromChangeControl)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermDossierCreate, domain.PermDocApprovePDT)).Put("/api/v1/eqms/change-controls/{id}/anpp-approval", eqmsHandler.RecordANPPApproval)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/eqms/change-controls/{id}/close", eqmsHandler.CloseChangeControl)
+
+				// Audits Internes & Fournisseurs (BPF / BPDG / ISO 13485)
+				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/eqms/audits", eqmsHandler.ListAudits)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/eqms/audits", eqmsHandler.CreateAudit)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/eqms/audits/{id}/findings", eqmsHandler.AddAuditFinding)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/eqms/audits/{id}/findings/{findingId}/open-capa", eqmsHandler.OpenCAPAFromFinding)
+
+				// Réclamations Qualité BPF
+				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/eqms/complaints", eqmsHandler.ListComplaints)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker, domain.PermDocCheckReview)).Post("/api/v1/eqms/complaints", eqmsHandler.CreateComplaint)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/eqms/complaints/{id}/escalate", eqmsHandler.EscalateComplaint)
+
+				// Habilitations & Formations SOP (Training Management)
+				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/eqms/trainings", eqmsHandler.ListTrainings)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermDocCheckReview, domain.PermDocApprovePDT, domain.PermRefEdit)).Post("/api/v1/eqms/trainings/assign-sop", eqmsHandler.AssignSOPTraining)
+				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Post("/api/v1/eqms/trainings/{id}/attest", eqmsHandler.AttestTraining)
 			}
 
 			// Console Super-Admin Éditeur, Facturation DZD & DT Groupe (Jalon 2.9)

@@ -717,11 +717,11 @@ const mockAuditTrail = [
                 }
             } else if (isSystemAdmin) {
                 // Masquer tous les univers métier pharmaceutiques pour l'administrateur IT (Zero-Trust strict)
-                ['act-ref', 'act-corporate', 'act-ctd', 'act-deficiencies', 'act-variations', 'act-dm', 'act-ged', 'act-admin', 'act-super-admin'].forEach(id => {
+                ['act-ref', 'act-corporate', 'act-ctd', 'act-deficiencies', 'act-variations', 'act-dm', 'act-eqms', 'act-ged', 'act-admin', 'act-super-admin'].forEach(id => {
                     const el = document.getElementById(id);
                     if (el) el.style.display = 'none';
                 });
-                ['mob-act-ref', 'mob-act-corporate', 'mob-act-ctd', 'mob-act-deficiencies', 'mob-act-variations', 'mob-act-dm', 'mob-act-ged', 'mob-act-admin', 'mob-act-super-admin'].forEach(id => {
+                ['mob-act-ref', 'mob-act-corporate', 'mob-act-ctd', 'mob-act-deficiencies', 'mob-act-variations', 'mob-act-dm', 'mob-act-eqms', 'mob-act-ged', 'mob-act-admin', 'mob-act-super-admin', 'mobnav-eqms'].forEach(id => {
                     const el = document.getElementById(id);
                     if (el) el.style.display = 'none';
                 });
@@ -738,11 +738,11 @@ const mockAuditTrail = [
                 }
             } else if (isInspector) {
                 // Cloisonnement strict Salle d'Inspection ANPP (Jalon 2.14) : lecture seule sur les dossiers activés + Audit Trail
-                ['act-ref', 'act-corporate', 'act-deficiencies', 'act-variations', 'act-dm', 'act-ged', 'act-admin', 'act-sys', 'act-parapheur', 'act-pv', 'act-super-admin'].forEach(id => {
+                ['act-ref', 'act-corporate', 'act-deficiencies', 'act-variations', 'act-dm', 'act-eqms', 'act-ged', 'act-admin', 'act-sys', 'act-parapheur', 'act-pv', 'act-super-admin'].forEach(id => {
                     const el = document.getElementById(id);
                     if (el) el.style.display = 'none';
                 });
-                ['mob-act-ref', 'mob-act-corporate', 'mob-act-deficiencies', 'mob-act-variations', 'mob-act-dm', 'mob-act-ged', 'mob-act-admin', 'mob-act-sys', 'mob-act-parapheur', 'mob-act-pv', 'mob-act-super-admin', 'mobnav-ref', 'mobnav-corporate', 'mobnav-ged', 'mobnav-dm'].forEach(id => {
+                ['mob-act-ref', 'mob-act-corporate', 'mob-act-deficiencies', 'mob-act-variations', 'mob-act-dm', 'mob-act-eqms', 'mob-act-ged', 'mob-act-admin', 'mob-act-sys', 'mob-act-parapheur', 'mob-act-pv', 'mob-act-super-admin', 'mobnav-ref', 'mobnav-corporate', 'mobnav-ged', 'mobnav-dm', 'mobnav-eqms'].forEach(id => {
                     const el = document.getElementById(id);
                     if (el) el.style.display = 'none';
                 });
@@ -804,6 +804,13 @@ const mockAuditTrail = [
             if (btnDT) {
                 const showDT = hasRole('directeur_technique') && ((currentUser && currentUser.dt_units_count > 1) || (window.tenantFeatures && window.tenantFeatures.multi_unit_dt_enabled));
                 btnDT.style.display = showDT ? '' : 'none';
+            }
+            // Feature flag multi-tenant Sanad eQMS (Jalon 3.7)
+            if (window.tenantFeatures && window.tenantFeatures.eqms_enabled === false) {
+                ['act-eqms', 'mob-act-eqms', 'mobnav-eqms'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.style.display = 'none';
+                });
             }
         }
 

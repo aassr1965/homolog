@@ -5,9 +5,15 @@ import (
 	"embed"
 	"fmt"
 	"log"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+var (
+	migrationsMu sync.Mutex
+	migratedDSNs = make(map[string]bool)
 )
 
 //go:embed migrations/*.sql
@@ -16,6 +22,7 @@ var migrationFS embed.FS
 // DB wraps the pgxpool.Pool
 type DB struct {
 	Pool *pgxpool.Pool
+	dsn  string
 }
 
 // Connect initializes the PostgreSQL connection pool and runs pending migrations
@@ -43,9 +50,9 @@ func Connect(ctx context.Context, databaseURL string) (*DB, error) {
 		return nil, fmt.Errorf("impossible de joindre le serveur PostgreSQL: %w", err)
 	}
 
-	db := &DB{Pool: pool}
+	db := &DB{Pool: pool, dsn: databaseURL}
 
-	// Exécution des migrations SQL
+	// Exécution des migrations SQL (une seule fois par processus et par DSN)
 	if err := db.RunMigrations(ctx); err != nil {
 		return nil, fmt.Errorf("échec de l'application des migrations: %w", err)
 	}
@@ -56,6 +63,11 @@ func Connect(ctx context.Context, databaseURL string) (*DB, error) {
 
 // RunMigrations applies embedded migration files
 func (db *DB) RunMigrations(ctx context.Context) error {
+	migrationsMu.Lock()
+	defer migrationsMu.Unlock()
+	if db.dsn != "" && migratedDSNs[db.dsn] {
+		return nil
+	}
 	migrationFiles := []string{
 		"migrations/001_initial_schema.sql",
 		"migrations/002_establishments_and_products.sql",
@@ -130,6 +142,7 @@ func (db *DB) RunMigrations(ctx context.Context) error {
 		"migrations/071_jalon_2_5_extranet_asmf_qta.sql",
 		"migrations/072_jalon_2_14_virtual_inspection_room.sql",
 		"migrations/073_jalon_2_10_signed_reg_packages.sql",
+		"migrations/074_jalon_3_7_sanad_eqms.sql",
 	}
 
 	for _, file := range migrationFiles {
@@ -145,6 +158,9 @@ func (db *DB) RunMigrations(ctx context.Context) error {
 		log.Printf("[Migration] %s appliquée avec succès.", file)
 	}
 
+	if db.dsn != "" {
+		migratedDSNs[db.dsn] = true
+	}
 	return nil
 }
 
