@@ -1410,14 +1410,26 @@ func (h *EQMSHandler) EscalateComplaint(w http.ResponseWriter, r *http.Request) 
 		writeJSONError(w, http.StatusBadRequest, "Payload JSON invalide")
 		return
 	}
-	var cCode, cDesc, cBatch, cSeverity string
+	tx, err := h.pool.Begin(r.Context())
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Erreur initialisation transaction escalade: "+err.Error())
+		return
+	}
+	defer func() { _ = tx.Rollback(r.Context()) }()
+
+	var cCode, cDesc, cBatch, cSeverity, cStatus string
 	var medID *uuid.UUID
-	err = h.pool.QueryRow(r.Context(), `
-		SELECT complaint_code, description, batch_number, severity, medicine_id
+	err = tx.QueryRow(r.Context(), `
+		SELECT complaint_code, description, batch_number, severity, medicine_id, status
 		FROM eqms_complaints WHERE id = $1 AND organization_id = $2
-	`, id, user.OrganizationID).Scan(&cCode, &cDesc, &cBatch, &cSeverity, &medID)
+		FOR UPDATE
+	`, id, user.OrganizationID).Scan(&cCode, &cDesc, &cBatch, &cSeverity, &medID, &cStatus)
 	if err != nil {
 		writeJSONError(w, http.StatusNotFound, "Réclamation introuvable")
+		return
+	}
+	if cStatus == "escaladee" || cStatus == "cloturee" {
+		writeJSONError(w, http.StatusConflict, "Cette réclamation a déjà été escaladée ou clôturée")
 		return
 	}
 
@@ -1425,24 +1437,28 @@ func (h *EQMSHandler) EscalateComplaint(w http.ResponseWriter, r *http.Request) 
 	switch req.EscalationType {
 	case "deviation":
 		var devID uuid.UUID
-		err = h.pool.QueryRow(r.Context(), `
+		err = tx.QueryRow(r.Context(), `
 			INSERT INTO eqms_deviations (organization_id, deviation_code, title, category, severity, status, medicine_id, batch_number, description, reported_by)
 			VALUES ($1, $2, $3, 'distribution_bpdg', $4, 'ouverte', $5, $6, $7, $8)
 			RETURNING id
 		`, user.OrganizationID, "DEV-"+cCode, "Déviation issue de réclamation "+cCode, cSeverity, medID, cBatch, cDesc, user.UserID).Scan(&devID)
-		if err == nil {
-			refID = &devID
+		if err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "Échec création déviation liée à la réclamation: "+err.Error())
+			return
 		}
+		refID = &devID
 	case "capa":
 		var capaID uuid.UUID
-		err = h.pool.QueryRow(r.Context(), `
+		err = tx.QueryRow(r.Context(), `
 			INSERT INTO eqms_capas (organization_id, capa_code, title, capa_type, source_type, source_id, status, description, created_by)
 			VALUES ($1, $2, $3, 'corrective', 'complaint', $4, 'ouverte', $5, $6)
 			RETURNING id
 		`, user.OrganizationID, "CAPA-"+cCode, "CAPA issue de réclamation "+cCode, id, cDesc, user.UserID).Scan(&capaID)
-		if err == nil {
-			refID = &capaID
+		if err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "Échec création CAPA liée à la réclamation: "+err.Error())
+			return
 		}
+		refID = &capaID
 	case "pharmacovigilance", "materiovigilance":
 		// Escalade tracée vers les modules PV / Matériovigilance existants
 	default:
@@ -1450,7 +1466,7 @@ func (h *EQMSHandler) EscalateComplaint(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	_, err = h.pool.Exec(r.Context(), `
+	_, err = tx.Exec(r.Context(), `
 		UPDATE eqms_complaints
 		SET status = 'escaladee', escalation_type = $1, escalation_ref_id = $2, updated_at = NOW()
 		WHERE id = $3 AND organization_id = $4
@@ -1459,9 +1475,14 @@ func (h *EQMSHandler) EscalateComplaint(w http.ResponseWriter, r *http.Request) 
 		writeJSONError(w, http.StatusInternalServerError, "Erreur escalade réclamation: "+err.Error())
 		return
 	}
+	if err := tx.Commit(r.Context()); err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Erreur validation transaction escalade: "+err.Error())
+		return
+	}
 	h.logAudit(r.Context(), user, "EQMS_COMPLAINT_ESCALATED", "eqms_complaints", id.String(), map[string]any{
-		"complaint_code":  cCode,
-		"escalation_type": req.EscalationType,
+		"complaint_code":    cCode,
+		"escalation_type":   req.EscalationType,
+		"escalation_ref_id": refID,
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"status": "escaladee", "escalation_type": req.EscalationType, "escalation_ref_id": refID})
 }
