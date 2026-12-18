@@ -1,0 +1,331 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"testing"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+
+	"homolog/internal/audit"
+	"homolog/internal/auth"
+	"homolog/internal/database"
+	"homolog/internal/domain"
+	"homolog/internal/repository"
+)
+
+func TestEQMSAPI_FullWorkflow_SoD_VOE_VariationsBridge(t *testing.T) {
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		dbURL = "postgres://homolog:homolog_secret_2026@127.0.0.1:5434/homolog?sslmode=disable"
+	}
+
+	ctx := context.Background()
+	db, err := database.Connect(ctx, dbURL)
+	if err != nil {
+		t.Skipf("PostgreSQL non disponible, test ignoré : %v", err)
+		return
+	}
+	defer db.Close()
+
+	// Applique la migration 074 si les tables eQMS n'existent pas encore
+	var eqmsExists bool
+	_ = db.Pool.QueryRow(ctx, `SELECT to_regclass('public.eqms_deviations') IS NOT NULL`).Scan(&eqmsExists)
+	if !eqmsExists {
+		if err := db.RunMigrations(ctx); err != nil {
+			t.Fatalf("échec RunMigrations: %v", err)
+		}
+	}
+
+	testOrgID := uuid.New()
+	aqUserID := uuid.New()
+	dtUserID := uuid.New()
+	medID := uuid.New()
+	orgSlug := "lab-eqms-" + testOrgID.String()[:8]
+
+	defer func() {
+		_, _ = db.Pool.Exec(ctx, `
+			DELETE FROM eqms_training_records WHERE organization_id = $1;
+			DELETE FROM eqms_complaints WHERE organization_id = $1;
+			DELETE FROM eqms_audit_findings WHERE organization_id = $1;
+			DELETE FROM eqms_audits WHERE organization_id = $1;
+			DELETE FROM eqms_change_controls WHERE organization_id = $1;
+			DELETE FROM eqms_capa_actions WHERE organization_id = $1;
+			DELETE FROM eqms_capas WHERE organization_id = $1;
+			DELETE FROM eqms_deviations WHERE organization_id = $1;
+			DELETE FROM anpp_variation_requests WHERE organization_id = $1;
+			DELETE FROM medicines WHERE organization_id = $1;
+			DELETE FROM users WHERE organization_id = $1;
+			DELETE FROM organizations WHERE id = $1;
+		`, testOrgID)
+	}()
+
+	_, err = db.Pool.Exec(ctx, `
+		INSERT INTO organizations (id, slug, legal_name, miph_license_number, technical_director_name)
+		VALUES ($1, $2, 'Labo Test eQMS BPF', 'MIPH-EQMS-2026', 'Dr. Karim Benali')
+	`, testOrgID, orgSlug)
+	if err != nil {
+		t.Fatalf("échec org: %v", err)
+	}
+
+	_, err = db.Pool.Exec(ctx, `
+		INSERT INTO users (id, organization_id, email, password_hash, first_name, last_name, role, is_active)
+		VALUES
+		  ($1, $2, $3, 'hash', 'Sonia', 'AQ', $4, TRUE),
+		  ($5, $2, $6, 'hash', 'Karim', 'DT', $7, TRUE)
+	`, aqUserID, testOrgID, "aq."+orgSlug+"@pharma.dz", string(domain.RoleContributeurQualiteBPF),
+		dtUserID, "dt."+orgSlug+"@pharma.dz", string(domain.RoleDirecteurTechnique))
+	if err != nil {
+		t.Fatalf("échec users: %v", err)
+	}
+
+	_, err = db.Pool.Exec(ctx, `
+		INSERT INTO medicines (id, organization_id, brand_name_fr, dci_fr, dosage_fr, pharmaceutical_form_fr, administration_route_fr, origin_type)
+		VALUES ($1, $2, 'AMOXICILLINE SANAD 500mg', 'Amoxicilline', '500 mg', 'Gélule', 'Orale', 'generique_local')
+	`, medID, testOrgID)
+	if err != nil {
+		t.Fatalf("échec medicine: %v", err)
+	}
+
+	auditSvc := audit.NewService(db.Pool)
+	varRepo := repository.NewVariationRepository(db.Pool)
+	handler := NewEQMSHandler(db.Pool, auditSvc, varRepo)
+
+	// Helper pour construire un routeur avec l'utilisateur souhaité
+	buildRouter := func(user *auth.SessionUser) http.Handler {
+		r := chi.NewRouter()
+		r.Use(func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				ctxWithUser := context.WithValue(req.Context(), UserContextKey, user)
+				next.ServeHTTP(w, req.WithContext(ctxWithUser))
+			})
+		})
+		r.Get("/api/v1/eqms/overview", handler.GetOverview)
+		r.Get("/api/v1/eqms/deviations", handler.ListDeviations)
+		r.Post("/api/v1/eqms/deviations", handler.CreateDeviation)
+		r.Put("/api/v1/eqms/deviations/{id}/investigation", handler.UpdateDeviationInvestigation)
+		r.Post("/api/v1/eqms/deviations/{id}/close", handler.CloseDeviation)
+		r.Post("/api/v1/eqms/capas", handler.CreateCAPA)
+		r.Post("/api/v1/eqms/capas/{id}/actions", handler.AddCAPAAction)
+		r.Put("/api/v1/eqms/capas/{id}/verify-voe", handler.VerifyCAPAVOE)
+		r.Post("/api/v1/eqms/capas/{id}/close", handler.CloseCAPA)
+		r.Post("/api/v1/eqms/change-controls", handler.CreateChangeControl)
+		r.Put("/api/v1/eqms/change-controls/{id}/review", handler.ReviewChangeControl)
+		r.Post("/api/v1/eqms/change-controls/{id}/spawn-variation", handler.SpawnVariationFromChangeControl)
+		r.Put("/api/v1/eqms/change-controls/{id}/anpp-approval", handler.RecordANPPApproval)
+		r.Post("/api/v1/eqms/change-controls/{id}/close", handler.CloseChangeControl)
+		r.Post("/api/v1/eqms/audits", handler.CreateAudit)
+		r.Post("/api/v1/eqms/audits/{id}/findings", handler.AddAuditFinding)
+		r.Post("/api/v1/eqms/audits/{id}/findings/{findingId}/open-capa", handler.OpenCAPAFromFinding)
+		r.Post("/api/v1/eqms/complaints", handler.CreateComplaint)
+		r.Post("/api/v1/eqms/complaints/{id}/escalate", handler.EscalateComplaint)
+		r.Get("/api/v1/eqms/trainings", handler.ListTrainings)
+		r.Post("/api/v1/eqms/trainings/assign-sop", handler.AssignSOPTraining)
+		r.Post("/api/v1/eqms/trainings/{id}/attest", handler.AttestTraining)
+		return r
+	}
+
+	aqUser := &auth.SessionUser{UserID: aqUserID, OrganizationID: testOrgID, Email: "aq@pharma.dz", Role: string(domain.RoleContributeurQualiteBPF)}
+	dtUser := &auth.SessionUser{UserID: dtUserID, OrganizationID: testOrgID, Email: "dt@pharma.dz", Role: string(domain.RoleDirecteurTechnique)}
+	rAQ := buildRouter(aqUser)
+	rDT := buildRouter(dtUser)
+
+	// 1. Déviation : création AQ -> auto-clôture AQ bloquée (403 SoD) -> clôture DT (200 + SHA-256)
+	devPayload := []byte(`{"title":"Excursion +10°C Zone Froid","category":"chaine_froid","severity":"critique","batch_number":"LOT-26-01","quarantine_applied":true}`)
+	rec := httptest.NewRecorder()
+	rAQ.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/deviations", bytes.NewReader(devPayload)))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("CreateDeviation attendu 201, obtenu %d: %s", rec.Code, rec.Body.String())
+	}
+	var dev domain.EQMSDeviation
+	_ = json.Unmarshal(rec.Body.Bytes(), &dev)
+
+	// SoD check : AQ ne peut pas s'auto-clôturer
+	rec = httptest.NewRecorder()
+	rAQ.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/deviations/"+dev.ID.String()+"/close", nil))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("SoD auto-clôture déviation attendu 403, obtenu %d", rec.Code)
+	}
+
+	// Clôture indépendante par DT
+	rec = httptest.NewRecorder()
+	rDT.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/deviations/"+dev.ID.String()+"/close", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("Clôture DT déviation attendu 200, obtenu %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 2. CAPA : création AQ -> clôture sans VOE bloquée (422) -> VOE validée -> clôture DT (200)
+	capaPayload := []byte(`{"title":"Sécurisation sonde HVAC","capa_type":"corrective","source_type":"deviation","voe_period_days":90}`)
+	rec = httptest.NewRecorder()
+	rAQ.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/capas", bytes.NewReader(capaPayload)))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("CreateCAPA attendu 201, obtenu %d: %s", rec.Code, rec.Body.String())
+	}
+	var capa domain.EQMSCAPA
+	_ = json.Unmarshal(rec.Body.Bytes(), &capa)
+
+	rec = httptest.NewRecorder()
+	rDT.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/capas/"+capa.ID.String()+"/close", nil))
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("Clôture CAPA sans VOE attendu 422, obtenu %d", rec.Code)
+	}
+
+	voePayload := []byte(`{"voe_result":"Zéro récurrence sur 3 lots","voe_evidence":"Rapport CQ #44","passed":true}`)
+	rec = httptest.NewRecorder()
+	rDT.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/api/v1/eqms/capas/"+capa.ID.String()+"/verify-voe", bytes.NewReader(voePayload)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("VerifyCAPAVOE attendu 200, obtenu %d: %s", rec.Code, rec.Body.String())
+	}
+
+	rec = httptest.NewRecorder()
+	rDT.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/capas/"+capa.ID.String()+"/close", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("CloseCAPA après VOE attendu 200, obtenu %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 3. Change Control + Passerelle 1-Clic vers Sanad Variations (Mmod) + Verrou approbation ANPP
+	ccPayload := map[string]any{
+		"title":                    "Changement site synthèse API Amoxicilline",
+		"change_domain":            "fournisseur",
+		"ich_q9_risk_score":        "eleve",
+		"regulatory_impact":        true,
+		"target_medicine_id":       medID.String(),
+		"variation_classification": "Mmod",
+		"current_state":            "Site API A (Espagne)",
+		"proposed_state":           "Site API B (Italie, CEP EDQM)",
+		"justification":            "Sécurisation approvisionnement API",
+	}
+	ccBytes, _ := json.Marshal(ccPayload)
+	rec = httptest.NewRecorder()
+	rAQ.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/change-controls", bytes.NewReader(ccBytes)))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("CreateChangeControl attendu 201, obtenu %d: %s", rec.Code, rec.Body.String())
+	}
+	var cc domain.EQMSChangeControl
+	_ = json.Unmarshal(rec.Body.Bytes(), &cc)
+
+	// Génération Variation ANPP en 1 clic
+	rec = httptest.NewRecorder()
+	rAQ.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/change-controls/"+cc.ID.String()+"/spawn-variation", nil))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("SpawnVariationFromChangeControl attendu 201, obtenu %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Clôture bloquée avant approbation ANPP (422)
+	rec = httptest.NewRecorder()
+	rDT.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/change-controls/"+cc.ID.String()+"/close", nil))
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("Clôture CC Mmod sans approbation ANPP attendu 422, obtenu %d", rec.Code)
+	}
+
+	// Enregistrement approbation ANPP puis clôture DT (200)
+	anppPayload := []byte(`{"anpp_approved":true,"anpp_approval_ref":"AVENANT-ANPP-2026-889"}`)
+	rec = httptest.NewRecorder()
+	rDT.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/api/v1/eqms/change-controls/"+cc.ID.String()+"/anpp-approval", bytes.NewReader(anppPayload)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("RecordANPPApproval attendu 200, obtenu %d", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	rDT.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/change-controls/"+cc.ID.String()+"/close", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("CloseChangeControl après approbation ANPP attendu 200, obtenu %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 4. Audit -> Constat -> CAPA 1-Clic
+	audPayload := []byte(`{"title":"Audit Interne BPF Production","audit_type":"interne_bpf","lead_auditor":"Dr. Sonia AQ"}`)
+	rec = httptest.NewRecorder()
+	rAQ.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/audits", bytes.NewReader(audPayload)))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("CreateAudit attendu 201, obtenu %d", rec.Code)
+	}
+	var aud domain.EQMSAudit
+	_ = json.Unmarshal(rec.Body.Bytes(), &aud)
+
+	findPayload := []byte(`{"severity":"majeure","reference_clause":"BPF 3.41","description":"Étalonnage balance expiré"}`)
+	rec = httptest.NewRecorder()
+	rAQ.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/audits/"+aud.ID.String()+"/findings", bytes.NewReader(findPayload)))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("AddAuditFinding attendu 201, obtenu %d", rec.Code)
+	}
+	var finding domain.EQMSAuditFinding
+	_ = json.Unmarshal(rec.Body.Bytes(), &finding)
+
+	rec = httptest.NewRecorder()
+	rAQ.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/audits/"+aud.ID.String()+"/findings/"+finding.ID.String()+"/open-capa", nil))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("OpenCAPAFromFinding attendu 201, obtenu %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 5. Réclamation -> Escalade Déviation
+	compPayload := []byte(`{"source_channel":"officine","reporter_name":"Pharmacie El Amal","batch_number":"LOT-26-01","severity":"majeure","description":"Blister percé"}`)
+	rec = httptest.NewRecorder()
+	rAQ.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/complaints", bytes.NewReader(compPayload)))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("CreateComplaint attendu 201, obtenu %d", rec.Code)
+	}
+	var comp domain.EQMSComplaint
+	_ = json.Unmarshal(rec.Body.Bytes(), &comp)
+
+	escPayload := []byte(`{"escalation_type":"deviation"}`)
+	rec = httptest.NewRecorder()
+	rAQ.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/complaints/"+comp.ID.String()+"/escalate", bytes.NewReader(escPayload)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("EscalateComplaint attendu 200, obtenu %d", rec.Code)
+	}
+
+	// 6. Formations SOP : assignation + attestation personnelle 21 CFR Part 11
+	trPayload := []byte(`{"document_code":"SOP-AQ-001","document_title":"Maîtrise des Déviations BPF","document_version":"v2.0","department":"AQ"}`)
+	rec = httptest.NewRecorder()
+	rAQ.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/trainings/assign-sop", bytes.NewReader(trPayload)))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("AssignSOPTraining attendu 201, obtenu %d", rec.Code)
+	}
+
+	rec = httptest.NewRecorder()
+	rAQ.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/eqms/trainings", nil))
+	var trList struct {
+		Trainings []domain.EQMSTrainingRecord `json:"trainings"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &trList)
+	if len(trList.Trainings) < 2 {
+		t.Fatalf("attendu au moins 2 tâches formation SOP, obtenu %d", len(trList.Trainings))
+	}
+
+	var aqTaskID, dtTaskID uuid.UUID
+	for _, tr := range trList.Trainings {
+		if tr.UserID == aqUserID {
+			aqTaskID = tr.ID
+		} else if tr.UserID == dtUserID {
+			dtTaskID = tr.ID
+		}
+	}
+	// AQ ne peut pas attester la tâche du DT (403)
+	rec = httptest.NewRecorder()
+	rAQ.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/trainings/"+dtTaskID.String()+"/attest", bytes.NewReader([]byte(`{"quiz_score":100}`))))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("Attestation pour autrui attendu 403, obtenu %d", rec.Code)
+	}
+	// AQ atteste sa propre tâche (200)
+	rec = httptest.NewRecorder()
+	rAQ.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/trainings/"+aqTaskID.String()+"/attest", bytes.NewReader([]byte(`{"quiz_score":100}`))))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("Attestation personnelle SOP attendu 200, obtenu %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 7. Overview KPIs
+	rec = httptest.NewRecorder()
+	rAQ.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/eqms/overview", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GetOverview attendu 200, obtenu %d", rec.Code)
+	}
+	var ov domain.EQMSOverview
+	_ = json.Unmarshal(rec.Body.Bytes(), &ov)
+	if ov.CCLinkedToVariations != 1 {
+		t.Fatalf("attendu cc_linked_to_variations=1, obtenu %d", ov.CCLinkedToVariations)
+	}
+}

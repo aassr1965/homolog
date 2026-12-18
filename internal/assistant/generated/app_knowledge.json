@@ -321,6 +321,39 @@
       "content": "Procédure pas-à-pas « Feature Flags Optionnels \u0026 Bascule Multi-Unités DT Groupe » (OQ-DT-GROUPE-01).\nObjectif : Vérifier le verrouillage des modules optionnels non souscrits (`eqms_enabled`, `ai_assistant_enabled`, `fts_enabled`) et la bascule de session du `directeur_technique` entre plusieurs unités de son Groupe.\nÉtapes :\n1. Sur une unité `core_rim` (`eqms_enabled = false`), tenter un appel [appel API interne] ➔ Vérifier le rejet HTTP `403 Forbidden`.\n2. Depuis la Console Super-Admin, accorder l'accès multi-unités à un `directeur_technique` via **« ⚖️ Habilitations DT Groupe »**.\n3. Se connecter avec ce `directeur_technique`, cliquer sur **« ⚖️ Unités Groupe »** dans la barre supérieure ➔ Vérifier l'affichage des KPIs consolidés (dossiers ouverts, alertes MV, signatures GED) et cliquer sur **« Basculer »** sur la seconde unité.\n4. Vérifier le rechargement du contexte sur l'unité cible et la présence de l'événement `DT_GROUPE_SWITCH_UNIT` dans l'Audit Trail SHA-256."
     },
     {
+      "key": "app:oq:oq-eqms-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Sanad eQMS — Déviations BPF, CAPA avec VOE Bloquante \u0026 SoD (Jalon 3.7) (OQ-EQMS-01)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Sanad eQMS — Déviations BPF, CAPA avec VOE Bloquante \u0026 SoD (Jalon 3.7) » (OQ-EQMS-01).\nÉtapes :\n1. Connecté en Assurance Qualité (`contributeur_qualite_bpf`), ouvrir l'onglet `✅ Sanad eQMS`, déclarer une déviation critique de chaîne du froid avec mise en quarantaine, puis tenter de la clôturer avec le même compte : vérifier le rejet `HTTP 403` (SoD BPF).\n2. Connecté en Pharmacien DT (`directeur_technique`), clôturer la déviation : vérifier le scellement `SHA-256` et l'entrée `EQMS_DEVIATION_CLOSED` dans l'Audit Trail.\n3. Créer une CAPA et tenter de la clôturer avant vérification d'efficacité : vérifier le blocage `HTTP 422 VOE_REQUIRED`. Valider la VOE (`✅ Valider VOE`) puis clôturer en DT : vérifier le passage à `cloturee` avec sceau `SHA-256`."
+    },
+    {
+      "key": "app:oq:oq-eqms-02",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Sanad eQMS — Change Control BPF \u0026 Passerelle 1-Clic vers `Sanad Variations` LD-DEPP07 (Jalon 3.7) (OQ-EQMS-02)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Sanad eQMS — Change Control BPF \u0026 Passerelle 1-Clic vers `Sanad Variations` LD-DEPP07 (Jalon 3.7) » (OQ-EQMS-02).\nÉtapes :\n1. Dans `✅ Sanad eQMS` → `🔀 Change Control`, créer un Change Control avec risque `ICH Q9` élevé, médicament cible sélectionné, `Impact Réglementaire ANPP` coché et classification `Mmod`.\n2. Cliquer sur `🔄 Générer Variation ANPP` et confirmer via `showConfirmModal` : vérifier la création automatique du dossier de variation (avec ses 12 pièces LD-DEPP07) et l'affichage du badge `🔗 Variation ANPP liée`.\n3. Tenter la clôture du Change Control avant approbation ANPP : vérifier le blocage `HTTP 422 ANPP_APPROVAL_REQUIRED`. Enregistrer la référence d'avenant ANPP (`🏛️ Approbation ANPP`) puis clôturer en DT : vérifier le scellement `SHA-256`."
+    },
+    {
+      "key": "app:oq:oq-eqms-03",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Sanad eQMS — Audits → CAPA, Réclamations, Formations SOP 21 CFR Part 11 \u0026 Gating `eqms_enabled` (Jalon 3.7) (OQ-EQMS-03)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Sanad eQMS — Audits → CAPA, Réclamations, Formations SOP 21 CFR Part 11 \u0026 Gating `eqms_enabled` (Jalon 3.7) » (OQ-EQMS-03).\nÉtapes :\n1. Planifier un audit BPF, enregistrer un constat (`➕ Constat`) et cliquer sur `⚡ Ouvrir CAPA` : vérifier la création et liaison automatique de la CAPA.\n2. Enregistrer une réclamation officine et cliquer sur `⚠️ Déviation` : vérifier l'escalade immédiate.\n3. Diffuser une SOP en formation (`🎓 Diffuser SOP` ou signature `en_vigueur` d'une SOP `02_` en GED) : vérifier qu'un collaborateur ne peut pas attester la tâche d'un tiers (`HTTP 403`), puis attester sa propre lecture (`✍️ Attester lecture SOP`) et vérifier l'empreinte `SHA-256`.\n4. Sur un tenant avec `eqms_enabled = false`, vérifier le masquage de l'onglet `Sanad eQMS` et le retour `HTTP 403` sur [appel API interne]."
+    },
+    {
       "key": "app:oq:oq-ext-01",
       "source_type": "app_procedure_oq",
       "title": "Procédure pas-à-pas : Cloisonnement Étanche des Consultants Externes \u0026 Expiration Automatique (Jalon 2.5) (OQ-EXT-01)",
@@ -981,6 +1014,19 @@
       "content": "Module « Dispositifs DM » 💉 du menu latéral.\nRôle de l'écran : Homologation Dispositifs Médicaux (Décret 20-324 \u0026 Arrêté 10/05/2021).\nAccès : visible uniquement si votre profil possède la permission DOSSIER_VIEW (Consultation des dossiers réglementaires).\nSi ce module n'apparaît pas dans votre menu, votre rôle ne possède pas cette habilitation : demandez à l'Administrateur Laboratoire de contrôler votre rôle ou vos délégations (Admin Lab)."
     },
     {
+      "key": "app:ui:eqms",
+      "source_type": "app_ui_catalog",
+      "title": "Écran « Sanad eQMS » — où le trouver et qui y a accès",
+      "legal_reference": "Guide SANAD — Catalogue des écrans",
+      "section_label": "Navigation \u0026 Écrans",
+      "domain_module": "eqms",
+      "visibility_scope": "all",
+      "required_permissions": [
+        "REF_VIEW"
+      ],
+      "content": "Module « Sanad eQMS » ✅ du menu latéral.\nRôle de l'écran : Sanad eQMS — Déviations, CAPA VOE, Change Control BPF, Audits \u0026 Formations SOP (Décret 22-247).\nAccès : visible uniquement si votre profil possède la permission REF_VIEW (Consultation du référentiel pharmaceutique (établissements, sites, produits, pharmacovigilance)).\nSi ce module n'apparaît pas dans votre menu, votre rôle ne possède pas cette habilitation : demandez à l'Administrateur Laboratoire de contrôler votre rôle ou vos délégations (Admin Lab)."
+    },
+    {
       "key": "app:ui:ged",
       "source_type": "app_ui_catalog",
       "title": "Écran « GED BPF » — où le trouver et qui y a accès",
@@ -1002,7 +1048,7 @@
       "domain_module": "",
       "visibility_scope": "all",
       "required_permissions": [],
-      "content": "Navigation SANAD PHARMA — la barre latérale gauche (ou la barre de navigation basse sur mobile) regroupe les modules suivants. Un module n'apparaît que si votre profil possède l'habilitation correspondante :\n- 🏢 Référentiel : Référentiel Pharmaceutique (MIPH, Sites, Produits).\n- 🏛️ Corporate : Module Sanad Corporate — Agréments MIPH \u0026 Passerelle Tabadol (Décret 21-82).\n- 📋 Dossiers CTD : Dossiers d'Enregistrement ANPP (Modules CTD 1 à 5).\n- ⏱️ Compléments : Studio de Compléments ANPP \u0026 Compte à Rebours Légal.\n- 🔄 Variations : Variations \u0026 Modifications Post-AMM (LD-DEPP07/V01).\n- 💉 Dispositifs DM : Homologation Dispositifs Médicaux (Décret 20-324 \u0026 Arrêté 10/05/2021).\n- 🩺 Vigilance PV : Pharmacovigilance Complète BPPV v2.0 (Arrêté 10/09/2025 · CNPM).\n- 📁 GED BPF : GED BPF \u0026 Assurance Qualité (01_ à 05_).\n- ⚙️ Admin Lab : Console Dédiée Administration Labo, Paramètres \u0026 RBAC.\n- ⚖️ Parapheur DT : Cockpit de Supervision \u0026 Parapheur Électronique Pharmacien DT (21 CFR Part 11)."
+      "content": "Navigation SANAD PHARMA — la barre latérale gauche (ou la barre de navigation basse sur mobile) regroupe les modules suivants. Un module n'apparaît que si votre profil possède l'habilitation correspondante :\n- 🏢 Référentiel : Référentiel Pharmaceutique (MIPH, Sites, Produits).\n- 🏛️ Corporate : Module Sanad Corporate — Agréments MIPH \u0026 Passerelle Tabadol (Décret 21-82).\n- 📋 Dossiers CTD : Dossiers d'Enregistrement ANPP (Modules CTD 1 à 5).\n- ⏱️ Compléments : Studio de Compléments ANPP \u0026 Compte à Rebours Légal.\n- 🔄 Variations : Variations \u0026 Modifications Post-AMM (LD-DEPP07/V01).\n- 💉 Dispositifs DM : Homologation Dispositifs Médicaux (Décret 20-324 \u0026 Arrêté 10/05/2021).\n- 🩺 Vigilance PV : Pharmacovigilance Complète BPPV v2.0 (Arrêté 10/09/2025 · CNPM).\n- ✅ Sanad eQMS : Sanad eQMS — Déviations, CAPA VOE, Change Control BPF, Audits \u0026 Formations SOP (Décret 22-247).\n- 📁 GED BPF : GED BPF \u0026 Assurance Qualité (01_ à 05_).\n- ⚙️ Admin Lab : Console Dédiée Administration Labo, Paramètres \u0026 RBAC.\n- ⚖️ Parapheur DT : Cockpit de Supervision \u0026 Parapheur Électronique Pharmacien DT (21 CFR Part 11)."
     },
     {
       "key": "app:ui:parapheur",

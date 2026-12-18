@@ -963,6 +963,11 @@ func (h *GEDHandler) SignDocumentDT(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Jalon 3.7 (Sanad eQMS) : déclenchement automatique des tâches de formation SOP dès mise en vigueur (02_Assurance_Qualite_BPF)
+	if strings.HasPrefix(doc.TaxonomyPath, "02_Assurance_Qualite") || strings.Contains(doc.TaxonomyPath, "02_01_Manuel_Qualite_Procedures") {
+		_ = TriggerSOPTrainingsForOrg(r.Context(), h.pool, h.auditService, user.OrganizationID, &docID, doc.DocumentCode, doc.TitleFR, v.VersionLabel, "Assurance Qualité / BPF", 15)
+	}
+
 	// Audit Trail ALCOA+
 	_, _ = h.auditService.Log(r.Context(), &audit.Entry{
 		OrganizationID: user.OrganizationID,
