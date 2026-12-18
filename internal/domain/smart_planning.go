@@ -475,10 +475,11 @@ func AddWorkingDaysWithHolidayCount(start time.Time, workingDays int, daysPerWee
 
 		// 1. Contrôle des week-ends
 		isWeekend := false
-		if daysPerWeek == 5 {
+		switch daysPerWeek {
+		case 5:
 			// Dimanche-Jeudi : Vendredi (5) et Samedi (6) chômés
 			isWeekend = (weekday == time.Friday || weekday == time.Saturday)
-		} else if daysPerWeek == 6 {
+		case 6:
 			// Samedi-Jeudi : Vendredi (5) seul chômé
 			isWeekend = (weekday == time.Friday)
 		}

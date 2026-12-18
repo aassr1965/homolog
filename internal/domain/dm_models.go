@@ -79,11 +79,12 @@ func (e *DMRecevabiliteEvaluation) CalculateConformity() {
 
 	for _, s := range items {
 		st := strings.ToLower(strings.TrimSpace(s))
-		if st == RecevabiliteStatusConforme {
+		switch st {
+		case RecevabiliteStatusConforme:
 			score++
-		} else if st == RecevabiliteStatusReserve {
+		case RecevabiliteStatusReserve:
 			hasReserve = true
-		} else {
+		default:
 			hasNonConforme = true
 		}
 	}

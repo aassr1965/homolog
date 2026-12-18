@@ -398,9 +398,10 @@ func EvaluatePreSubmission(dossier *Dossier, slips []ANPPPaymentSlip, est *Estab
 	blockers := 0
 	warnings := 0
 	for _, c := range report.Checks {
-		if c.Status == CheckStatusBloquant {
+		switch c.Status {
+		case CheckStatusBloquant:
 			blockers++
-		} else if c.Status == CheckStatusAvertissement {
+		case CheckStatusAvertissement:
 			warnings++
 		}
 	}

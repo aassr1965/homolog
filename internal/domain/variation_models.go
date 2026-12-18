@@ -1155,10 +1155,11 @@ func GenerateChangeImpactTree(rubriqueCodes []string) ChangeImpactTree {
 			continue
 		}
 		for _, sec := range rub.ImpactedSections {
-			if sec.Level == ImpactDirectRed {
+			switch sec.Level {
+			case ImpactDirectRed:
 				directMap[sec.SectionCode] = sec
 				delete(rippleMap, sec.SectionCode) // Rouge l'emporte sur orange
-			} else if sec.Level == ImpactRippleOrange {
+			case ImpactRippleOrange:
 				if _, exists := directMap[sec.SectionCode]; !exists {
 					rippleMap[sec.SectionCode] = sec
 				}
