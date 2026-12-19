@@ -50,6 +50,7 @@ func TestEQMSAPI_FullWorkflow_SoD_VOE_VariationsBridge(t *testing.T) {
 
 	defer func() {
 		_, _ = db.Pool.Exec(ctx, `
+			DELETE FROM pv_icsr_cases WHERE organization_id = $1;
 			DELETE FROM eqms_training_records WHERE organization_id = $1;
 			DELETE FROM eqms_complaints WHERE organization_id = $1;
 			DELETE FROM eqms_audit_findings WHERE organization_id = $1;
@@ -276,6 +277,34 @@ func TestEQMSAPI_FullWorkflow_SoD_VOE_VariationsBridge(t *testing.T) {
 	rAQ.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/complaints/"+comp.ID.String()+"/escalate", bytes.NewReader(escPayload)))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("EscalateComplaint attendu 200, obtenu %d", rec.Code)
+	}
+
+	// 5bis. Réclamation -> Escalade Pharmacovigilance crée bien un cas ICSR dans pv_icsr_cases
+	compPVPayload, _ := json.Marshal(map[string]any{
+		"source_channel": "officine",
+		"reporter_name":  "Pharmacie Centrale",
+		"medicine_id":    medID.String(),
+		"batch_number":   "LOT-26-PV",
+		"severity":       "critique",
+		"description":    "Réaction allergique cutanée sévère",
+	})
+	rec = httptest.NewRecorder()
+	rAQ.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/complaints", bytes.NewReader(compPVPayload)))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("CreateComplaint PV attendu 201, obtenu %d", rec.Code)
+	}
+	var compPV domain.EQMSComplaint
+	_ = json.Unmarshal(rec.Body.Bytes(), &compPV)
+
+	rec = httptest.NewRecorder()
+	rAQ.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/complaints/"+compPV.ID.String()+"/escalate", bytes.NewReader([]byte(`{"escalation_type":"pharmacovigilance"}`))))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("EscalateComplaint PV attendu 200, obtenu %d: %s", rec.Code, rec.Body.String())
+	}
+	var pvCount int
+	_ = db.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM pv_icsr_cases WHERE organization_id = $1 AND worldwide_case_id = $2`, testOrgID, "DZ-EQMS-"+compPV.ComplaintCode).Scan(&pvCount)
+	if pvCount != 1 {
+		t.Fatalf("attendu 1 cas ICSR créé dans pv_icsr_cases, obtenu %d", pvCount)
 	}
 
 	// 6. Formations SOP : assignation + attestation personnelle 21 CFR Part 11

@@ -1422,13 +1422,13 @@ func (h *EQMSHandler) EscalateComplaint(w http.ResponseWriter, r *http.Request) 
 	}
 	defer func() { _ = tx.Rollback(r.Context()) }()
 
-	var cCode, cDesc, cBatch, cSeverity, cStatus string
-	var medID *uuid.UUID
+	var cCode, cDesc, cBatch, cSeverity, cStatus, cChannel, cReporter string
+	var medID, dmID *uuid.UUID
 	err = tx.QueryRow(r.Context(), `
-		SELECT complaint_code, description, batch_number, severity, medicine_id, status
+		SELECT complaint_code, description, batch_number, severity, status, source_channel, reporter_name, medicine_id, medical_device_id
 		FROM eqms_complaints WHERE id = $1 AND organization_id = $2
 		FOR UPDATE
-	`, id, user.OrganizationID).Scan(&cCode, &cDesc, &cBatch, &cSeverity, &medID, &cStatus)
+	`, id, user.OrganizationID).Scan(&cCode, &cDesc, &cBatch, &cSeverity, &cStatus, &cChannel, &cReporter, &medID, &dmID)
 	if err != nil {
 		writeJSONError(w, http.StatusNotFound, "Réclamation introuvable")
 		return
@@ -1443,10 +1443,10 @@ func (h *EQMSHandler) EscalateComplaint(w http.ResponseWriter, r *http.Request) 
 	case "deviation":
 		var devID uuid.UUID
 		err = tx.QueryRow(r.Context(), `
-			INSERT INTO eqms_deviations (organization_id, deviation_code, title, category, severity, status, medicine_id, batch_number, description, reported_by)
-			VALUES ($1, $2, $3, 'distribution_bpdg', $4, 'ouverte', $5, $6, $7, $8)
+			INSERT INTO eqms_deviations (organization_id, deviation_code, title, category, severity, status, medicine_id, medical_device_id, batch_number, description, reported_by)
+			VALUES ($1, $2, $3, 'distribution_bpdg', $4, 'ouverte', $5, $6, $7, $8, $9)
 			RETURNING id
-		`, user.OrganizationID, "DEV-"+cCode, "Déviation issue de réclamation "+cCode, cSeverity, medID, cBatch, cDesc, user.UserID).Scan(&devID)
+		`, user.OrganizationID, "DEV-"+cCode, "Déviation issue de réclamation "+cCode, cSeverity, medID, dmID, cBatch, cDesc, user.UserID).Scan(&devID)
 		if err != nil {
 			writeJSONError(w, http.StatusInternalServerError, "Échec création déviation liée à la réclamation: "+err.Error())
 			return
@@ -1464,8 +1464,61 @@ func (h *EQMSHandler) EscalateComplaint(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		refID = &capaID
-	case "pharmacovigilance", "materiovigilance":
-		// Escalade tracée vers les modules PV / Matériovigilance existants
+	case "pharmacovigilance":
+		var brandName, dciName string
+		if medID != nil {
+			_ = tx.QueryRow(r.Context(), `SELECT COALESCE(brand_name_fr, ''), COALESCE(dci_fr, '') FROM medicines WHERE id = $1`, *medID).Scan(&brandName, &dciName)
+		}
+		if strings.TrimSpace(brandName) == "" && dmID != nil {
+			_ = tx.QueryRow(r.Context(), `SELECT COALESCE(commercial_name_fr, '') FROM medical_devices WHERE id = $1`, *dmID).Scan(&brandName)
+		}
+		if strings.TrimSpace(brandName) == "" {
+			brandName = "Produit (Réclamation " + cCode + ")"
+		}
+		repQual := "Point_Focal_PV"
+		switch cChannel {
+		case "officine":
+			repQual = "Pharmacien"
+		case "hopital_pch":
+			repQual = "Medecin"
+		case "patient":
+			repQual = "Patient"
+		}
+		isSerious := cSeverity == "critique"
+		now := time.Now().UTC()
+		slaDue := now.AddDate(0, 0, 90)
+		if isSerious {
+			slaDue = now.AddDate(0, 0, 15)
+		}
+		narrative := fmt.Sprintf("Cas ICSR généré automatiquement par escalade de la réclamation qualité eQMS %s (%s). Description : %s", cCode, cChannel, cDesc)
+		var icsrID uuid.UUID
+		err = tx.QueryRow(r.Context(), `
+			INSERT INTO pv_icsr_cases (
+				organization_id, worldwide_case_id, case_version, report_type, status, retention_policy,
+				reporting_channel, day_zero, sla_due_at,
+				patient_code_anon, patient_sex,
+				reporter_qualification, reporter_institution,
+				suspect_brand_name, suspect_inn_dci, suspect_batch_number, is_quality_defect,
+				reaction_term, is_serious, narrative_chronological, created_by
+			) VALUES (
+				$1, $2, 1, 'initial', 'brouillon', 'PERMANENT',
+				'POST_AMM', $3, $4,
+				'MSK', 'UNK',
+				$5, $6,
+				$7, $8, $9, TRUE,
+				$10, $11, $12, $13
+			) RETURNING id
+		`, user.OrganizationID, "DZ-EQMS-"+cCode, now, slaDue,
+			repQual, cReporter,
+			brandName, dciName, cBatch,
+			cDesc, isSerious, narrative, user.UserID).Scan(&icsrID)
+		if err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "Échec création cas ICSR Pharmacovigilance: "+err.Error())
+			return
+		}
+		refID = &icsrID
+	case "materiovigilance":
+		// Escalade tracée vers le module Matériovigilance DM
 	default:
 		writeJSONError(w, http.StatusBadRequest, "Type d'escalade invalide (deviation, capa, pharmacovigilance, materiovigilance)")
 		return
