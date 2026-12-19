@@ -408,14 +408,14 @@ func (h *CopilotHandler) GenerateDraft(w http.ResponseWriter, r *http.Request) {
 	productFacts := make(map[string]string)
 
 	if id, err := uuid.Parse(strings.TrimSpace(req.DossierID)); err == nil {
-		entityType = "dossier"
-		entityID = &id
 		var dRef, dProc, dStatus string
 		var medID *uuid.UUID
 		if err := h.pool.QueryRow(r.Context(), `
 			SELECT COALESCE(reference_code,''), COALESCE(procedure_type,''), COALESCE(status,''), medicine_id
 			FROM anpp_dossiers WHERE id = $1 AND organization_id = $2
 		`, id, user.OrganizationID).Scan(&dRef, &dProc, &dStatus, &medID); err == nil {
+			entityType = "dossier"
+			entityID = &id
 			productFacts["dossier_ref"] = dRef
 			productFacts["procedure"] = dProc
 			productFacts["dossier_status"] = dStatus
@@ -426,10 +426,6 @@ func (h *CopilotHandler) GenerateDraft(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if id, err := uuid.Parse(strings.TrimSpace(req.MedicineID)); err == nil {
-		if entityID == nil {
-			entityType = "medicine"
-			entityID = &id
-		}
 		var brand, dci, form, strength, route, atc, origin, storageCond string
 		var shelfMonths *int
 		if err := h.pool.QueryRow(r.Context(), `
@@ -438,6 +434,10 @@ func (h *CopilotHandler) GenerateDraft(w http.ResponseWriter, r *http.Request) {
 			       COALESCE(origin_type,''), COALESCE(storage_conditions_fr,''), shelf_life_months
 			FROM medicines WHERE id = $1 AND organization_id = $2
 		`, id, user.OrganizationID).Scan(&brand, &dci, &form, &strength, &route, &atc, &origin, &storageCond, &shelfMonths); err == nil {
+			if entityID == nil {
+				entityType = "medicine"
+				entityID = &id
+			}
 			productFacts["brand"] = brand
 			productFacts["dci"] = dci
 			productFacts["form"] = form
@@ -453,8 +453,6 @@ func (h *CopilotHandler) GenerateDraft(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if id, err := uuid.Parse(strings.TrimSpace(req.MedicalDeviceID)); err == nil {
-		entityType = "medical_device"
-		entityID = &id
 		var name, ref, riskClass, manuf string
 		var sterile bool
 		if err := h.pool.QueryRow(r.Context(), `
@@ -462,6 +460,8 @@ func (h *CopilotHandler) GenerateDraft(w http.ResponseWriter, r *http.Request) {
 			       COALESCE(manufacturer_name,''), COALESCE(is_sterile, false)
 			FROM medical_devices WHERE id = $1 AND organization_id = $2
 		`, id, user.OrganizationID).Scan(&name, &ref, &riskClass, &manuf, &sterile); err == nil {
+			entityType = "medical_device"
+			entityID = &id
 			productFacts["dm_name"] = name
 			productFacts["dm_ref"] = ref
 			productFacts["dm_class"] = riskClass
