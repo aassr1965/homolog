@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/google/uuid"
@@ -834,6 +835,17 @@ func (r *FeeRepository) GetSection1A5Summary(ctx context.Context, orgID, dossier
 }
 
 // GetCostConsolidationSummary agrège l'ensemble des dépenses réglementaires par produit et par année
+// dzdToCents convertit un montant DZD en centimes entiers (int64) pour éliminer les erreurs d'arrondi IEEE-754 (LOG-03).
+func dzdToCents(amount float64) int64 {
+	return int64(math.Round(amount * 100.0))
+}
+
+// centsToDZD reconvertit un montant en centimes entiers vers un flottant exact à 2 décimales.
+func centsToDZD(cents int64) float64 {
+	return float64(cents) / 100.0
+}
+
+// GetCostConsolidationSummary retourne la consolidation financière DAF sans dérive flottante (calcul en centimes int64).
 func (r *FeeRepository) GetCostConsolidationSummary(ctx context.Context, orgID string) (*domain.CostConsolidationSummary, error) {
 	// 1. Lire le nom de l'organisation
 	var orgName string
@@ -886,14 +898,25 @@ func (r *FeeRepository) GetCostConsolidationSummary(ctx context.Context, orgID s
 		CategoryBreakdown: make([]domain.CategoryCostSummary, 0),
 	}
 
-	yearlyMap := make(map[int]*domain.YearlyCostSummary)
-	catTotals := map[string]float64{
+	type yearlyCentsAcc struct {
+		Year              int
+		DossierCount      int
+		TotalEmittedCents int64
+		TotalPaidCents    int64
+		TotalPendingCents int64
+		PreSubCents       int64
+		InitialDepCents   int64
+		CompCents         int64
+	}
+	yearlyMap := make(map[int]*yearlyCentsAcc)
+	catTotalsCents := map[string]int64{
 		"pre_submission":     0,
 		"initial_deposit":    0,
 		"complementary_lncm": 0,
 		"variations":         0,
 		"dm":                 0,
 	}
+	var totalEmittedCents, totalPaidCents int64
 
 	for _, d := range dossiers {
 		var preSubAmt float64
@@ -902,37 +925,40 @@ func (r *FeeRepository) GetCostConsolidationSummary(ctx context.Context, orgID s
 			FROM anpp_pre_submissions
 			WHERE dossier_id = $1 AND organization_id = $2
 		`, d.ID, orgID).Scan(&preSubAmt)
+		preSubCents := dzdToCents(preSubAmt)
 
 		slips, _ := r.ListPaymentSlipsByDossier(ctx, orgID, d.ID)
 
-		var bv1Amt, bv2Amt, varAmt, paidAmt, commAmt float64
+		var bv1Cents, bv2Cents, varCents, paidCents, commCents int64
 		for _, s := range slips {
 			if s.Status == domain.PaymentStatusAnnule {
 				continue
 			}
-			commAmt += s.AmountDZD
+			amtCents := dzdToCents(s.AmountDZD)
+			commCents += amtCents
 			if s.Status == "paye" || s.Status == "quittance_recue" {
-				paidAmt += s.AmountDZD
+				paidCents += amtCents
 			}
-			if s.SlipType == "BV1" {
-				bv1Amt += s.AmountDZD
-			} else if s.SlipType == "BV2" {
-				bv2Amt += s.AmountDZD
-			} else {
-				varAmt += s.AmountDZD
+			switch s.SlipType {
+			case "BV1":
+				bv1Cents += amtCents
+			case "BV2":
+				bv2Cents += amtCents
+			default:
+				varCents += amtCents
 			}
 		}
 
-		if preSubAmt > 0 {
-			commAmt += preSubAmt
-			paidAmt += preSubAmt // Pré-soumission considérée acquittée lors de sa validation
+		if preSubCents > 0 {
+			commCents += preSubCents
+			paidCents += preSubCents // Pré-soumission considérée acquittée lors de sa validation
 		}
 
 		statusFin := "en_attente"
-		if paidAmt >= commAmt && commAmt > 0 {
+		if paidCents >= commCents && commCents > 0 {
 			statusFin = "acquitte"
 			summary.FullySettledCount++
-		} else if paidAmt > 0 {
+		} else if paidCents > 0 {
 			statusFin = "partiel"
 			summary.PendingSettledCount++
 		} else {
@@ -946,54 +972,66 @@ func (r *FeeRepository) GetCostConsolidationSummary(ctx context.Context, orgID s
 			DossierID:         d.ID,
 			DossierCode:       d.Code,
 			ProcedureCode:     d.ProcedureCode,
-			PreSubmissionDZD:  preSubAmt,
-			InitialDepositDZD: bv1Amt,
-			ComplementaryDZD:  bv2Amt,
-			VariationsDZD:     varAmt,
-			TotalCommittedDZD: commAmt,
-			TotalPaidDZD:      paidAmt,
+			PreSubmissionDZD:  centsToDZD(preSubCents),
+			InitialDepositDZD: centsToDZD(bv1Cents),
+			ComplementaryDZD:  centsToDZD(bv2Cents),
+			VariationsDZD:     centsToDZD(varCents),
+			TotalCommittedDZD: centsToDZD(commCents),
+			TotalPaidDZD:      centsToDZD(paidCents),
 			FinancialStatus:   statusFin,
 		}
 		summary.ProductBreakdown = append(summary.ProductBreakdown, prodSum)
 
-		summary.TotalFeesEmittedDZD += commAmt
-		summary.TotalFeesPaidDZD += paidAmt
+		totalEmittedCents += commCents
+		totalPaidCents += paidCents
 
-		// Consolidation annuelle
+		// Consolidation annuelle en centimes exacts
 		yr := d.Year
 		if yr == 0 {
 			yr = time.Now().Year()
 		}
 		if _, ok := yearlyMap[yr]; !ok {
-			yearlyMap[yr] = &domain.YearlyCostSummary{Year: yr}
+			yearlyMap[yr] = &yearlyCentsAcc{Year: yr}
 		}
 		ys := yearlyMap[yr]
 		ys.DossierCount++
-		ys.TotalEmittedDZD += commAmt
-		ys.TotalPaidDZD += paidAmt
-		ys.TotalPendingDZD += (commAmt - paidAmt)
-		ys.PreSubmissionDZD += preSubAmt
-		ys.InitialDepositDZD += bv1Amt
-		ys.ComplementaryDZD += bv2Amt
+		ys.TotalEmittedCents += commCents
+		ys.TotalPaidCents += paidCents
+		ys.TotalPendingCents += (commCents - paidCents)
+		ys.PreSubCents += preSubCents
+		ys.InitialDepCents += bv1Cents
+		ys.CompCents += bv2Cents
 
-		// Catégories
-		catTotals["pre_submission"] += preSubAmt
-		catTotals["initial_deposit"] += bv1Amt
-		catTotals["complementary_lncm"] += bv2Amt
-		catTotals["variations"] += varAmt
+		// Catégories en centimes exacts
+		catTotalsCents["pre_submission"] += preSubCents
+		catTotalsCents["initial_deposit"] += bv1Cents
+		catTotalsCents["complementary_lncm"] += bv2Cents
+		catTotalsCents["variations"] += varCents
 		if d.ProductType == "dispositif_medical" {
-			catTotals["dm"] += (bv1Amt + bv2Amt)
+			catTotalsCents["dm"] += (bv1Cents + bv2Cents)
 		}
 	}
 
-	summary.TotalFeesPendingDZD = summary.TotalFeesEmittedDZD - summary.TotalFeesPaidDZD
-	if summary.TotalFeesPendingDZD < 0 {
-		summary.TotalFeesPendingDZD = 0
+	summary.TotalFeesEmittedDZD = centsToDZD(totalEmittedCents)
+	summary.TotalFeesPaidDZD = centsToDZD(totalPaidCents)
+	pendingCents := totalEmittedCents - totalPaidCents
+	if pendingCents < 0 {
+		pendingCents = 0
 	}
+	summary.TotalFeesPendingDZD = centsToDZD(pendingCents)
 
 	// Construire YearlyBreakdown
 	for _, ys := range yearlyMap {
-		summary.YearlyBreakdown = append(summary.YearlyBreakdown, *ys)
+		summary.YearlyBreakdown = append(summary.YearlyBreakdown, domain.YearlyCostSummary{
+			Year:              ys.Year,
+			DossierCount:      ys.DossierCount,
+			TotalEmittedDZD:   centsToDZD(ys.TotalEmittedCents),
+			TotalPaidDZD:      centsToDZD(ys.TotalPaidCents),
+			TotalPendingDZD:   centsToDZD(ys.TotalPendingCents),
+			PreSubmissionDZD:  centsToDZD(ys.PreSubCents),
+			InitialDepositDZD: centsToDZD(ys.InitialDepCents),
+			ComplementaryDZD:  centsToDZD(ys.CompCents),
+		})
 	}
 
 	// Construire CategoryBreakdown
@@ -1005,10 +1043,11 @@ func (r *FeeRepository) GetCostConsolidationSummary(ctx context.Context, orgID s
 		"dm":                 "Homologations Dispositifs Médicaux",
 	}
 	for catKey, label := range catLabels {
-		amt := catTotals[catKey]
+		amtCents := catTotalsCents[catKey]
+		amt := centsToDZD(amtCents)
 		pct := 0.0
-		if summary.TotalFeesEmittedDZD > 0 {
-			pct = (amt / summary.TotalFeesEmittedDZD) * 100.0
+		if totalEmittedCents > 0 {
+			pct = math.Round((float64(amtCents)/float64(totalEmittedCents))*10000.0) / 100.0
 		}
 		summary.CategoryBreakdown = append(summary.CategoryBreakdown, domain.CategoryCostSummary{
 			Category:   catKey,

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -76,7 +77,8 @@ func (h *LotReleaseHandler) ListLotReleases(w http.ResponseWriter, r *http.Reque
 
 	rows, err := h.pool.Query(r.Context(), query, args...)
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "Erreur chargement libérations de lot: "+err.Error())
+		log.Printf("[LotRelease] Erreur chargement libérations de lot : %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Erreur chargement libérations de lot")
 		return
 	}
 	defer rows.Close()
@@ -273,7 +275,8 @@ func (h *LotReleaseHandler) CreateLotRelease(w http.ResponseWriter, r *http.Requ
 		overrideReason, overrideBy, user.UserID,
 	)
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "Erreur enregistrement libération de lot: "+err.Error())
+		log.Printf("[LotRelease] Erreur enregistrement libération de lot : %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Erreur enregistrement libération de lot")
 		return
 	}
 
@@ -365,7 +368,8 @@ func (h *LotReleaseHandler) DownloadOfficialLotReleaseDOCX(w http.ResponseWriter
 		prefix = "ANPP-DCE-Reception-DM-Importes"
 	}
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "Erreur génération formulaire DCE: "+err.Error())
+		log.Printf("[LotRelease] Erreur génération formulaire DCE : %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Erreur génération formulaire DCE")
 		return
 	}
 
@@ -525,7 +529,8 @@ func (h *LotReleaseHandler) DownloadDVTIVPDTQPPVForm(w http.ResponseWriter, r *h
 
 	docBytes, err := reporting.GenerateDVTIVBasePDTQPPVDOCXWithDraft(&org, pdt, assistant, qppv, qppvDraftPtr, marketedCount, hasPSMF, hasPSMFNational, estTypes...)
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "Erreur génération formulaire DVTIV: "+err.Error())
+		log.Printf("[LotRelease] Erreur génération formulaire DVTIV : %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Erreur génération formulaire DVTIV")
 		return
 	}
 
@@ -812,7 +817,8 @@ func (h *LotReleaseHandler) DownloadDCEForm(w http.ResponseWriter, r *http.Reque
 	}
 
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "Erreur génération formulaire DCE: "+err.Error())
+		log.Printf("[LotRelease] Erreur génération formulaire DCE : %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Erreur génération formulaire DCE")
 		return
 	}
 

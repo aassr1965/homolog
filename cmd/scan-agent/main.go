@@ -230,8 +230,12 @@ func buildRouter() http.Handler {
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "POST requis"})
 			return
 		}
+		r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
 		var req ScanRequest
-		_ = json.NewDecoder(r.Body).Decode(&req)
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil && err.Error() != "EOF" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Charge utile JSON invalide ou trop volumineuse"})
+			return
+		}
 
 		ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 		defer cancel()
@@ -266,6 +270,7 @@ func main() {
 		Addr:              *addr,
 		Handler:           buildRouter(),
 		ReadHeaderTimeout: 10 * time.Second,
+		MaxHeaderBytes:    1 << 20,
 	}
 	if err := srv.ListenAndServe(); err != nil {
 		log.Fatalf("Erreur démarrage agent scanner USB : %v", err)

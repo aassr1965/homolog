@@ -66,13 +66,20 @@ func sanitizeExtractedText(s string) string {
 	return strings.TrimSpace(s)
 }
 
+// maxTotalExtractBytes borne le volume cumulé décompressé sur l'ensemble des entrées d'une archive/PDF (anti zip-bomb CONC-02).
+const maxTotalExtractBytes int64 = 16 * 1024 * 1024
+
 func extractDOCX(data []byte) string {
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return ""
 	}
 	var sb strings.Builder
+	remaining := maxTotalExtractBytes
 	for _, f := range zr.File {
+		if remaining <= 0 {
+			break
+		}
 		if f.Name == "word/document.xml" ||
 			(strings.HasPrefix(f.Name, "word/header") && strings.HasSuffix(f.Name, ".xml")) ||
 			(strings.HasPrefix(f.Name, "word/footer") && strings.HasSuffix(f.Name, ".xml")) {
@@ -80,11 +87,16 @@ func extractDOCX(data []byte) string {
 			if err != nil {
 				continue
 			}
-			xmlBytes, err := io.ReadAll(io.LimitReader(rc, 10*1024*1024))
+			limit := int64(10 * 1024 * 1024)
+			if remaining < limit {
+				limit = remaining
+			}
+			xmlBytes, err := io.ReadAll(io.LimitReader(rc, limit))
 			rc.Close()
 			if err != nil {
 				continue
 			}
+			remaining -= int64(len(xmlBytes))
 			sb.WriteString(extractWordXMLText(xmlBytes))
 			sb.WriteString("\n")
 		}
@@ -130,15 +142,24 @@ func extractXLSX(data []byte) string {
 	}
 	var sharedStrings []string
 	var sb strings.Builder
+	remaining := maxTotalExtractBytes
 
 	// 1. Lire sharedStrings.xml en priorité
 	for _, f := range zr.File {
+		if remaining <= 0 {
+			break
+		}
 		if f.Name == "xl/sharedStrings.xml" {
 			rc, err := f.Open()
 			if err == nil {
-				b, err := io.ReadAll(io.LimitReader(rc, 10*1024*1024))
+				limit := int64(10 * 1024 * 1024)
+				if remaining < limit {
+					limit = remaining
+				}
+				b, err := io.ReadAll(io.LimitReader(rc, limit))
 				rc.Close()
 				if err == nil {
+					remaining -= int64(len(b))
 					sharedStrings = parseSharedStrings(b)
 					for _, s := range sharedStrings {
 						sb.WriteString(s)
@@ -153,14 +174,22 @@ func extractXLSX(data []byte) string {
 
 	// 2. Lire les feuilles inline (chaînes directes ou nombres)
 	for _, f := range zr.File {
+		if remaining <= 0 {
+			break
+		}
 		if strings.HasPrefix(f.Name, "xl/worksheets/sheet") && strings.HasSuffix(f.Name, ".xml") {
 			rc, err := f.Open()
 			if err != nil {
 				continue
 			}
-			b, err := io.ReadAll(io.LimitReader(rc, 10*1024*1024))
+			limit := int64(10 * 1024 * 1024)
+			if remaining < limit {
+				limit = remaining
+			}
+			b, err := io.ReadAll(io.LimitReader(rc, limit))
 			rc.Close()
 			if err == nil {
+				remaining -= int64(len(b))
 				sb.WriteString(extractSheetInlineText(b))
 				sb.WriteString("\n")
 			}
@@ -246,14 +275,23 @@ var (
 
 func extractPDF(data []byte) string {
 	var sb strings.Builder
+	remaining := maxTotalExtractBytes
 	matches := pdfStreamRe.FindAllSubmatch(data, -1)
 	for _, m := range matches {
+		if remaining <= 0 {
+			break
+		}
 		rawStream := m[1]
 		content := rawStream
 		if zr, err := zlib.NewReader(bytes.NewReader(rawStream)); err == nil {
-			decompressed, err := io.ReadAll(io.LimitReader(zr, 8*1024*1024))
+			limit := int64(8 * 1024 * 1024)
+			if remaining < limit {
+				limit = remaining
+			}
+			decompressed, err := io.ReadAll(io.LimitReader(zr, limit))
 			zr.Close()
 			if err == nil && len(decompressed) > 0 {
+				remaining -= int64(len(decompressed))
 				content = decompressed
 			}
 		}

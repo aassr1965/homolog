@@ -85,7 +85,8 @@ func (h *SystemHandler) ExportHomologArchive(w http.ResponseWriter, r *http.Requ
 	tablesData, tableCounts, err := h.dumpTablesData(ctx, targetOrgID)
 	if err != nil {
 		log.Printf("[ERREUR BACKUP] Échec dump tables : %v", err)
-		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("Erreur lors de la capture des données de base : %v", err))
+		log.Printf("[Backup] Erreur capture données de base : %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Erreur lors de la capture des données de base")
 		return
 	}
 
@@ -98,7 +99,8 @@ func (h *SystemHandler) ExportHomologArchive(w http.ResponseWriter, r *http.Requ
 	blobsChecksums, casFiles, totalBlobsSize, err := h.collectCASFiles(ctx, targetOrgID, storagePath)
 	if err != nil {
 		log.Printf("[ERREUR BACKUP] Échec scan CAS : %v", err)
-		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("Erreur lors de l'inventaire du stockage CAS : %v", err))
+		log.Printf("[Backup] Erreur inventaire stockage CAS : %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Erreur lors de l'inventaire du stockage CAS")
 		return
 	}
 

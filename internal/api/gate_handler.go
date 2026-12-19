@@ -27,10 +27,11 @@ type gateAttempt struct {
 
 // GateHandler gère le sas d'accès confidentiel (Private Preview Gate & Pass Démo Multi-Prospects)
 type GateHandler struct {
-	cfg      *config.Config
-	pool     *pgxpool.Pool
-	mu       sync.Mutex
-	attempts map[string]*gateAttempt
+	cfg         *config.Config
+	pool        *pgxpool.Pool
+	mu          sync.Mutex
+	attempts    map[string]*gateAttempt
+	lastCleanup time.Time
 }
 
 // SetPool injecte le pool PostgreSQL pour activer la validation des Pass Démo Multi-Prospects (Jalon 2.15).
@@ -146,8 +147,16 @@ func (h *GateHandler) Unlock(w http.ResponseWriter, r *http.Request) {
 
 	ip := getClientIP(r)
 
-	// Vérification de la limitation de tentatives (Max 5 échecs par 15 minutes)
+	// Vérification de la limitation de tentatives (Max 5 échecs par 15 minutes) + purge périodique (CONC-03)
 	h.mu.Lock()
+	if time.Since(h.lastCleanup) > 15*time.Minute {
+		for k, a := range h.attempts {
+			if time.Since(a.firstFail) >= 15*time.Minute {
+				delete(h.attempts, k)
+			}
+		}
+		h.lastCleanup = time.Now()
+	}
 	if attempt, exists := h.attempts[ip]; exists {
 		if time.Since(attempt.firstFail) < 15*time.Minute {
 			if attempt.count >= 5 {

@@ -120,6 +120,14 @@ func ValidateTOTPCodeWithReplayGuard(userID, passcode, secret string) bool {
 	}
 	totpReplayMu.Lock()
 	defer totpReplayMu.Unlock()
+	// Purge des pas TOTP expirés hors fenêtre ±30s (CONC-03)
+	if len(totpLastStepMap) > 256 {
+		for k, s := range totpLastStepMap {
+			if s < currentStep-2 {
+				delete(totpLastStepMap, k)
+			}
+		}
+	}
 	if prev, ok := totpLastStepMap[key]; ok && matchedStep <= prev {
 		return false
 	}
