@@ -110,6 +110,7 @@ type createInspectionRoomRequest struct {
 	IncludeCorporateAgrements *bool    `json:"include_corporate_agrements"`
 	IncludeSOPs               *bool    `json:"include_sops"`
 	IncludeASMFRestricted     *bool    `json:"include_asmf_restricted"`
+	IncludeEQMS               *bool    `json:"include_eqms"`
 	DurationHours             int      `json:"duration_hours"`
 	Notes                     string   `json:"notes"`
 }
@@ -195,6 +196,10 @@ func (h *InspectionRoomHandler) CreateSession(w http.ResponseWriter, r *http.Req
 	if req.IncludeASMFRestricted != nil {
 		incASMF = *req.IncludeASMFRestricted
 	}
+	incEQMS := true
+	if req.IncludeEQMS != nil {
+		incEQMS = *req.IncludeEQMS
+	}
 
 	sess := &domain.InspectionRoomSession{
 		OrganizationID:            user.OrganizationID,
@@ -208,6 +213,7 @@ func (h *InspectionRoomHandler) CreateSession(w http.ResponseWriter, r *http.Req
 		IncludeCorporateAgrements: incCorp,
 		IncludeSOPs:               incSOPs,
 		IncludeASMFRestricted:     incASMF,
+		IncludeEQMS:               incEQMS,
 		MaskFinancials:            true,
 		DurationHours:             req.DurationHours,
 		CreatedBy:                 &user.UserID,
@@ -463,17 +469,25 @@ func (h *InspectionRoomHandler) ExportInspectionPack(w http.ResponseWriter, r *h
 		return b
 	}
 
+	eqmsSummaryRow := ""
+	if ws.EQMS != nil {
+		eqmsSummaryRow = fmt.Sprintf(
+			"<tr><td>Sanad eQMS Qualité BPF (Déviations / CAPA / Change Controls / Audits / Réclamations · Loi 25-11)</td><td>%d / %d / %d / %d / %d (Formations SOP : %.0f%%)</td></tr>",
+			len(ws.EQMS.Deviations), len(ws.EQMS.CAPAs), len(ws.EQMS.ChangeControls), len(ws.EQMS.Audits), len(ws.EQMS.Complaints), ws.EQMS.TrainingComplianceRate,
+		)
+	}
 	summaryHTML := fmt.Sprintf(`<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Pack d'Inspection ANPP — %s</title>
 <style>body{font-family:system-ui,sans-serif;padding:24px;color:#0f172a;}h1{color:#0f766e;}table{width:100%%;border-collapse:collapse;margin:12px 0;}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left;font-size:13px;}th{background:#f1f5f9;}</style></head>
 <body><h1>PACK D'INSPECTION RÉGLEMENTAIRE — %s</h1>
 <p><strong>Établissement :</strong> %s | <strong>Autorité :</strong> %s | <strong>Inspecteur :</strong> %s</p>
-<p><strong>Session :</strong> %s | <strong>Généré (UTC) :</strong> %s | <strong>Secret Commercial (PCSU/FOB) :</strong> Masqué</p>
+<p><strong>Session :</strong> %s | <strong>Généré (UTC) :</strong> %s | <strong>Secret Commercial (PCSU/FOB) :</strong> Masqué | <strong>Patients Réclamations :</strong> Anonymisés (Loi 25-11)</p>
 <table><tr><th>Composant</th><th>Volume inclus</th></tr>
 <tr><td>Dossiers CTD / DM circonscrits</td><td>%d</td></tr>
 <tr><td>Lots DCE libération / contrôle</td><td>%d</td></tr>
 <tr><td>Parties Fermées ASMF 3.2.S</td><td>%d</td></tr>
 <tr><td>Agréments MIPH</td><td>%d</td></tr>
 <tr><td>SOP Qualité en vigueur</td><td>%d</td></tr>
+%s
 <tr><td>Entrées Audit Trail SHA-256</td><td>%d</td></tr></table></body></html>`,
 		html.EscapeString(sess.SessionCode),
 		html.EscapeString(sess.Title),
@@ -482,7 +496,7 @@ func (h *InspectionRoomHandler) ExportInspectionPack(w http.ResponseWriter, r *h
 		html.EscapeString(sess.InspectorName),
 		html.EscapeString(sess.SessionCode),
 		ws.GeneratedAt.Format(time.RFC3339),
-		len(ws.Dossiers), len(ws.Lots), len(ws.ASMFDeposits), len(ws.AgrementsMIPH), len(ws.SOPs), len(ws.AuditTrail),
+		len(ws.Dossiers), len(ws.Lots), len(ws.ASMFDeposits), len(ws.AgrementsMIPH), len(ws.SOPs), eqmsSummaryRow, len(ws.AuditTrail),
 	)
 
 	if err := writeEntry("01_RESUME_INSPECTION.html", []byte(summaryHTML)); err != nil {
@@ -495,6 +509,9 @@ func (h *InspectionRoomHandler) ExportInspectionPack(w http.ResponseWriter, r *h
 	_ = writeEntry("05_SOPS_EN_VIGUEUR.json", mustJSON(ws.SOPs))
 	_ = writeEntry("06_ASMF_3_2_S_METADONNEES.json", mustJSON(ws.ASMFDeposits))
 	_ = writeEntry("07_AUDIT_TRAIL_CIRCONSCRIT.json", mustJSON(ws.AuditTrail))
+	if ws.EQMS != nil {
+		_ = writeEntry("08_SANAD_EQMS_QUALITE.json", mustJSON(ws.EQMS))
+	}
 
 	manifest := map[string]any{
 		"pack_type":         "SANAD_INSPECTION_READINESS_PACK_V1",

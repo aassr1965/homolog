@@ -79,7 +79,7 @@ func (r *InspectionRoomRepository) ListSessions(ctx context.Context, orgID uuid.
 			s.id, s.organization_id, s.session_code, s.title, s.authority_name,
 			s.inspector_user_id, COALESCE(NULLIF(s.inspector_name, ''), u.first_name || ' ' || u.last_name), COALESCE(u.email, ''),
 			s.allowed_dossier_ids, s.allowed_lot_release_ids,
-			s.include_corporate_agrements, s.include_sops, s.include_asmf_restricted, s.mask_financials,
+			s.include_corporate_agrements, s.include_sops, s.include_asmf_restricted, COALESCE(s.include_eqms, TRUE), s.mask_financials,
 			s.duration_hours, s.starts_at, s.expires_at, s.status,
 			s.created_by, s.revoked_by, s.revoked_at, COALESCE(s.notes, ''),
 			COALESCE(s.last_pack_sha256, ''), s.last_pack_exported_at,
@@ -109,7 +109,7 @@ func (r *InspectionRoomRepository) ListSessions(ctx context.Context, orgID uuid.
 			&s.ID, &s.OrganizationID, &s.SessionCode, &s.Title, &s.AuthorityName,
 			&s.InspectorUserID, &s.InspectorName, &s.InspectorEmail,
 			&s.AllowedDossierIDs, &s.AllowedLotReleaseIDs,
-			&s.IncludeCorporateAgrements, &s.IncludeSOPs, &s.IncludeASMFRestricted, &s.MaskFinancials,
+			&s.IncludeCorporateAgrements, &s.IncludeSOPs, &s.IncludeASMFRestricted, &s.IncludeEQMS, &s.MaskFinancials,
 			&s.DurationHours, &s.StartsAt, &s.ExpiresAt, &s.Status,
 			&s.CreatedBy, &s.RevokedBy, &s.RevokedAt, &s.Notes,
 			&s.LastPackSHA256, &s.LastPackExportedAt,
@@ -130,7 +130,7 @@ func (r *InspectionRoomRepository) GetSessionByID(ctx context.Context, orgID, se
 			s.id, s.organization_id, s.session_code, s.title, s.authority_name,
 			s.inspector_user_id, COALESCE(NULLIF(s.inspector_name, ''), u.first_name || ' ' || u.last_name), COALESCE(u.email, ''),
 			s.allowed_dossier_ids, s.allowed_lot_release_ids,
-			s.include_corporate_agrements, s.include_sops, s.include_asmf_restricted, s.mask_financials,
+			s.include_corporate_agrements, s.include_sops, s.include_asmf_restricted, COALESCE(s.include_eqms, TRUE), s.mask_financials,
 			s.duration_hours, s.starts_at, s.expires_at, s.status,
 			s.created_by, s.revoked_by, s.revoked_at, COALESCE(s.notes, ''),
 			COALESCE(s.last_pack_sha256, ''), s.last_pack_exported_at,
@@ -144,7 +144,7 @@ func (r *InspectionRoomRepository) GetSessionByID(ctx context.Context, orgID, se
 		&s.ID, &s.OrganizationID, &s.SessionCode, &s.Title, &s.AuthorityName,
 		&s.InspectorUserID, &s.InspectorName, &s.InspectorEmail,
 		&s.AllowedDossierIDs, &s.AllowedLotReleaseIDs,
-		&s.IncludeCorporateAgrements, &s.IncludeSOPs, &s.IncludeASMFRestricted, &s.MaskFinancials,
+		&s.IncludeCorporateAgrements, &s.IncludeSOPs, &s.IncludeASMFRestricted, &s.IncludeEQMS, &s.MaskFinancials,
 		&s.DurationHours, &s.StartsAt, &s.ExpiresAt, &s.Status,
 		&s.CreatedBy, &s.RevokedBy, &s.RevokedAt, &s.Notes,
 		&s.LastPackSHA256, &s.LastPackExportedAt,
@@ -209,18 +209,18 @@ func (r *InspectionRoomRepository) CreateSession(ctx context.Context, s *domain.
 		INSERT INTO inspection_room_sessions (
 			id, organization_id, session_code, title, authority_name,
 			inspector_user_id, inspector_name, allowed_dossier_ids, allowed_lot_release_ids,
-			include_corporate_agrements, include_sops, include_asmf_restricted, mask_financials,
+			include_corporate_agrements, include_sops, include_asmf_restricted, include_eqms, mask_financials,
 			duration_hours, starts_at, expires_at, status, created_by, notes, created_at, updated_at
 		) VALUES (
 			$1, $2, $3, $4, $5,
 			$6, $7, $8, $9,
-			$10, $11, $12, $13,
-			$14, $15, $16, $17, $18, $19, $20, $21
+			$10, $11, $12, $13, $14,
+			$15, $16, $17, $18, $19, $20, $21, $22
 		)
 	`,
 		s.ID, s.OrganizationID, s.SessionCode, s.Title, s.AuthorityName,
 		s.InspectorUserID, s.InspectorName, s.AllowedDossierIDs, s.AllowedLotReleaseIDs,
-		s.IncludeCorporateAgrements, s.IncludeSOPs, s.IncludeASMFRestricted, s.MaskFinancials,
+		s.IncludeCorporateAgrements, s.IncludeSOPs, s.IncludeASMFRestricted, s.IncludeEQMS, s.MaskFinancials,
 		s.DurationHours, s.StartsAt, s.ExpiresAt, s.Status, s.CreatedBy, s.Notes, s.CreatedAt, s.UpdatedAt,
 	)
 	if err != nil {
@@ -475,6 +475,201 @@ func (r *InspectionRoomRepository) BuildWorkspace(ctx context.Context, orgID uui
 			}
 			sRows.Close()
 		}
+	}
+
+	// 4bis. Dossier Qualité Sanad eQMS circonscrit aux produits audités + anonymisation Loi 25-11 (Jalon 3.7)
+	if sess.IncludeEQMS {
+		eqmsView := &domain.InspectionRoomEQMSView{
+			Deviations:            []domain.EQMSDeviation{},
+			CAPAs:                 []domain.EQMSCAPA{},
+			ChangeControls:        []domain.EQMSChangeControl{},
+			Audits:                []domain.EQMSAudit{},
+			Complaints:            []domain.EQMSComplaint{},
+			PatientDataAnonymized: true,
+		}
+
+		// Collecte des IDs médicaments & DM des dossiers audités pour filtrage intelligent par périmètre
+		auditedMedIDs := make([]uuid.UUID, 0)
+		auditedDMIDs := make([]uuid.UUID, 0)
+		if len(sess.AllowedDossierIDs) > 0 {
+			pRows, err := r.pool.Query(ctx, `
+				SELECT m.id, dm.id
+				FROM dossiers d
+				LEFT JOIN medicines m ON m.product_id = d.product_id
+				LEFT JOIN medical_devices dm ON dm.product_id = d.product_id
+				WHERE d.organization_id = $1 AND d.id = ANY($2)
+			`, orgID, sess.AllowedDossierIDs)
+			if err == nil {
+				for pRows.Next() {
+					var mID, dmID *uuid.UUID
+					if err := pRows.Scan(&mID, &dmID); err == nil {
+						if mID != nil {
+							auditedMedIDs = append(auditedMedIDs, *mID)
+						}
+						if dmID != nil {
+							auditedDMIDs = append(auditedDMIDs, *dmID)
+						}
+					}
+				}
+				pRows.Close()
+			}
+		}
+
+		// Déviations liées aux produits/DM audités ou transverses
+		devRows, err := r.pool.Query(ctx, `
+			SELECT d.id, d.organization_id, d.deviation_code, d.title, d.category, d.severity, d.status,
+			       d.medicine_id, COALESCE(m.brand_name_fr, ''), d.medical_device_id, COALESCE(dm.commercial_name_fr, ''),
+			       d.batch_number, d.description, d.quarantine_applied, d.impact_assessment, d.seal_hash, d.created_at, d.updated_at
+			FROM eqms_deviations d
+			LEFT JOIN medicines m ON m.id = d.medicine_id
+			LEFT JOIN medical_devices dm ON dm.id = d.medical_device_id
+			WHERE d.organization_id = $1
+			  AND (
+			      (d.medicine_id IS NULL AND d.medical_device_id IS NULL)
+			      OR (cardinality($2::uuid[]) > 0 AND d.medicine_id = ANY($2::uuid[]))
+			      OR (cardinality($3::uuid[]) > 0 AND d.medical_device_id = ANY($3::uuid[]))
+			  )
+			ORDER BY d.created_at DESC
+			LIMIT 100
+		`, orgID, auditedMedIDs, auditedDMIDs)
+		if err == nil {
+			for devRows.Next() {
+				var d domain.EQMSDeviation
+				if err := devRows.Scan(
+					&d.ID, &d.OrganizationID, &d.DeviationCode, &d.Title, &d.Category, &d.Severity, &d.Status,
+					&d.MedicineID, &d.MedicineName, &d.MedicalDeviceID, &d.MedicalDeviceName,
+					&d.BatchNumber, &d.Description, &d.QuarantineApplied, &d.ImpactAssessment, &d.SealHash, &d.CreatedAt, &d.UpdatedAt,
+				); err == nil {
+					eqmsView.Deviations = append(eqmsView.Deviations, d)
+					entityIDsForAudit = append(entityIDsForAudit, d.ID.String())
+				}
+			}
+			devRows.Close()
+		}
+
+		// CAPA & VOE transverses du laboratoire
+		capaRows, err := r.pool.Query(ctx, `
+			SELECT id, organization_id, capa_code, title, capa_type, source_type, status,
+			       voe_verified, voe_result, seal_hash, created_at, updated_at
+			FROM eqms_capas
+			WHERE organization_id = $1
+			ORDER BY created_at DESC
+			LIMIT 100
+		`, orgID)
+		if err == nil {
+			for capaRows.Next() {
+				var c domain.EQMSCAPA
+				if err := capaRows.Scan(
+					&c.ID, &c.OrganizationID, &c.CAPACode, &c.Title, &c.CAPAType, &c.SourceType, &c.Status,
+					&c.VOEVerified, &c.VOEResult, &c.SealHash, &c.CreatedAt, &c.UpdatedAt,
+				); err == nil {
+					eqmsView.CAPAs = append(eqmsView.CAPAs, c)
+					entityIDsForAudit = append(entityIDsForAudit, c.ID.String())
+				}
+			}
+			capaRows.Close()
+		}
+
+		// Change Controls liés aux produits/DM audités ou transverses
+		ccRows, err := r.pool.Query(ctx, `
+			SELECT cc.id, cc.organization_id, cc.cc_code, cc.title, cc.change_domain, cc.priority, cc.status,
+			       cc.ich_q9_risk_score, cc.regulatory_impact, cc.variation_classification,
+			       cc.target_medicine_id, COALESCE(m.brand_name_fr, ''), cc.target_dm_id, COALESCE(dm.commercial_name_fr, ''),
+			       cc.linked_variation_id, cc.anpp_approved, cc.anpp_approval_ref, cc.seal_hash, cc.created_at, cc.updated_at
+			FROM eqms_change_controls cc
+			LEFT JOIN medicines m ON m.id = cc.target_medicine_id
+			LEFT JOIN medical_devices dm ON dm.id = cc.target_dm_id
+			WHERE cc.organization_id = $1
+			  AND (
+			      (cc.target_medicine_id IS NULL AND cc.target_dm_id IS NULL)
+			      OR (cardinality($2::uuid[]) > 0 AND cc.target_medicine_id = ANY($2::uuid[]))
+			      OR (cardinality($3::uuid[]) > 0 AND cc.target_dm_id = ANY($3::uuid[]))
+			  )
+			ORDER BY cc.created_at DESC
+			LIMIT 100
+		`, orgID, auditedMedIDs, auditedDMIDs)
+		if err == nil {
+			for ccRows.Next() {
+				var cc domain.EQMSChangeControl
+				if err := ccRows.Scan(
+					&cc.ID, &cc.OrganizationID, &cc.CCCode, &cc.Title, &cc.ChangeDomain, &cc.Priority, &cc.Status,
+					&cc.ICHQ9RiskScore, &cc.RegulatoryImpact, &cc.VariationClassification,
+					&cc.TargetMedicineID, &cc.TargetMedicineName, &cc.TargetDMID, &cc.TargetDMName,
+					&cc.LinkedVariationID, &cc.ANPPApproved, &cc.ANPPApprovalRef, &cc.SealHash, &cc.CreatedAt, &cc.UpdatedAt,
+				); err == nil {
+					eqmsView.ChangeControls = append(eqmsView.ChangeControls, cc)
+					entityIDsForAudit = append(entityIDsForAudit, cc.ID.String())
+				}
+			}
+			ccRows.Close()
+		}
+
+		// Audits internes & fournisseurs BPF
+		audRows, err := r.pool.Query(ctx, `
+			SELECT id, organization_id, audit_code, title, audit_type, lead_auditor, status, overall_conclusion, planned_date, conducted_date, created_at, updated_at
+			FROM eqms_audits
+			WHERE organization_id = $1
+			ORDER BY created_at DESC
+			LIMIT 50
+		`, orgID)
+		if err == nil {
+			for audRows.Next() {
+				var a domain.EQMSAudit
+				if err := audRows.Scan(
+					&a.ID, &a.OrganizationID, &a.AuditCode, &a.Title, &a.AuditType, &a.LeadAuditor, &a.Status, &a.OverallConclusion, &a.PlannedDate, &a.ConductedDate, &a.CreatedAt, &a.UpdatedAt,
+				); err == nil {
+					eqmsView.Audits = append(eqmsView.Audits, a)
+				}
+			}
+			audRows.Close()
+		}
+
+		// Réclamations qualité circonscrites avec anonymisation Loi 18-07 / Loi 25-11 des déclarants patients
+		compRows, err := r.pool.Query(ctx, `
+			SELECT c.id, c.organization_id, c.complaint_code, c.source_channel, c.reporter_name,
+			       c.medicine_id, COALESCE(m.brand_name_fr, ''), c.medical_device_id, COALESCE(dm.commercial_name_fr, ''),
+			       c.batch_number, c.severity, c.description, c.status, c.escalation_type, c.created_at, c.updated_at
+			FROM eqms_complaints c
+			LEFT JOIN medicines m ON m.id = c.medicine_id
+			LEFT JOIN medical_devices dm ON dm.id = c.medical_device_id
+			WHERE c.organization_id = $1
+			  AND (
+			      (c.medicine_id IS NULL AND c.medical_device_id IS NULL)
+			      OR (cardinality($2::uuid[]) > 0 AND c.medicine_id = ANY($2::uuid[]))
+			      OR (cardinality($3::uuid[]) > 0 AND c.medical_device_id = ANY($3::uuid[]))
+			  )
+			ORDER BY c.created_at DESC
+			LIMIT 100
+		`, orgID, auditedMedIDs, auditedDMIDs)
+		if err == nil {
+			for compRows.Next() {
+				var c domain.EQMSComplaint
+				if err := compRows.Scan(
+					&c.ID, &c.OrganizationID, &c.ComplaintCode, &c.SourceChannel, &c.ReporterName,
+					&c.MedicineID, &c.MedicineName, &c.MedicalDeviceID, &c.MedicalDeviceName,
+					&c.BatchNumber, &c.Severity, &c.Description, &c.Status, &c.EscalationType, &c.CreatedAt, &c.UpdatedAt,
+				); err == nil {
+					if c.SourceChannel == "patient" {
+						c.ReporterName = "[ANONYMISÉ — LOI 25-11]"
+					}
+					eqmsView.Complaints = append(eqmsView.Complaints, c)
+				}
+			}
+			compRows.Close()
+		}
+
+		// Taux de conformité Formations SOP
+		_ = r.pool.QueryRow(ctx, `
+			SELECT COUNT(*), COUNT(*) FILTER (WHERE status = 'lu_atteste')
+			FROM eqms_training_records WHERE organization_id = $1
+		`, orgID).Scan(&eqmsView.TrainingTotal, &eqmsView.TrainingCompleted)
+		if eqmsView.TrainingTotal > 0 {
+			eqmsView.TrainingComplianceRate = float64(eqmsView.TrainingCompleted*100) / float64(eqmsView.TrainingTotal)
+		} else {
+			eqmsView.TrainingComplianceRate = 100.0
+		}
+
+		ws.EQMS = eqmsView
 	}
 
 	// 5. Audit Trail strictement circonscrit aux entités auditées

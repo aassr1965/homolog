@@ -184,7 +184,7 @@ func (h *EQMSHandler) CreateDeviation(w http.ResponseWriter, r *http.Request) {
 	}
 	code := strings.TrimSpace(req.DeviationCode)
 	if code == "" {
-		code = fmt.Sprintf("DEV-%d-%04d", time.Now().Year(), time.Now().Nanosecond()%10000)
+		code = fmt.Sprintf("DEV-%d-%s", time.Now().Year(), strings.ToUpper(uuid.New().String()[:6]))
 	}
 
 	var medID, dmID, siteID *uuid.UUID
@@ -431,7 +431,7 @@ func (h *EQMSHandler) CreateCAPA(w http.ResponseWriter, r *http.Request) {
 	}
 	code := strings.TrimSpace(req.CAPACode)
 	if code == "" {
-		code = fmt.Sprintf("CAPA-%d-%04d", time.Now().Year(), time.Now().Nanosecond()%10000)
+		code = fmt.Sprintf("CAPA-%d-%s", time.Now().Year(), strings.ToUpper(uuid.New().String()[:6]))
 	}
 	var sourceID *uuid.UUID
 	if id, err := uuid.Parse(req.SourceID); err == nil {
@@ -768,7 +768,7 @@ func (h *EQMSHandler) CreateChangeControl(w http.ResponseWriter, r *http.Request
 	}
 	code := strings.TrimSpace(req.CCCode)
 	if code == "" {
-		code = fmt.Sprintf("CC-%d-%04d", time.Now().Year(), time.Now().Nanosecond()%10000)
+		code = fmt.Sprintf("CC-%d-%s", time.Now().Year(), strings.ToUpper(uuid.New().String()[:6]))
 	}
 	var medID, dmID *uuid.UUID
 	if id, err := uuid.Parse(req.TargetMedicineID); err == nil {
@@ -1177,7 +1177,7 @@ func (h *EQMSHandler) CreateAudit(w http.ResponseWriter, r *http.Request) {
 	}
 	code := strings.TrimSpace(req.AuditCode)
 	if code == "" {
-		code = fmt.Sprintf("AUD-%d-%04d", time.Now().Year(), time.Now().Nanosecond()%10000)
+		code = fmt.Sprintf("AUD-%d-%s", time.Now().Year(), strings.ToUpper(uuid.New().String()[:6]))
 	}
 	var siteID *uuid.UUID
 	if id, err := uuid.Parse(req.ManufacturingSiteID); err == nil {
@@ -1235,7 +1235,7 @@ func (h *EQMSHandler) AddAuditFinding(w http.ResponseWriter, r *http.Request) {
 	}
 	code := strings.TrimSpace(req.FindingCode)
 	if code == "" {
-		code = fmt.Sprintf("OBS-%d-%04d", time.Now().Year(), time.Now().Nanosecond()%10000)
+		code = fmt.Sprintf("OBS-%d-%s", time.Now().Year(), strings.ToUpper(uuid.New().String()[:6]))
 	}
 
 	var f domain.EQMSAuditFinding
@@ -1425,7 +1425,7 @@ func (h *EQMSHandler) CreateComplaint(w http.ResponseWriter, r *http.Request) {
 	}
 	code := strings.TrimSpace(req.ComplaintCode)
 	if code == "" {
-		code = fmt.Sprintf("REC-%d-%04d", time.Now().Year(), time.Now().Nanosecond()%10000)
+		code = fmt.Sprintf("REC-%d-%s", time.Now().Year(), strings.ToUpper(uuid.New().String()[:6]))
 	}
 	var medID, dmID *uuid.UUID
 	if id, err := uuid.Parse(req.MedicineID); err == nil {

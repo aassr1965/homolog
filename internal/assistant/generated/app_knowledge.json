@@ -378,13 +378,13 @@
     {
       "key": "app:oq:oq-insp-room-02",
       "source_type": "app_procedure_oq",
-      "title": "Procédure pas-à-pas : Générateur de Pack d'Inspection en 1 Clic — Archive ZIP Scellée SHA-256 (Jalon 2.14) (OQ-INSP-ROOM-02)",
+      "title": "Procédure pas-à-pas : Générateur de Pack d'Inspection en 1 Clic — Archive ZIP Scellée SHA-256 \u0026 Inclusion eQMS (Jalon 2.14 / 3.7) (OQ-INSP-ROOM-02)",
       "legal_reference": "",
       "section_label": "Procédures pas-à-pas",
       "domain_module": "",
       "visibility_scope": "all",
       "required_permissions": [],
-      "content": "Procédure pas-à-pas « Générateur de Pack d'Inspection en 1 Clic — Archive ZIP Scellée SHA-256 (Jalon 2.14) » (OQ-INSP-ROOM-02).\nÉtapes :\n1. Dans la Salle d'Inspection Virtuelle (en PDT ou inspecteur assigné), cliquer sur `📦 Pack 1-Clic` (ou `📦 Pack d'Inspection (1 Clic — ZIP SHA-256)`).\n2. Vérifier le téléchargement immédiat de `Pack_Inspection_\u003cCODE\u003e.zip`, l'en-tête `X-Content-SHA256` et le contenu de l'archive (`00_MANIFEST_SHA256.json`, `01_RESUME_INSPECTION.html`, dossiers CTD/DM, lots DCE, agréments MIPH, SOP en vigueur, métadonnées ASMF et Audit Trail circonscrit).\n3. Vérifier que le hash SHA-256 calculé localement sur le ZIP correspond à `X-Content-SHA256` et à l'entrée `INSPECTION_PACK_EXPORTED` dans l'Audit Trail."
+      "content": "Procédure pas-à-pas « Générateur de Pack d'Inspection en 1 Clic — Archive ZIP Scellée SHA-256 \u0026 Inclusion eQMS (Jalon 2.14 / 3.7) » (OQ-INSP-ROOM-02).\nÉtapes :\n1. Dans la Salle d'Inspection Virtuelle (en PDT ou inspecteur assigné, avec `Inclure Sanad eQMS` coché), cliquer sur `📦 Pack 1-Clic` (ou `📦 Pack d'Inspection (1 Clic — ZIP SHA-256)`).\n2. Vérifier le téléchargement immédiat de `Pack_Inspection_\u003cCODE\u003e.zip`, l'en-tête `X-Content-SHA256` et le contenu de l'archive (`00_MANIFEST_SHA256.json`, `01_RESUME_INSPECTION.html`, dossiers CTD/DM, lots DCE, agréments MIPH, SOP en vigueur, métadonnées ASMF, `07_AUDIT_TRAIL_CIRCONSCRIT.json` et `08_SANAD_EQMS_QUALITE.json` avec anonymisation `[ANONYMISÉ — LOI 25-11]` sur les réclamations patients).\n3. Vérifier que le hash SHA-256 calculé localement sur le ZIP correspond à `X-Content-SHA256` et à l'entrée `INSPECTION_PACK_EXPORTED` dans l'Audit Trail, et que l'export réversible `.sanad` inclut également les 8 tables `eqms_*`."
     },
     {
       "key": "app:oq:oq-onboard-01",

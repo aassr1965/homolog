@@ -185,6 +185,8 @@
             html += '<label style="display:flex; align-items:center; gap:6px; padding:2px 0; cursor:pointer;"><input type="checkbox" id="ir-inc-corp" checked> <span>Inclure Agréments MIPH</span></label>';
             html += '<label style="display:flex; align-items:center; gap:6px; padding:2px 0; cursor:pointer;"><input type="checkbox" id="ir-inc-sops" checked> <span>Inclure SOP Qualité en vigueur</span></label>';
             html += '<label style="display:flex; align-items:center; gap:6px; padding:2px 0; cursor:pointer;"><input type="checkbox" id="ir-inc-asmf" checked> <span>Inclure Parties Fermées ASMF 3.2.S</span></label>';
+            const eqmsCheckedAttr = (window.tenantFeatures && window.tenantFeatures.eqms_enabled === false) ? '' : ' checked';
+            html += '<label style="display:flex; align-items:center; gap:6px; padding:2px 0; cursor:pointer;"><input type="checkbox" id="ir-inc-eqms"' + eqmsCheckedAttr + '> <span>Inclure Sanad eQMS Qualité BPF (circonscrit · Loi 25-11)</span></label>';
             state.lots.slice(0, 15).forEach(function (l) {
                 html += '<label style="display:flex; align-items:center; gap:6px; padding:2px 0; cursor:pointer;"><input type="checkbox" class="ir-lot-chk" value="' + esc(l.id) + '"> <span>Lot ' + esc(l.lot_number) + ' — ' + esc(l.commercial_name) + '</span></label>';
             });
@@ -277,6 +279,31 @@
             html += '</tbody></table></div>';
         }
 
+        // Dossier Qualité Sanad eQMS circonscrit (Jalon 3.7 · Lecture seule + Anonymisation Loi 25-11)
+        if (ws.eqms) {
+            var eq = ws.eqms;
+            html += '<h4 style="margin:12px 0 6px; font-size:13px;">✅ Dossier Qualité Sanad eQMS (Lecture Seule · Déclarants Patients Anonymisés Loi 25-11)</h4>';
+            html += '<div class="mf-kpi-grid" style="gap:8px; margin-bottom:10px;">';
+            html += '<div style="padding:8px 10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-app);"><div style="font-size:11px; color:var(--text-muted);">Déviations BPF</div><div style="font-size:16px; font-weight:800;">' + (eq.deviations || []).length + '</div></div>';
+            html += '<div style="padding:8px 10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-app);"><div style="font-size:11px; color:var(--text-muted);">Plans CAPA &amp; VOE</div><div style="font-size:16px; font-weight:800;">' + (eq.capas || []).length + '</div></div>';
+            html += '<div style="padding:8px 10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-app);"><div style="font-size:11px; color:var(--text-muted);">Change Controls / Audits</div><div style="font-size:16px; font-weight:800;">' + (eq.change_controls || []).length + ' / ' + (eq.audits || []).length + '</div></div>';
+            html += '<div style="padding:8px 10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-app);"><div style="font-size:11px; color:var(--text-muted);">Formations SOP / Réclamations</div><div style="font-size:16px; font-weight:800;">' + Math.round(eq.training_compliance_rate || 0) + '% · ' + (eq.complaints || []).length + ' récl.</div></div>';
+            html += '</div>';
+            if ((eq.deviations || []).length > 0 || (eq.capas || []).length > 0 || (eq.complaints || []).length > 0) {
+                html += '<div class="table-scroll-x"><table style="width:100%; border-collapse:collapse; font-size:11.5px; margin-bottom:10px;"><thead><tr style="border-bottom:1px solid var(--border-color); text-align:left;"><th style="padding:5px;">Type</th><th style="padding:5px;">Code</th><th style="padding:5px;">Intitulé / Objet</th><th style="padding:5px;">Statut / Sceau</th></tr></thead><tbody>';
+                (eq.deviations || []).slice(0, 10).forEach(function (d) {
+                    html += '<tr style="border-bottom:1px solid var(--border-color);"><td style="padding:5px;">⚠️ Déviation</td><td style="padding:5px;"><strong>' + esc(d.deviation_code) + '</strong></td><td style="padding:5px;">' + esc(d.title) + '</td><td style="padding:5px;">' + esc(d.status) + (d.seal_hash ? ' · 🔒 SHA-256' : '') + '</td></tr>';
+                });
+                (eq.capas || []).slice(0, 10).forEach(function (c) {
+                    html += '<tr style="border-bottom:1px solid var(--border-color);"><td style="padding:5px;">🛠️ CAPA</td><td style="padding:5px;"><strong>' + esc(c.capa_code) + '</strong></td><td style="padding:5px;">' + esc(c.title) + '</td><td style="padding:5px;">' + esc(c.status) + (c.voe_verified ? ' · ✅ VOE' : '') + '</td></tr>';
+                });
+                (eq.complaints || []).slice(0, 10).forEach(function (r) {
+                    html += '<tr style="border-bottom:1px solid var(--border-color);"><td style="padding:5px;">📢 Réclamation</td><td style="padding:5px;"><strong>' + esc(r.complaint_code) + '</strong></td><td style="padding:5px;">' + esc(r.description) + ' (' + esc(r.reporter_name || r.source_channel) + ')</td><td style="padding:5px;">' + esc(r.status) + '</td></tr>';
+                });
+                html += '</tbody></table></div>';
+            }
+        }
+
         // Audit Trail circonscrit
         html += '<h4 style="margin:12px 0 6px; font-size:13px;">🛡️ Audit Trail SHA-256 circonscrit (' + (ws.audit_trail || []).length + ' entrées)</h4>';
         html += '<div class="table-scroll-x"><table style="width:100%; border-collapse:collapse; font-size:11.5px;"><thead><tr style="border-bottom:1px solid var(--border-color); text-align:left;"><th style="padding:5px;">Date UTC</th><th style="padding:5px;">Action</th><th style="padding:5px;">Acteur</th><th style="padding:5px;">Hash SHA-256</th></tr></thead><tbody>';
@@ -306,7 +333,8 @@
                     allowed_lot_release_ids: lotIDs,
                     include_corporate_agrements: !!document.getElementById('ir-inc-corp').checked,
                     include_sops: !!document.getElementById('ir-inc-sops').checked,
-                    include_asmf_restricted: !!document.getElementById('ir-inc-asmf').checked
+                    include_asmf_restricted: !!document.getElementById('ir-inc-asmf').checked,
+                    include_eqms: !!(document.getElementById('ir-inc-eqms') && document.getElementById('ir-inc-eqms').checked)
                 };
                 try {
                     await apiJson('/api/v1/inspection-room/sessions', {

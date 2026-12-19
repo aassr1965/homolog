@@ -22,6 +22,7 @@ type InspectionRoomSession struct {
 	IncludeCorporateAgrements bool        `json:"include_corporate_agrements"`
 	IncludeSOPs               bool        `json:"include_sops"`
 	IncludeASMFRestricted     bool        `json:"include_asmf_restricted"`
+	IncludeEQMS               bool        `json:"include_eqms"`
 	MaskFinancials            bool        `json:"mask_financials"`
 	DurationHours             int         `json:"duration_hours"`
 	StartsAt                  time.Time   `json:"starts_at"`
@@ -125,6 +126,19 @@ type InspectionRoomAuditEntry struct {
 	CreatedAt  time.Time `json:"created_at"`
 }
 
+// InspectionRoomEQMSView regroupe le dossier Qualité Sanad eQMS circonscrit pour l'inspecteur (avec anonymisation Loi 25-11)
+type InspectionRoomEQMSView struct {
+	Deviations             []EQMSDeviation     `json:"deviations"`
+	CAPAs                  []EQMSCAPA          `json:"capas"`
+	ChangeControls         []EQMSChangeControl `json:"change_controls"`
+	Audits                 []EQMSAudit         `json:"audits"`
+	Complaints             []EQMSComplaint     `json:"complaints"`
+	TrainingTotal          int                 `json:"training_total"`
+	TrainingCompleted      int                 `json:"training_completed"`
+	TrainingComplianceRate float64             `json:"training_compliance_rate"`
+	PatientDataAnonymized  bool                `json:"patient_data_anonymized"`
+}
+
 // InspectionRoomWorkspace regroupe la vue complète, cloisonnée et lecture seule de la Salle d'Inspection Virtuelle
 type InspectionRoomWorkspace struct {
 	Session       InspectionRoomSession         `json:"session"`
@@ -135,6 +149,7 @@ type InspectionRoomWorkspace struct {
 	AgrementsMIPH []InspectionRoomCorporateView `json:"agrements_miph"`
 	SOPs          []InspectionRoomSOPView       `json:"sops"`
 	ASMFDeposits  []ASMFRestrictedDeposit       `json:"asmf_deposits"`
+	EQMS          *InspectionRoomEQMSView       `json:"eqms,omitempty"`
 	AuditTrail    []InspectionRoomAuditEntry    `json:"audit_trail"`
 }
 

@@ -1,12 +1,14 @@
 package api
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -363,5 +365,89 @@ func TestEQMSAPI_FullWorkflow_SoD_VOE_VariationsBridge(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &ov)
 	if ov.CCLinkedToVariations != 1 {
 		t.Fatalf("attendu cc_linked_to_variations=1, obtenu %d", ov.CCLinkedToVariations)
+	}
+
+	// 8. Salle d'Inspection Virtuelle + Pack 1-Clic ZIP avec Sanad eQMS & Anonymisation Loi 25-11
+	inspUserID := uuid.New()
+	_, err = db.Pool.Exec(ctx, `
+		INSERT INTO users (id, organization_id, email, password_hash, first_name, last_name, role, is_active)
+		VALUES ($1, $2, $3, 'hash', 'Inspecteur', 'ANPP', $4, TRUE)
+	`, inspUserID, testOrgID, "insp."+orgSlug+"@anpp.dz", string(domain.RoleAuditeurInspecteur))
+	if err != nil {
+		t.Fatalf("échec création inspecteur: %v", err)
+	}
+	defer func() {
+		_, _ = db.Pool.Exec(ctx, `DELETE FROM inspection_room_sessions WHERE organization_id = $1`, testOrgID)
+	}()
+
+	// Réclamation patient contenant un nom nominatif qui DOIT être anonymisé dans la Salle d'Inspection
+	patCompPayload := []byte(`{"source_channel":"patient","reporter_name":"Ahmed Benali","severity":"mineure","description":"Boîte abîmée"}`)
+	rec = httptest.NewRecorder()
+	rAQ.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/complaints", bytes.NewReader(patCompPayload)))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("CreateComplaint patient attendu 201, obtenu %d", rec.Code)
+	}
+
+	inspRepo := repository.NewInspectionRoomRepository(db.Pool)
+	inspHandler := NewInspectionRoomHandler(inspRepo, auditSvc)
+	irRouter := chi.NewRouter()
+	irRouter.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			next.ServeHTTP(w, req.WithContext(context.WithValue(req.Context(), UserContextKey, dtUser)))
+		})
+	})
+	irRouter.Post("/api/v1/inspection-room/sessions", inspHandler.CreateSession)
+	irRouter.Get("/api/v1/inspection-room/sessions/{id}/workspace", inspHandler.GetWorkspace)
+	irRouter.Get("/api/v1/inspection-room/sessions/{id}/export-pack", inspHandler.ExportInspectionPack)
+
+	sessPayload, _ := json.Marshal(map[string]any{
+		"title":             "Inspection ANPP + eQMS",
+		"inspector_user_id": inspUserID.String(),
+		"include_eqms":      true,
+		"duration_hours":    48,
+	})
+	rec = httptest.NewRecorder()
+	irRouter.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/inspection-room/sessions", bytes.NewReader(sessPayload)))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("CreateSession inspection attendu 201, obtenu %d: %s", rec.Code, rec.Body.String())
+	}
+	var sess domain.InspectionRoomSession
+	_ = json.Unmarshal(rec.Body.Bytes(), &sess)
+	if !sess.IncludeEQMS {
+		t.Fatalf("attendu session.include_eqms=true, body=%s", rec.Body.String())
+	}
+
+	// Workspace : vérifie la présence d'eQMS et l'anonymisation Loi 25-11 du patient
+	rec = httptest.NewRecorder()
+	irRouter.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/inspection-room/sessions/"+sess.ID.String()+"/workspace", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GetWorkspace attendu 200, obtenu %d: %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "Ahmed Benali") {
+		t.Fatalf("FUITE LOI 25-11 : le nom du patient 'Ahmed Benali' ne doit jamais apparaître dans la Salle d'Inspection")
+	}
+	if !strings.Contains(rec.Body.String(), "[ANONYMISÉ — LOI 25-11]") {
+		t.Fatalf("attendu le marqueur d'anonymisation '[ANONYMISÉ — LOI 25-11]' dans le workspace inspection")
+	}
+
+	// Export Pack 1-Clic ZIP : vérifie l'inclusion de 08_SANAD_EQMS_QUALITE.json
+	rec = httptest.NewRecorder()
+	irRouter.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/inspection-room/sessions/"+sess.ID.String()+"/export-pack", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ExportInspectionPack attendu 200, obtenu %d", rec.Code)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(rec.Body.Bytes()), int64(rec.Body.Len()))
+	if err != nil {
+		t.Fatalf("ZIP invalide: %v", err)
+	}
+	foundEQMSJSON := false
+	for _, f := range zr.File {
+		if f.Name == "08_SANAD_EQMS_QUALITE.json" {
+			foundEQMSJSON = true
+			break
+		}
+	}
+	if !foundEQMSJSON {
+		t.Fatalf("fichier 08_SANAD_EQMS_QUALITE.json manquant dans le Pack d'Inspection 1-Clic ZIP")
 	}
 }

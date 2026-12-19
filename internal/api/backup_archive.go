@@ -507,6 +507,46 @@ func (h *SystemHandler) dumpTablesData(ctx context.Context, orgID uuid.UUID) (ma
 			hasOrgParam: true,
 		},
 		{
+			table:       "eqms_deviations",
+			query:       "SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM eqms_deviations WHERE organization_id = $1) t",
+			hasOrgParam: true,
+		},
+		{
+			table:       "eqms_capas",
+			query:       "SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM eqms_capas WHERE organization_id = $1) t",
+			hasOrgParam: true,
+		},
+		{
+			table:       "eqms_capa_actions",
+			query:       "SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM eqms_capa_actions WHERE organization_id = $1) t",
+			hasOrgParam: true,
+		},
+		{
+			table:       "eqms_change_controls",
+			query:       "SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM eqms_change_controls WHERE organization_id = $1) t",
+			hasOrgParam: true,
+		},
+		{
+			table:       "eqms_audits",
+			query:       "SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM eqms_audits WHERE organization_id = $1) t",
+			hasOrgParam: true,
+		},
+		{
+			table:       "eqms_audit_findings",
+			query:       "SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM eqms_audit_findings WHERE organization_id = $1) t",
+			hasOrgParam: true,
+		},
+		{
+			table:       "eqms_complaints",
+			query:       "SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM eqms_complaints WHERE organization_id = $1) t",
+			hasOrgParam: true,
+		},
+		{
+			table:       "eqms_training_records",
+			query:       "SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM eqms_training_records WHERE organization_id = $1) t",
+			hasOrgParam: true,
+		},
+		{
 			table:       "audit_logs",
 			query:       "SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM audit_logs WHERE organization_id = $1) t",
 			hasOrgParam: true,
@@ -605,6 +645,14 @@ func (h *SystemHandler) restoreTablesData(ctx context.Context, dataFiles map[str
 		"anpp_payment_slips",
 		"regulatory_watch_items",
 		"anpp_deposit_appointments",
+		"eqms_deviations",
+		"eqms_capas",
+		"eqms_capa_actions",
+		"eqms_change_controls",
+		"eqms_audits",
+		"eqms_audit_findings",
+		"eqms_complaints",
+		"eqms_training_records",
 		"audit_logs",
 	}
 
