@@ -57,6 +57,39 @@
       "content": "Procédure pas-à-pas « Transferts Analytiques Locaux (Note 60-2026) \u0026 Stabilité DM/DMDIV (Note 62-2026) » (OQ-2026-05).\nÉtapes :\n1. Vérifier `3.2.R.2.TA` `[E]` sur un dossier CTD Fabrication Locale (`NF`/`MF`) et `DCE-09` dans la checklist 1er lot DCE.\n2. Vérifier `DM.T.4` `[E]` (*Études de stabilité DM/DMDIV temps réel, accélérée, après ouverture \u0026 transport*) sur un dossier DM."
     },
     {
+      "key": "app:oq:oq-ai-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Copilote IA Réglementaire — Gating Commercial `ai_assistant_enabled` \u0026 Souveraineté Loi 18-07 (Jalon 3.1) (OQ-AI-01)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "super_admin",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Copilote IA Réglementaire — Gating Commercial `ai_assistant_enabled` \u0026 Souveraineté Loi 18-07 (Jalon 3.1) » (OQ-AI-01).\nÉtapes :\n1. Sur un tenant avec `ai_assistant_enabled = false`, vérifier le masquage du bouton `✨ Copilote IA` dans la barre d'outils et le retour `HTTP 403` sur [appel API interne].\n2. Activer l'option `Assistant IA` dans la Console Super-Admin, ouvrir `✨ Copilote IA` → onglet `🛡️ Souveraineté` : vérifier que seul le PDT ou l'Admin Labo peut modifier la politique (`HTTP 403` pour un rédacteur), que le mode `Souverain Strict` est actif par défaut et que toute modification est tracée (`AI_COPILOT_SETTINGS_UPDATED`)."
+    },
+    {
+      "key": "app:oq:oq-ai-02",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Copilote IA Réglementaire — Rédaction CTD/DM, Générateur SOP BPF (7 sections) \u0026 Sauvegarde GED « Human-in-the-Loop » (Jalon 3.1) (OQ-AI-02)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Copilote IA Réglementaire — Rédaction CTD/DM, Générateur SOP BPF (7 sections) \u0026 Sauvegarde GED « Human-in-the-Loop » (Jalon 3.1) » (OQ-AI-02).\nÉtapes :\n1. Dans `✨ Copilote IA` → `✍️ Rédaction CTD / DM`, sélectionner un dossier/médicament et la rubrique `3.2.P.2`, cliquer sur `✨ Générer Draft v0.1` : vérifier la présence obligatoire du bandeau **`Draft v0.1 - Suggestion IA`**, de l'empreinte `prompt_hash` SHA-256 et de l'entrée Audit Trail `AI_COPILOT_DRAFT_GENERATED`.\n2. Dans `📋 Générateur SOP BPF`, générer une SOP `Déviations \u0026 CAPA`, vérifier la présence des 7 sections BPF/GAMP 5 puis cliquer sur `💾 Enregistrer en GED (Brouillon v0.1)` : vérifier que le document créé en GED (`02_Systeme_Qualite_SOP`) est **strictement au statut `brouillon`** (aucune auto-approbation)."
+    },
+    {
+      "key": "app:oq:oq-ai-03",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Copilote IA Réglementaire — Audit de Cohérence Multi-Rubriques \u0026 Traduction Médicale FR ↔ AR (Jalon 3.1) (OQ-AI-03)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Copilote IA Réglementaire — Audit de Cohérence Multi-Rubriques \u0026 Traduction Médicale FR ↔ AR (Jalon 3.1) » (OQ-AI-03).\nÉtapes :\n1. Dans `🔍 Audit Cohérence`, sélectionner un dossier CTD et lancer l'analyse : vérifier le calcul du score de préparation (0–100), la détection des pièces obligatoires manquantes, des certificats BPF expirés et des écarts de parité FR↔AR.\n2. Dans `🌐 Traduction FR↔AR`, filtrer le glossaire pharmaceutique officiel et traduire un extrait de Notice `1.P.2` (`FR → AR`) : vérifier l'alignement terminologique ANPP et l'enregistrement dans `📜 Historique ALCOA+`."
+    },
+    {
       "key": "app:oq:oq-asmf-01",
       "source_type": "app_procedure_oq",
       "title": "Procédure pas-à-pas : Portail Extranet Fournisseur API — Dépôt Boîte Noire Partie Fermée ASMF 3.2.S (Jalon 2.5) (OQ-ASMF-01)",

@@ -496,6 +496,7 @@
                 <button class="btn-pill" id="tb-btn-export" onclick="simulateExportZip()">📦 Exporter Dossier CTD (ZIP)</button>
                 <button class="btn-pill" id="tb-btn-extranet-asmf" onclick="openExtranetASMFModal()" title="Espace Consultants Externes, Coffre ASMF 3.2.S (Boîte Noire) &amp; Accords Qualité QTA">🔐 Extranet / ASMF / QTA</button>
                 <button class="btn-pill" id="tb-btn-inspection-room" onclick="openInspectionRoomModal()" title="Salle d'Inspection Virtuelle &amp; Mode Inspection ANPP (48h + Pack 1-Clic SHA-256)">🏛️ Salle d'Inspection</button>
+                <button class="btn-pill" id="tb-btn-ai-copilot" onclick="openCopilotModal('draft')" title="Copilote IA Réglementaire (Option Commerciale Jalon 3.1 : Rédaction CTD/DM, SOP BPF, Audit Cohérence &amp; Traduction FR↔AR)">✨ Copilote IA</button>
                 <button class="btn-pill" id="tb-btn-reg-pkg" onclick="openRegPackagesModal()" title="Mises à Jour Réglementaires Hors-Ligne (.pkg Signés Ed25519 + Diff)">📦 Mises à jour .pkg</button>
                 <button class="btn-pill" onclick="openAuditModal()">🛡️ Audit Trail</button>
                 <button class="btn-pill" onclick="togglePreviewPane()" title="Afficher/Masquer le volet d'aperçu (Alt+P)">
@@ -5734,6 +5735,26 @@
         </div>
     </div>
 
+    <!-- Modal Jalon 3.1 : Copilote IA Réglementaire (Option Commerciale, Déplaçable & Redimensionnable, Mobile-First) -->
+    <div class="modal-overlay" id="modal-ai-copilot" onclick="if(event.target === this) closeModal('modal-ai-copilot')">
+        <div class="modal" style="max-width:980px; width:96%; max-height:90dvh; display:flex; flex-direction:column;">
+            <div class="modal-header" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; border-bottom:2px solid #7c3aed; background:rgba(124,58,237,0.06);">
+                <span style="font-weight:800; font-size:14px;">✨ Copilote IA Réglementaire</span>
+                <span id="copilot-mode-badge" style="font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:10px; background:#fef3c7; color:#92400e;">🔒 Souverain Local</span>
+                <button class="close-btn" style="margin-left:auto;" onclick="closeModal('modal-ai-copilot')">✕</button>
+            </div>
+            <div id="copilot-tabs" style="display:flex; gap:6px; padding:8px 14px; border-bottom:1px solid var(--border-color); flex-wrap:wrap; background:var(--bg-surface);">
+                <button type="button" class="btn-pill btn-primary" data-tab="draft" onclick="switchCopilotTab('draft')">✍️ Rédaction CTD / DM</button>
+                <button type="button" class="btn-pill" data-tab="sop" onclick="switchCopilotTab('sop')">📋 Générateur SOP BPF</button>
+                <button type="button" class="btn-pill" data-tab="audit" onclick="switchCopilotTab('audit')">🔍 Audit Cohérence</button>
+                <button type="button" class="btn-pill" data-tab="translate" onclick="switchCopilotTab('translate')">🌐 Traduction FR↔AR</button>
+                <button type="button" class="btn-pill" data-tab="history" onclick="switchCopilotTab('history')">📜 Historique ALCOA+</button>
+                <button type="button" class="btn-pill" data-tab="governance" onclick="switchCopilotTab('governance')">🛡️ Souveraineté</button>
+            </div>
+            <div class="modal-body" id="copilot-body" style="padding:14px; overflow-y:auto; flex:1;"></div>
+        </div>
+    </div>
+
     <!-- Scripts applicatifs modulaires (Zéro dépendance externe) -->
     <script src="/js/app.js?v=2026.12.12.1"></script>
     <script src="/js/auth.js?v=2026.12.02.1"></script>
@@ -5762,6 +5783,7 @@
     <script src="/js/inspection_room.js?v=2026.12.19.1"></script>
     <script src="/js/reg_packages.js?v=2026.12.17.1"></script>
     <script src="/js/eqms.js?v=2026.12.19.6"></script>
+    <script src="/js/copilot.js?v=2026.12.19.1"></script>
     <script src="/js/assistant.js?v=2026.12.15.4"></script>
 </body>
 </html>
