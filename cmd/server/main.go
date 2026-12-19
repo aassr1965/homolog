@@ -355,7 +355,7 @@ func main() {
 		AllowCredentials: true,
 		MaxAge:           300,
 	}))
-	r.Use(api.CSRFOriginGuard)
+	r.Use(api.NewCSRFOriginGuard(corsOrigins))
 
 	// Portail SPA SANAD Pharma à la racine "/", Application GxP sous "/app" et Sas Démo dédié sous "/demo"
 	r.Get("/", api.ServePortalOrRedirect(cfg, gateHandler))

@@ -67,6 +67,40 @@ func TestP1_CSRFOriginGuard(t *testing.T) {
 			t.Fatalf("expected 200 on POST without Origin, got %d", rr.Code)
 		}
 	})
+
+	t.Run("POST from configured CORS origin is allowed even cross-site", func(t *testing.T) {
+		corsGuard := NewCSRFOriginGuard([]string{"https://pharma.dzairdev.com", "http://localhost:*"})(next)
+
+		req := httptest.NewRequest(http.MethodPost, "https://homolog.dz/api/v1/dossiers", nil)
+		req.Host = "homolog.dz"
+		req.Header.Set("Origin", "https://pharma.dzairdev.com")
+		req.Header.Set("Sec-Fetch-Site", "cross-site")
+		rr := httptest.NewRecorder()
+		corsGuard.ServeHTTP(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("expected 200 for allowlisted CORS origin, got %d", rr.Code)
+		}
+
+		reqLocal := httptest.NewRequest(http.MethodPost, "https://homolog.dz/api/v1/dossiers", nil)
+		reqLocal.Host = "homolog.dz"
+		reqLocal.Header.Set("Origin", "http://localhost:8080")
+		reqLocal.Header.Set("Sec-Fetch-Site", "cross-site")
+		rrLocal := httptest.NewRecorder()
+		corsGuard.ServeHTTP(rrLocal, reqLocal)
+		if rrLocal.Code != http.StatusOK {
+			t.Fatalf("expected 200 for allowlisted localhost:* origin, got %d", rrLocal.Code)
+		}
+
+		reqEvil := httptest.NewRequest(http.MethodPost, "https://homolog.dz/api/v1/dossiers", nil)
+		reqEvil.Host = "homolog.dz"
+		reqEvil.Header.Set("Origin", "https://evil.example.com")
+		reqEvil.Header.Set("Sec-Fetch-Site", "cross-site")
+		rrEvil := httptest.NewRecorder()
+		corsGuard.ServeHTTP(rrEvil, reqEvil)
+		if rrEvil.Code != http.StatusForbidden {
+			t.Fatalf("expected 403 for untrusted cross-site origin, got %d", rrEvil.Code)
+		}
+	})
 }
 
 func TestP1_IPRateLimiter(t *testing.T) {

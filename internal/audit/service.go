@@ -276,7 +276,7 @@ func (s *Service) VerifyChain(ctx context.Context, orgID uuid.UUID) (*ChainVerif
 			if res.FirstBrokenID == 0 {
 				res.FirstBrokenID = id
 			}
-		} else if res.TotalEntries > 1 && prevHash != "" {
+		} else if res.TotalEntries > 1 {
 			if prevHash != expectedPrev {
 				res.Valid = false
 				res.BrokenLinks++
