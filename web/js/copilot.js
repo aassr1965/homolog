@@ -119,11 +119,39 @@ function renderCopilotTab() {
     }
 }
 
+function formatCopilotDossierLabel(d) {
+    const st = window._copilotState;
+    const code = d.dossier_code || d.internal_reference || d.reference_code || (d.id ? d.id.slice(0, 8) : 'Dossier');
+    const proc = d.procedure_code || d.procedure_type || d.product_type || 'CTD';
+    let prod = d.product_name || '';
+    if (!prod && d.medicine_id) {
+        const m = (st.medicines || []).find(x => x.id === d.medicine_id);
+        if (m) prod = m.brand_name_fr || m.dci_fr || '';
+    }
+    if (!prod && d.medical_device_id) {
+        const dm = (st.dms || []).find(x => x.id === d.medical_device_id);
+        if (dm) prod = dm.commercial_name_fr || '';
+    }
+    return code + ' — ' + proc + (prod ? ' · ' + prod : '');
+}
+
+function formatCopilotMedicineLabel(m) {
+    const name = m.brand_name_fr || m.dci_fr || m.id;
+    const extra = [m.dosage_fr || m.strength, m.pharmaceutical_form_fr].filter(Boolean).join(' · ');
+    return extra ? `${name} (${extra})` : name;
+}
+
+function formatCopilotDMLabel(d) {
+    const name = d.commercial_name_fr || d.id;
+    const cls = d.dm_class || d.risk_class || '';
+    return cls ? `${name} (Classe ${cls})` : name;
+}
+
 function renderCopilotDraftUI(body) {
     const st = window._copilotState;
-    const dosOpts = st.dossiers.map(d => `<option value="${escCopilot(d.id)}">${escCopilot(d.reference_code || d.id)} — ${escCopilot(d.procedure_type || 'CTD')}</option>`).join('');
-    const medOpts = st.medicines.map(m => `<option value="${escCopilot(m.id)}">${escCopilot(m.brand_name_fr || m.dci_fr || m.id)} (${escCopilot(m.strength || '')})</option>`).join('');
-    const dmOpts = st.dms.map(d => `<option value="${escCopilot(d.id)}">${escCopilot(d.commercial_name_fr || d.id)} (${escCopilot(d.risk_class || 'DM')})</option>`).join('');
+    const dosOpts = st.dossiers.map(d => `<option value="${escCopilot(d.id)}">${escCopilot(formatCopilotDossierLabel(d))}</option>`).join('');
+    const medOpts = st.medicines.map(m => `<option value="${escCopilot(m.id)}">${escCopilot(formatCopilotMedicineLabel(m))}</option>`).join('');
+    const dmOpts = st.dms.map(d => `<option value="${escCopilot(d.id)}">${escCopilot(formatCopilotDMLabel(d))}</option>`).join('');
 
     body.innerHTML = `
         <div class="mf-grid-2" style="gap:12px;">
@@ -291,8 +319,8 @@ async function submitCopilotSOP() {
 
 function renderCopilotAuditUI(body) {
     const st = window._copilotState;
-    const dosOpts = st.dossiers.map(d => `<option value="${escCopilot(d.id)}">${escCopilot(d.reference_code || d.id)} — ${escCopilot(d.procedure_type || 'CTD')}</option>`).join('');
-    const dmOpts = st.dms.map(d => `<option value="${escCopilot(d.id)}">${escCopilot(d.commercial_name_fr || d.id)} (${escCopilot(d.risk_class || 'DM')})</option>`).join('');
+    const dosOpts = st.dossiers.map(d => `<option value="${escCopilot(d.id)}">${escCopilot(formatCopilotDossierLabel(d))}</option>`).join('');
+    const dmOpts = st.dms.map(d => `<option value="${escCopilot(d.id)}">${escCopilot(formatCopilotDMLabel(d))}</option>`).join('');
     body.innerHTML = `
         <div class="mf-grid-2" style="gap:12px;">
             <div>

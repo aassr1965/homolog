@@ -409,11 +409,11 @@ func (h *CopilotHandler) GenerateDraft(w http.ResponseWriter, r *http.Request) {
 
 	if id, err := uuid.Parse(strings.TrimSpace(req.DossierID)); err == nil {
 		var dRef, dProc, dStatus string
-		var medID *uuid.UUID
+		var medID, dmID *uuid.UUID
 		if err := h.pool.QueryRow(r.Context(), `
-			SELECT COALESCE(reference_code,''), COALESCE(procedure_type,''), COALESCE(status,''), medicine_id
-			FROM anpp_dossiers WHERE id = $1 AND organization_id = $2
-		`, id, user.OrganizationID).Scan(&dRef, &dProc, &dStatus, &medID); err == nil {
+			SELECT COALESCE(dossier_code,''), COALESCE(procedure_code,''), COALESCE(status,''), medicine_id, medical_device_id
+			FROM dossiers WHERE id = $1 AND organization_id = $2
+		`, id, user.OrganizationID).Scan(&dRef, &dProc, &dStatus, &medID, &dmID); err == nil {
 			entityType = "dossier"
 			entityID = &id
 			productFacts["dossier_ref"] = dRef
@@ -422,6 +422,9 @@ func (h *CopilotHandler) GenerateDraft(w http.ResponseWriter, r *http.Request) {
 			if medID != nil && req.MedicineID == "" {
 				req.MedicineID = medID.String()
 			}
+			if dmID != nil && req.MedicalDeviceID == "" {
+				req.MedicalDeviceID = dmID.String()
+			}
 		}
 	}
 
@@ -429,8 +432,8 @@ func (h *CopilotHandler) GenerateDraft(w http.ResponseWriter, r *http.Request) {
 		var brand, dci, form, strength, route, atc, origin, storageCond string
 		var shelfMonths *int
 		if err := h.pool.QueryRow(r.Context(), `
-			SELECT COALESCE(brand_name_fr,''), COALESCE(dci_fr,''), COALESCE(dosage_form_fr,''),
-			       COALESCE(strength,''), COALESCE(route_of_administration_fr,''), COALESCE(atc_code,''),
+			SELECT COALESCE(brand_name_fr,''), COALESCE(dci_fr,''), COALESCE(pharmaceutical_form_fr,''),
+			       COALESCE(dosage_fr,''), COALESCE(administration_route_fr,''), COALESCE(atc_code,''),
 			       COALESCE(origin_type,''), COALESCE(storage_conditions_fr,''), shelf_life_months
 			FROM medicines WHERE id = $1 AND organization_id = $2
 		`, id, user.OrganizationID).Scan(&brand, &dci, &form, &strength, &route, &atc, &origin, &storageCond, &shelfMonths); err == nil {
@@ -453,19 +456,19 @@ func (h *CopilotHandler) GenerateDraft(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if id, err := uuid.Parse(strings.TrimSpace(req.MedicalDeviceID)); err == nil {
-		var name, ref, riskClass, manuf string
+		var name, ref, riskClass, intendedUse string
 		var sterile bool
 		if err := h.pool.QueryRow(r.Context(), `
-			SELECT COALESCE(commercial_name_fr,''), COALESCE(manufacturer_reference,''), COALESCE(risk_class,''),
-			       COALESCE(manufacturer_name,''), COALESCE(is_sterile, false)
+			SELECT COALESCE(commercial_name_fr,''), COALESCE(manufacturer_reference,''), COALESCE(dm_class,''),
+			       COALESCE(intended_use_fr,''), COALESCE(is_sterile, false)
 			FROM medical_devices WHERE id = $1 AND organization_id = $2
-		`, id, user.OrganizationID).Scan(&name, &ref, &riskClass, &manuf, &sterile); err == nil {
+		`, id, user.OrganizationID).Scan(&name, &ref, &riskClass, &intendedUse, &sterile); err == nil {
 			entityType = "medical_device"
 			entityID = &id
 			productFacts["dm_name"] = name
 			productFacts["dm_ref"] = ref
 			productFacts["dm_class"] = riskClass
-			productFacts["dm_manufacturer"] = manuf
+			productFacts["dm_manufacturer"] = intendedUse
 			if sterile {
 				productFacts["dm_sterile"] = "Oui (Dispositif stérile)"
 			} else {
@@ -761,8 +764,8 @@ func (h *CopilotHandler) RunCoherenceAudit(w http.ResponseWriter, r *http.Reques
 		var dRef, dProc string
 		var medID *uuid.UUID
 		if err := h.pool.QueryRow(r.Context(), `
-			SELECT COALESCE(reference_code,''), COALESCE(procedure_type,''), medicine_id
-			FROM anpp_dossiers WHERE id = $1 AND organization_id = $2
+			SELECT COALESCE(dossier_code,''), COALESCE(procedure_code,''), medicine_id
+			FROM dossiers WHERE id = $1 AND organization_id = $2
 		`, id, user.OrganizationID).Scan(&dRef, &dProc, &medID); err != nil {
 			writeJSONError(w, http.StatusNotFound, "Dossier CTD introuvable")
 			return
@@ -773,10 +776,10 @@ func (h *CopilotHandler) RunCoherenceAudit(w http.ResponseWriter, r *http.Reques
 		var totalReq, missingReq, unapprovedReq int
 		_ = h.pool.QueryRow(r.Context(), `
 			SELECT
-				COUNT(*) FILTER (WHERE is_required = true),
-				COUNT(*) FILTER (WHERE is_required = true AND ged_document_id IS NULL),
-				COUNT(*) FILTER (WHERE is_required = true AND ged_document_id IS NOT NULL AND status NOT IN ('approuve', 'valide', 'en_vigueur'))
-			FROM anpp_dossier_items
+				COUNT(*) FILTER (WHERE is_mandatory = true),
+				COUNT(*) FILTER (WHERE is_mandatory = true AND ged_document_id IS NULL),
+				COUNT(*) FILTER (WHERE is_mandatory = true AND ged_document_id IS NOT NULL AND status NOT IN ('approuve_dt', 'valide_qualite'))
+			FROM dossier_checklist_items
 			WHERE dossier_id = $1
 		`, id).Scan(&totalReq, &missingReq, &unapprovedReq)
 		if missingReq > 0 {
@@ -837,11 +840,11 @@ func (h *CopilotHandler) RunCoherenceAudit(w http.ResponseWriter, r *http.Reques
 	} else if id, err := uuid.Parse(strings.TrimSpace(req.MedicalDeviceID)); err == nil {
 		targetType = "medical_device"
 		targetID = &id
-		var nameFR, nameAR, riskClass, manuf string
+		var nameFR, nameAR, riskClass, manufRef string
 		if err := h.pool.QueryRow(r.Context(), `
-			SELECT COALESCE(commercial_name_fr,''), COALESCE(commercial_name_ar,''), COALESCE(risk_class,''), COALESCE(manufacturer_name,'')
+			SELECT COALESCE(commercial_name_fr,''), COALESCE(commercial_name_ar,''), COALESCE(dm_class,''), COALESCE(manufacturer_reference,'')
 			FROM medical_devices WHERE id = $1 AND organization_id = $2
-		`, id, user.OrganizationID).Scan(&nameFR, &nameAR, &riskClass, &manuf); err != nil {
+		`, id, user.OrganizationID).Scan(&nameFR, &nameAR, &riskClass, &manufRef); err != nil {
 			writeJSONError(w, http.StatusNotFound, "Dispositif Médical introuvable")
 			return
 		}
@@ -855,13 +858,13 @@ func (h *CopilotHandler) RunCoherenceAudit(w http.ResponseWriter, r *http.Reques
 				Recommendation: "Renseigner la dénomination arabe conformément au Décret exécutif 20-324.",
 			})
 		}
-		if strings.TrimSpace(manuf) == "" {
+		if strings.TrimSpace(manufRef) == "" {
 			score -= 15
 			findings = append(findings, CoherenceFinding{
 				Severity:       "critique",
-				Category:       "Traçabilité Fabricant DM",
-				Message:        "Le fabricant légal du dispositif médical n'est pas renseigné.",
-				Recommendation: "Compléter l'identité du fabricant et joindre le certificat ISO 13485 valide.",
+				Category:       "Traçabilité Référence Fabricant DM",
+				Message:        "La référence fabricant du dispositif médical n'est pas renseignée.",
+				Recommendation: "Compléter la référence fabricant et joindre le certificat ISO 13485 valide.",
 			})
 		}
 	}
