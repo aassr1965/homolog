@@ -61,6 +61,8 @@ func Connect(ctx context.Context, databaseURL string) (*DB, error) {
 	return db, nil
 }
 
+const migrationAdvisoryLockID int64 = 748291035619 // Clé fixe PostgreSQL pour sérialiser RunMigrations inter-processus
+
 // RunMigrations applies embedded migration files
 func (db *DB) RunMigrations(ctx context.Context) error {
 	migrationsMu.Lock()
@@ -68,6 +70,20 @@ func (db *DB) RunMigrations(ctx context.Context) error {
 	if db.dsn != "" && migratedDSNs[db.dsn] {
 		return nil
 	}
+
+	// Verrou consultatif PostgreSQL sur une connexion dédiée pour empêcher deux processus
+	// (ex. packages de tests CI en parallèle sur une base vierge) d'exécuter les DDL simultanément.
+	lockConn, err := db.Pool.Acquire(ctx)
+	if err != nil {
+		return fmt.Errorf("acquisition de connexion pour verrou de migration impossible: %w", err)
+	}
+	defer lockConn.Release()
+	if _, err := lockConn.Exec(ctx, "SELECT pg_advisory_lock($1)", migrationAdvisoryLockID); err != nil {
+		return fmt.Errorf("acquisition du verrou de migration PostgreSQL impossible: %w", err)
+	}
+	defer func() {
+		_, _ = lockConn.Exec(context.Background(), "SELECT pg_advisory_unlock($1)", migrationAdvisoryLockID)
+	}()
 	migrationFiles := []string{
 		"migrations/001_initial_schema.sql",
 		"migrations/002_establishments_and_products.sql",
