@@ -102,7 +102,36 @@ async function initEQMSDashboard() {
     } catch (_) {}
 
     renderEQMSTree();
+    renderEQMSPreviewSummary();
     await switchEQMSTab(currentEQMSTab || 'deviations');
+}
+
+function renderEQMSPreviewSummary() {
+    const preview = document.getElementById('preview-body');
+    if (!preview) return;
+    const ov = eqmsOverviewCache || {};
+    preview.innerHTML = `
+        <div style="padding:14px; text-align:left;">
+            <h4 style="margin:0 0 10px 0; color:var(--text-main);">✅ Cockpit Sanad eQMS (BPF)</h4>
+            <p style="font-size:12px; color:var(--text-muted); line-height:1.5; margin:0 0 12px 0;">
+                Système de Management de la Qualité Électronique conforme au <strong>Décret exécutif n° 22-247 (BPF)</strong> et <strong>21 CFR Part 11</strong>.
+            </p>
+            <div style="display:flex; flex-direction:column; gap:8px; font-size:12px;">
+                <div style="padding:10px; border-radius:8px; background:var(--bg-surface); border:1px solid var(--border-color);">
+                    <strong>⚠️ Déviations &amp; CAPA :</strong> ${ov.open_deviations || 0} déviation(s) ouverte(s), ${ov.open_capas || 0} CAPA active(s) (${ov.capas_pending_voe || 0} en attente VOE).
+                </div>
+                <div style="padding:10px; border-radius:8px; background:var(--bg-surface); border:1px solid var(--border-color);">
+                    <strong>🔀 Change Control &amp; Variations :</strong> ${ov.open_change_controls || 0} en cours · ${ov.cc_linked_to_variations || 0} lié(s) à <em>Sanad Variations</em> (LD-DEPP07).
+                </div>
+                <div style="padding:10px; border-radius:8px; background:var(--bg-surface); border:1px solid var(--border-color);">
+                    <strong>🔎 Audits &amp; Réclamations :</strong> ${ov.planned_or_active_audits || 0} audit(s) actif(s), ${ov.open_audit_findings || 0} constat(s), ${ov.open_complaints || 0} réclamation(s).
+                </div>
+                <div style="padding:10px; border-radius:8px; background:var(--bg-surface); border:1px solid var(--border-color);">
+                    <strong>🎓 Formations SOP :</strong> Taux de conformité <strong>${Math.round(ov.training_compliance_rate ?? 100)} %</strong> (${ov.pending_trainings || 0} lecture(s) en attente).
+                </div>
+            </div>
+        </div>
+    `;
 }
 
 function renderEQMSDisabledNotice() {
@@ -169,7 +198,7 @@ async function switchEQMSTab(tab) {
         </div>
     `;
 
-    container.innerHTML = `<div style="padding:14px;">${renderEQMSHeaderKPIs()}${tabsNav}<div id="eqms-tab-content" style="padding:16px; text-align:center; color:var(--text-muted);">Chargement...</div></div>`;
+    container.innerHTML = `<div style="padding:14px; text-align:left;">${renderEQMSHeaderKPIs()}${tabsNav}<div id="eqms-tab-content" style="text-align:left; color:var(--text-main);"><div style="padding:24px; text-align:center; color:var(--text-muted);">Chargement...</div></div></div>`;
 
     if (currentEQMSTab === 'deviations') await loadEQMSDeviations();
     else if (currentEQMSTab === 'capas') await loadEQMSCAPAs();
@@ -201,35 +230,37 @@ async function loadEQMSDeviations() {
     }
     el.innerHTML = `
         <div class="table-scroll-x">
-            <table class="explorer-table" style="width:100%;">
+            <table class="explorer-table" style="width:100%; border-collapse:collapse; text-align:left;">
                 <thead>
                     <tr>
-                        <th>Code</th>
-                        <th>Intitulé &amp; Lot</th>
-                        <th>Catégorie</th>
-                        <th>Criticité</th>
-                        <th>Statut</th>
-                        <th>Quarantaine</th>
-                        <th>Actions BPF</th>
+                        <th style="text-align:left; padding:8px 10px;">Code</th>
+                        <th style="text-align:left; padding:8px 10px;">Intitulé &amp; Lot</th>
+                        <th style="text-align:left; padding:8px 10px;">Catégorie</th>
+                        <th style="text-align:left; padding:8px 10px;">Criticité</th>
+                        <th style="text-align:left; padding:8px 10px;">Statut</th>
+                        <th style="text-align:left; padding:8px 10px;">Quarantaine</th>
+                        <th style="text-align:left; padding:8px 10px;">Actions BPF</th>
                     </tr>
                 </thead>
                 <tbody>
                     ${list.map(d => `
                         <tr>
-                            <td><strong>${eqmsEscapeHtml(d.deviation_code)}</strong></td>
-                            <td>
+                            <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><strong>${eqmsEscapeHtml(d.deviation_code)}</strong></td>
+                            <td style="padding:8px 10px; vertical-align:middle;">
                                 <div style="font-weight:600;">${eqmsEscapeHtml(d.title)}</div>
                                 <div style="font-size:11px; color:var(--text-dim);">${eqmsEscapeHtml(d.medicine_name || 'Transverse')} ${d.batch_number ? '· Lot ' + eqmsEscapeHtml(d.batch_number) : ''}</div>
                             </td>
-                            <td>${eqmsEscapeHtml(d.category)}</td>
-                            <td>${eqmsSeverityBadge(d.severity)}</td>
-                            <td><span class="badge-status ${d.status === 'cloturee' ? 'ok' : 'warn'}">${eqmsEscapeHtml(d.status)}</span></td>
-                            <td>${d.quarantine_applied ? '🔒 Oui' : 'Non'}</td>
-                            <td style="display:flex; gap:4px; flex-wrap:wrap;">
+                            <td style="padding:8px 10px; vertical-align:middle;">${eqmsEscapeHtml(d.category)}</td>
+                            <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;">${eqmsSeverityBadge(d.severity)}</td>
+                            <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><span class="badge-status ${d.status === 'cloturee' ? 'ok' : 'warn'}">${eqmsEscapeHtml(d.status)}</span></td>
+                            <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;">${d.quarantine_applied ? '🔒 Oui' : 'Non'}</td>
+                            <td style="padding:8px 10px; vertical-align:middle;">
+                                <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
                                 ${d.status !== 'cloturee' ? `
                                     <button class="btn-pill" onclick="investigateEQMSDeviation('${d.id}')">🔍 5 Pourquoi</button>
                                     <button class="btn-pill btn-primary" onclick="closeEQMSDeviation('${d.id}', '${eqmsEscapeHtml(d.deviation_code)}')">✍️ Clôturer</button>
                                 ` : `<span style="font-size:11px; color:#059669;" title="${eqmsEscapeHtml(d.seal_hash)}">✅ Scellée SHA-256</span>`}
+                                </div>
                             </td>
                         </tr>
                     `).join('')}
@@ -291,37 +322,39 @@ async function loadEQMSCAPAs() {
     }
     el.innerHTML = `
         <div class="table-scroll-x">
-            <table class="explorer-table" style="width:100%;">
+            <table class="explorer-table" style="width:100%; border-collapse:collapse; text-align:left;">
                 <thead>
                     <tr>
-                        <th>Code</th>
-                        <th>Intitulé &amp; Source</th>
-                        <th>Statut</th>
-                        <th>Actions Dépt.</th>
-                        <th>VOE (Bloquante)</th>
-                        <th>Actions BPF</th>
+                        <th style="text-align:left; padding:8px 10px;">Code</th>
+                        <th style="text-align:left; padding:8px 10px;">Intitulé &amp; Source</th>
+                        <th style="text-align:left; padding:8px 10px;">Statut</th>
+                        <th style="text-align:left; padding:8px 10px;">Actions Dépt.</th>
+                        <th style="text-align:left; padding:8px 10px;">VOE (Bloquante)</th>
+                        <th style="text-align:left; padding:8px 10px;">Actions BPF</th>
                     </tr>
                 </thead>
                 <tbody>
                     ${list.map(c => `
                         <tr>
-                            <td><strong>${eqmsEscapeHtml(c.capa_code)}</strong></td>
-                            <td>
+                            <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><strong>${eqmsEscapeHtml(c.capa_code)}</strong></td>
+                            <td style="padding:8px 10px; vertical-align:middle;">
                                 <div style="font-weight:600;">${eqmsEscapeHtml(c.title)}</div>
                                 <div style="font-size:11px; color:var(--text-dim);">Type : ${eqmsEscapeHtml(c.capa_type)} · Origine : ${eqmsEscapeHtml(c.source_type)}</div>
                             </td>
-                            <td><span class="badge-status ${c.status === 'cloturee' ? 'ok' : 'warn'}">${eqmsEscapeHtml(c.status)}</span></td>
-                            <td>
+                            <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><span class="badge-status ${c.status === 'cloturee' ? 'ok' : 'warn'}">${eqmsEscapeHtml(c.status)}</span></td>
+                            <td style="padding:8px 10px; vertical-align:middle;">
                                 ${(c.actions || []).length} action(s)
                                 ${(c.actions || []).map(a => `<div style="font-size:11px;">• [${eqmsEscapeHtml(a.department)}] ${eqmsEscapeHtml(a.action_title)} (${eqmsEscapeHtml(a.status)})</div>`).join('')}
                             </td>
-                            <td>${c.voe_verified ? `<span class="badge-status ok">✅ VOE Validée</span>` : `<span class="badge-status req">🔒 VOE Requise</span>`}</td>
-                            <td style="display:flex; gap:4px; flex-wrap:wrap;">
+                            <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;">${c.voe_verified ? `<span class="badge-status ok">✅ VOE Validée</span>` : `<span class="badge-status req">🔒 VOE Requise</span>`}</td>
+                            <td style="padding:8px 10px; vertical-align:middle;">
+                                <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
                                 ${c.status !== 'cloturee' ? `
                                     <button class="btn-pill" onclick="addEQMSCAPAAction('${c.id}')">➕ Action</button>
                                     <button class="btn-pill" onclick="verifyEQMSCAPAVOE('${c.id}', '${eqmsEscapeHtml(c.capa_code)}')">✅ Valider VOE</button>
                                     <button class="btn-pill btn-primary" onclick="closeEQMSCAPA('${c.id}', '${eqmsEscapeHtml(c.capa_code)}')">✍️ Clôturer</button>
                                 ` : `<span style="font-size:11px; color:#059669;" title="${eqmsEscapeHtml(c.seal_hash)}">✅ Scellée SHA-256</span>`}
+                                </div>
                             </td>
                         </tr>
                     `).join('')}
@@ -395,40 +428,42 @@ async function loadEQMSChangeControls() {
     }
     el.innerHTML = `
         <div class="table-scroll-x">
-            <table class="explorer-table" style="width:100%;">
+            <table class="explorer-table" style="width:100%; border-collapse:collapse; text-align:left;">
                 <thead>
                     <tr>
-                        <th>Code</th>
-                        <th>Changement &amp; Produit</th>
-                        <th>Risque ICH Q9</th>
-                        <th>Impact Réglem.</th>
-                        <th>Statut</th>
-                        <th>Passerelle Variations &amp; Clôture</th>
+                        <th style="text-align:left; padding:8px 10px;">Code</th>
+                        <th style="text-align:left; padding:8px 10px;">Changement &amp; Produit</th>
+                        <th style="text-align:left; padding:8px 10px;">Risque ICH Q9</th>
+                        <th style="text-align:left; padding:8px 10px;">Impact Réglem.</th>
+                        <th style="text-align:left; padding:8px 10px;">Statut</th>
+                        <th style="text-align:left; padding:8px 10px;">Passerelle Variations &amp; Clôture</th>
                     </tr>
                 </thead>
                 <tbody>
                     ${list.map(cc => `
                         <tr>
-                            <td><strong>${eqmsEscapeHtml(cc.cc_code)}</strong></td>
-                            <td>
+                            <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><strong>${eqmsEscapeHtml(cc.cc_code)}</strong></td>
+                            <td style="padding:8px 10px; vertical-align:middle;">
                                 <div style="font-weight:600;">${eqmsEscapeHtml(cc.title)}</div>
                                 <div style="font-size:11px; color:var(--text-dim);">Domaine : ${eqmsEscapeHtml(cc.change_domain)} ${cc.target_medicine_name ? '· ' + eqmsEscapeHtml(cc.target_medicine_name) : ''}</div>
                             </td>
-                            <td><span class="badge-status ${cc.ich_q9_risk_score === 'eleve' ? 'req' : cc.ich_q9_risk_score === 'modere' ? 'warn' : 'ok'}">${eqmsEscapeHtml(cc.ich_q9_risk_score)}</span></td>
-                            <td>
+                            <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><span class="badge-status ${cc.ich_q9_risk_score === 'eleve' ? 'req' : cc.ich_q9_risk_score === 'modere' ? 'warn' : 'ok'}">${eqmsEscapeHtml(cc.ich_q9_risk_score)}</span></td>
+                            <td style="padding:8px 10px; vertical-align:middle;">
                                 ${cc.regulatory_impact
                                     ? `<span class="badge-status warn">⚖️ ${eqmsEscapeHtml(cc.variation_classification || 'Variation ANPP')}</span>`
                                     : `<span class="badge-status ok">Interne seul</span>`}
                                 ${cc.linked_variation_id ? `<div style="font-size:10.5px; color:#059669; margin-top:2px;">🔗 Variation ANPP liée</div>` : ''}
                             </td>
-                            <td><span class="badge-status ${cc.status === 'cloture' ? 'ok' : 'warn'}">${eqmsEscapeHtml(cc.status)}</span></td>
-                            <td style="display:flex; gap:4px; flex-wrap:wrap;">
+                            <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><span class="badge-status ${cc.status === 'cloture' ? 'ok' : 'warn'}">${eqmsEscapeHtml(cc.status)}</span></td>
+                            <td style="padding:8px 10px; vertical-align:middle;">
+                                <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
                                 ${cc.status !== 'cloture' ? `
                                     <button class="btn-pill" onclick="reviewEQMSCC('${cc.id}', '${eqmsEscapeHtml(cc.cc_code)}')">📋 Avis Pôle</button>
                                     ${cc.regulatory_impact && !cc.linked_variation_id ? `<button class="btn-pill" style="background:#7c3aed; color:#fff; border:none;" onclick="spawnVariationFromCC('${cc.id}', '${eqmsEscapeHtml(cc.cc_code)}')">🔄 Générer Variation ANPP</button>` : ''}
                                     ${cc.block_closure_until_anpp && !cc.anpp_approved ? `<button class="btn-pill" onclick="recordCCANPPApproval('${cc.id}', '${eqmsEscapeHtml(cc.cc_code)}')">🏛️ Approbation ANPP</button>` : ''}
                                     <button class="btn-pill btn-primary" onclick="closeEQMSCC('${cc.id}', '${eqmsEscapeHtml(cc.cc_code)}')">✍️ Clôturer</button>
                                 ` : `<span style="font-size:11px; color:#059669;" title="${eqmsEscapeHtml(cc.seal_hash)}">✅ Scellé SHA-256</span>`}
+                                </div>
                             </td>
                         </tr>
                     `).join('')}
@@ -515,26 +550,26 @@ async function loadEQMSAudits() {
     }
     el.innerHTML = `
         <div class="table-scroll-x">
-            <table class="explorer-table" style="width:100%;">
+            <table class="explorer-table" style="width:100%; border-collapse:collapse; text-align:left;">
                 <thead>
                     <tr>
-                        <th>Code</th>
-                        <th>Audit &amp; Type</th>
-                        <th>Auditeur Lead</th>
-                        <th>Constats (Findings)</th>
-                        <th>Actions</th>
+                        <th style="text-align:left; padding:8px 10px;">Code</th>
+                        <th style="text-align:left; padding:8px 10px;">Audit &amp; Type</th>
+                        <th style="text-align:left; padding:8px 10px;">Auditeur Lead</th>
+                        <th style="text-align:left; padding:8px 10px;">Constats (Findings)</th>
+                        <th style="text-align:left; padding:8px 10px;">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
                     ${list.map(a => `
                         <tr>
-                            <td><strong>${eqmsEscapeHtml(a.audit_code)}</strong></td>
-                            <td>
+                            <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><strong>${eqmsEscapeHtml(a.audit_code)}</strong></td>
+                            <td style="padding:8px 10px; vertical-align:middle;">
                                 <div style="font-weight:600;">${eqmsEscapeHtml(a.title)}</div>
                                 <div style="font-size:11px; color:var(--text-dim);">${eqmsEscapeHtml(a.audit_type)} · Statut : ${eqmsEscapeHtml(a.status)}</div>
                             </td>
-                            <td>${eqmsEscapeHtml(a.lead_auditor || '—')}</td>
-                            <td>
+                            <td style="padding:8px 10px; vertical-align:middle;">${eqmsEscapeHtml(a.lead_auditor || '—')}</td>
+                            <td style="padding:8px 10px; vertical-align:middle;">
                                 ${(a.findings || []).length === 0 ? '<span style="color:var(--text-dim); font-size:11px;">Aucun constat</span>' : (a.findings || []).map(f => `
                                     <div style="font-size:11px; margin-bottom:4px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                                         <span>${eqmsSeverityBadge(f.severity)} <strong>${eqmsEscapeHtml(f.finding_code)}</strong> : ${eqmsEscapeHtml(f.description)}</span>
@@ -542,7 +577,7 @@ async function loadEQMSAudits() {
                                     </div>
                                 `).join('')}
                             </td>
-                            <td>
+                            <td style="padding:8px 10px; vertical-align:middle;">
                                 <button class="btn-pill" onclick="addEQMSAuditFinding('${a.id}', '${eqmsEscapeHtml(a.audit_code)}')">➕ Constat</button>
                             </td>
                         </tr>
@@ -597,31 +632,33 @@ async function loadEQMSComplaints() {
     }
     el.innerHTML = `
         <div class="table-scroll-x">
-            <table class="explorer-table" style="width:100%;">
+            <table class="explorer-table" style="width:100%; border-collapse:collapse; text-align:left;">
                 <thead>
                     <tr>
-                        <th>Code</th>
-                        <th>Origine &amp; Lot</th>
-                        <th>Description</th>
-                        <th>Criticité</th>
-                        <th>Statut / Escalade</th>
-                        <th>Actions</th>
+                        <th style="text-align:left; padding:8px 10px;">Code</th>
+                        <th style="text-align:left; padding:8px 10px;">Origine &amp; Lot</th>
+                        <th style="text-align:left; padding:8px 10px;">Description</th>
+                        <th style="text-align:left; padding:8px 10px;">Criticité</th>
+                        <th style="text-align:left; padding:8px 10px;">Statut / Escalade</th>
+                        <th style="text-align:left; padding:8px 10px;">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
                     ${list.map(c => `
                         <tr>
-                            <td><strong>${eqmsEscapeHtml(c.complaint_code)}</strong></td>
-                            <td>${eqmsEscapeHtml(c.source_channel)}<div style="font-size:11px; color:var(--text-dim);">${eqmsEscapeHtml(c.reporter_name || '—')} ${c.batch_number ? '· Lot ' + eqmsEscapeHtml(c.batch_number) : ''}</div></td>
-                            <td>${eqmsEscapeHtml(c.description)}</td>
-                            <td>${eqmsSeverityBadge(c.severity)}</td>
-                            <td><span class="badge-status ${c.status === 'escaladee' ? 'warn' : 'ok'}">${eqmsEscapeHtml(c.status)} ${c.escalation_type !== 'aucune' ? '→ ' + eqmsEscapeHtml(c.escalation_type) : ''}</span></td>
-                            <td style="display:flex; gap:4px; flex-wrap:wrap;">
+                            <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><strong>${eqmsEscapeHtml(c.complaint_code)}</strong></td>
+                            <td style="padding:8px 10px; vertical-align:middle;">${eqmsEscapeHtml(c.source_channel)}<div style="font-size:11px; color:var(--text-dim);">${eqmsEscapeHtml(c.reporter_name || '—')} ${c.batch_number ? '· Lot ' + eqmsEscapeHtml(c.batch_number) : ''}</div></td>
+                            <td style="padding:8px 10px; vertical-align:middle;">${eqmsEscapeHtml(c.description)}</td>
+                            <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;">${eqmsSeverityBadge(c.severity)}</td>
+                            <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><span class="badge-status ${c.status === 'escaladee' ? 'warn' : 'ok'}">${eqmsEscapeHtml(c.status)} ${c.escalation_type !== 'aucune' ? '→ ' + eqmsEscapeHtml(c.escalation_type) : ''}</span></td>
+                            <td style="padding:8px 10px; vertical-align:middle;">
+                                <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
                                 ${c.status !== 'escaladee' && c.status !== 'cloturee' ? `
                                     <button class="btn-pill" onclick="escalateEQMSComplaint('${c.id}', 'deviation')">⚠️ Déviation</button>
                                     <button class="btn-pill" onclick="escalateEQMSComplaint('${c.id}', 'capa')">🛠️ CAPA</button>
                                     <button class="btn-pill" onclick="escalateEQMSComplaint('${c.id}', 'pharmacovigilance')">🩺 Vigilance PV</button>
                                 ` : '—'}
+                                </div>
                             </td>
                         </tr>
                     `).join('')}
@@ -664,24 +701,24 @@ async function loadEQMSTrainings() {
     }
     el.innerHTML = `
         <div class="table-scroll-x">
-            <table class="explorer-table" style="width:100%;">
+            <table class="explorer-table" style="width:100%; border-collapse:collapse; text-align:left;">
                 <thead>
                     <tr>
-                        <th>SOP &amp; Version</th>
-                        <th>Collaborateur</th>
-                        <th>Département</th>
-                        <th>Statut</th>
-                        <th>Attestation 21 CFR Part 11</th>
+                        <th style="text-align:left; padding:8px 10px;">SOP &amp; Version</th>
+                        <th style="text-align:left; padding:8px 10px;">Collaborateur</th>
+                        <th style="text-align:left; padding:8px 10px;">Département</th>
+                        <th style="text-align:left; padding:8px 10px;">Statut</th>
+                        <th style="text-align:left; padding:8px 10px;">Attestation 21 CFR Part 11</th>
                     </tr>
                 </thead>
                 <tbody>
                     ${list.map(t => `
                         <tr>
-                            <td><strong>${eqmsEscapeHtml(t.document_code || 'SOP')}</strong> — ${eqmsEscapeHtml(t.document_title)} <span style="font-size:11px; color:var(--text-dim);">(${eqmsEscapeHtml(t.document_version)})</span></td>
-                            <td>${eqmsEscapeHtml(t.user_name)}</td>
-                            <td>${eqmsEscapeHtml(t.department)}</td>
-                            <td><span class="badge-status ${t.status === 'lu_atteste' ? 'ok' : 'warn'}">${t.status === 'lu_atteste' ? '✅ Lu & Attesté' : '📖 À lire'}</span></td>
-                            <td>
+                            <td style="padding:8px 10px; vertical-align:middle;"><strong>${eqmsEscapeHtml(t.document_code || 'SOP')}</strong> — ${eqmsEscapeHtml(t.document_title)} <span style="font-size:11px; color:var(--text-dim);">(${eqmsEscapeHtml(t.document_version)})</span></td>
+                            <td style="padding:8px 10px; vertical-align:middle;">${eqmsEscapeHtml(t.user_name)}</td>
+                            <td style="padding:8px 10px; vertical-align:middle;">${eqmsEscapeHtml(t.department)}</td>
+                            <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><span class="badge-status ${t.status === 'lu_atteste' ? 'ok' : 'warn'}">${t.status === 'lu_atteste' ? '✅ Lu & Attesté' : '📖 À lire'}</span></td>
+                            <td style="padding:8px 10px; vertical-align:middle;">
                                 ${t.status !== 'lu_atteste' && (!curUserID || curUserID === t.user_id)
                                     ? `<button class="btn-pill btn-primary" onclick="attestEQMSTraining('${t.id}', '${eqmsEscapeHtml(t.document_title)}')">✍️ Attester lecture SOP</button>`
                                     : (t.attestation_hash ? `<span style="font-size:11px; color:#059669;" title="${eqmsEscapeHtml(t.attestation_hash)}">✅ SHA-256 scellé</span>` : '—')}

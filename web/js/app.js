@@ -530,7 +530,7 @@ window.escapeHTML = escapeHtml;
                     text = isArabic ? "اليقظة الصيدلانية (BPPV v2.0)" : "Pharmacovigilance (BPPV v2.0 · CNPM)";
                 } else if (domain === 'eqms') {
                     icon = "✅";
-                    text = isArabic ? "نظام إدارة الجودة (Sanad eQMS)" : "Sanad eQMS · Qualité BPF (Décret 22-247)";
+                    text = isArabic ? "نظام إدارة الجودة (eQMS)" : "Sanad eQMS · BPF";
                 } else if (domain === 'ged') {
                     icon = "📁";
                     text = isArabic ? "التوثيق الصيدلاني BPF" : "GED Pharmaceutique & BPF";
