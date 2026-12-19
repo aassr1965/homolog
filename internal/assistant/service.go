@@ -196,7 +196,9 @@ func (s *Service) Ask(ctx context.Context, req AskRequest) (*AskResponse, error)
 	if cfg.Provider != ProviderLocal && (cfg.HasAPIKey || cfg.Provider == ProviderOllama) {
 		var ctxBuf strings.Builder
 		if label := ViewLabel(view); label != "" {
-			ctxBuf.WriteString("ÉCRAN ACTUEL DE L'UTILISATEUR : " + label + "\n\n")
+			ctxBuf.WriteString("ÉCRAN ACTUEL DE L'UTILISATEUR : ")
+			ctxBuf.WriteString(label)
+			ctxBuf.WriteString("\n\n")
 		}
 		for i, src := range sources {
 			ctxBuf.WriteString(fmt.Sprintf("--- SOURCE [%d] ---\nTitre : %s\nRéférence : %s\nCatégorie : %s\nExtrait :\n%s\n\n",

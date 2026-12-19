@@ -257,9 +257,13 @@ func GenerateSynthesizedAnswer(ctx context.Context, cfg *LLMSettings, question s
 				continue
 			}
 			if turn.Role == "user" {
-				histBuf.WriteString("- Utilisateur : " + txt + "\n")
+				histBuf.WriteString("- Utilisateur : ")
+				histBuf.WriteString(txt)
+				histBuf.WriteByte('\n')
 			} else {
-				histBuf.WriteString("- Assistant : " + txt + "\n")
+				histBuf.WriteString("- Assistant : ")
+				histBuf.WriteString(txt)
+				histBuf.WriteByte('\n')
 			}
 		}
 		histBuf.WriteString("\n")
