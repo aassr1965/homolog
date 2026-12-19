@@ -247,16 +247,23 @@ func (s *Service) searchChunks(ctx context.Context, question, scope, view string
 	expandedKeywords := ExpandNaturalLanguageKeywords(foldedQuestion)
 	keywords := extractSignificantKeywords(foldedQuestion)
 	allKeywords := mergeUniqueStrings(keywords, expandedKeywords)
+	coreORQuery := buildRelaxedORQuery(keywords)
 	relaxedQuery := buildRelaxedORQuery(allKeywords)
-	expandedSearchText := strings.TrimSpace(foldedQuestion + " " + strings.Join(expandedKeywords, " "))
+	coreSearchText := strings.TrimSpace(strings.Join(keywords, " "))
+	if coreSearchText == "" {
+		coreSearchText = foldedQuestion
+	}
 
-	// 1. Recherche hybride PostgreSQL FTS insensible aux accents (tsv_folded + tsv_fr + tsv_simple + trigramme titre)
+	// 1. Recherche hybride PostgreSQL FTS insensible aux accents (tsv_folded + tsv_simple + trigramme titre)
+	// Priorité forte aux mots-clés exacts de l'utilisateur ($1 / $8), l'expansion sémantique ($2) servant au rappel secondaire.
 	querySQL := `
 		WITH q AS (
 			SELECT
 				websearch_to_tsquery('french', $1) AS tq_folded,
 				websearch_to_tsquery('simple', $1) AS tq_simple,
 				plainto_tsquery('french', $1) AS pq_folded,
+				CASE WHEN $8 <> '' THEN to_tsquery('french', $8) ELSE NULL END AS tq_core_fr,
+				CASE WHEN $8 <> '' THEN to_tsquery('simple', $8) ELSE NULL END AS tq_core_simple,
 				CASE WHEN $2 <> '' THEN to_tsquery('french', $2) ELSE NULL END AS tq_relaxed
 		)
 		SELECT
@@ -267,12 +274,14 @@ func (s *Service) searchChunks(ctx context.Context, question, scope, view string
 			watch_item_id,
 			content,
 			(
-				ts_rank_cd(tsv_folded, q.tq_folded) * 2.4 +
-				ts_rank_cd(tsv_simple, q.tq_simple) * 1.6 +
-				ts_rank_cd(tsv_folded, q.pq_folded) * 1.0 +
-				CASE WHEN q.tq_relaxed IS NOT NULL THEN ts_rank_cd(tsv_folded, q.tq_relaxed) * 0.7 ELSE 0.0 END +
-				word_similarity($1, search_text_folded) * 1.2 +
-				CASE WHEN source_type IN ('guide_sanad', 'sla', 'fee_schedule', 'app_ui_catalog', 'app_rules_workflow', 'app_procedure_oq') THEN 0.08 ELSE 0.0 END +
+				ts_rank_cd(tsv_folded, q.tq_folded) * 2.8 +
+				ts_rank_cd(tsv_simple, q.tq_simple) * 2.2 +
+				ts_rank_cd(tsv_folded, q.pq_folded) * 1.2 +
+				CASE WHEN q.tq_core_fr IS NOT NULL THEN ts_rank_cd(tsv_folded, q.tq_core_fr) * 2.4 ELSE 0.0 END +
+				CASE WHEN q.tq_core_simple IS NOT NULL THEN ts_rank_cd(tsv_simple, q.tq_core_simple) * 2.0 ELSE 0.0 END +
+				CASE WHEN q.tq_relaxed IS NOT NULL THEN ts_rank_cd(tsv_folded, q.tq_relaxed) * 0.45 ELSE 0.0 END +
+				word_similarity($1, search_text_folded) * 1.6 +
+				CASE WHEN source_type IN ('guide_sanad', 'sla', 'fee_schedule', 'app_ui_catalog', 'app_rules_workflow', 'app_procedure_oq') THEN 0.12 ELSE 0.0 END +
 				CASE WHEN $4::text <> '' AND domain_module = $4::text THEN 0.35 ELSE 0.0 END
 			)::float8 AS score
 		FROM assistant_knowledge_chunks, q
@@ -280,6 +289,8 @@ func (s *Service) searchChunks(ctx context.Context, question, scope, view string
 			tsv_folded @@ q.tq_folded
 			OR tsv_simple @@ q.tq_simple
 			OR tsv_folded @@ q.pq_folded
+			OR (q.tq_core_fr IS NOT NULL AND tsv_folded @@ q.tq_core_fr)
+			OR (q.tq_core_simple IS NOT NULL AND tsv_simple @@ q.tq_core_simple)
 			OR (q.tq_relaxed IS NOT NULL AND tsv_folded @@ q.tq_relaxed)
 			OR word_similarity($1, search_text_folded) >= 0.42
 		) ` + scopeClause + rbacClause(5, 6, 7) + `
@@ -290,7 +301,7 @@ func (s *Service) searchChunks(ctx context.Context, question, scope, view string
 	scopes := caller.VisibleScopes()
 	perms := caller.PermissionList()
 	isSuper := caller.IsSuperAdmin()
-	rows, err := s.pool.Query(ctx, querySQL, expandedSearchText, relaxedQuery, limit*3, view, scopes, perms, isSuper)
+	rows, err := s.pool.Query(ctx, querySQL, coreSearchText, relaxedQuery, limit*3, view, scopes, perms, isSuper, coreORQuery)
 	if err != nil {
 		return nil, totalChunks, err
 	}
@@ -467,8 +478,12 @@ var pharmaSemanticRules = []semanticRule{
 		add:      []string{"rappel", "lot", "retrait"},
 	},
 	{
-		triggers: []string{"inspection", "audit", "capa", "ecart", "conformite"},
-		add:      []string{"inspection", "capa", "bpf"},
+		triggers: []string{"inspection", "audit", "ecart", "conformite"},
+		add:      []string{"inspection", "bpf"},
+	},
+	{
+		triggers: []string{"capa", "voe", "deviation", "ishikawa", "eqms", "change control", "reclamation"},
+		add:      []string{"capa", "voe", "eqms", "deviation"},
 	},
 	{
 		triggers: []string{"renouvellement", "renouveler", "quinquennal", "expiration", "expirer"},
@@ -554,6 +569,11 @@ func extractSignificantKeywords(q string) []string {
 		"et": true, "ou": true, "en": true, "au": true, "aux": true, "pour": true, "par": true, "sur": true,
 		"dans": true, "avec": true, "sans": true, "quel": true, "quels": true, "quelle": true, "quelles": true,
 		"comment": true, "est": true, "sont": true, "que": true, "qui": true, "quoi": true, "faire": true,
+		"veut": true, "dire": true, "signifie": true, "signification": true, "definition": true, "definit": true,
+		"cest": true, "pourquoi": true, "quand": true, "peut": true, "peux": true, "faut": true, "avoir": true,
+		"etre": true, "fait": true, "plus": true, "tres": true, "bien": true, "tout": true, "tous": true,
+		"toute": true, "toutes": true, "mon": true, "ton": true, "son": true, "mes": true, "tes": true,
+		"ses": true, "notre": true, "votre": true, "leur": true, "chez": true, "vers": true, "entre": true,
 	}
 	replacer := strings.NewReplacer("?", " ", "!", " ", ",", " ", ";", " ", ":", " ", "(", " ", ")", " ", "'", " ", "’", " ", "\"", " ")
 	tokens := strings.Fields(strings.ToLower(replacer.Replace(q)))

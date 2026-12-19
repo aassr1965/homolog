@@ -229,4 +229,24 @@ func TestAssistantRBACAndContextIntegration(t *testing.T) {
 			t.Error("fiche d'écran CTD renvoyée sans permission DOSSIER_VIEW")
 		}
 	}
+
+	// Non-régression : une question courte avec faute de frappe (« qe veut dire CAPA ») doit remonter la définition CAPA en top 4.
+	capaRes, _, err := svc.searchChunks(ctx, "qe veut dire CAPA", "all", "", consultant, 4)
+	if err != nil {
+		t.Fatalf("searchChunks CAPA: %v", err)
+	}
+	foundCAPADef := false
+	for _, r := range capaRes {
+		if strings.Contains(r.Excerpt, "Corrective and Preventive Action") {
+			foundCAPADef = true
+			break
+		}
+	}
+	if !foundCAPADef {
+		titles := make([]string, 0, len(capaRes))
+		for _, r := range capaRes {
+			titles = append(titles, r.Title+" ["+r.SourceType+"]")
+		}
+		t.Errorf("définition CAPA absente du top 4 pour 'qe veut dire CAPA' ; obtenu : %v", titles)
+	}
 }
