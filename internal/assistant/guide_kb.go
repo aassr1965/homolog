@@ -292,4 +292,17 @@ Dans SANAD, ouvrez « 🔄 Variations » sur le produit concerné pour sélectio
 • GAMP 5 : guide ISPE de bonnes pratiques pour la validation des systèmes informatisés (CSV — Computer System Validation, qualifications IQ / OQ / PQ).
 • BPF / BPDG : Bonnes Pratiques de Fabrication (Décret exécutif n° 22-247) / Bonnes Pratiques de Distribution en Gros.`,
 	},
+	{
+		Key:            "guide:copilote_ia_redaction",
+		SourceType:     "guide_sanad",
+		Title:          "Copilote IA Réglementaire (Option Commerciale Jalon 3.1) : Rédaction CTD/DM, SOP BPF, Audit Cohérence & Traduction FR↔AR",
+		LegalReference: "Guide SANAD — Jalon 3.1 Copilote IA (Option ai_assistant_enabled · Loi 18-07 · Human-in-the-Loop)",
+		SectionLabel:   "Copilote IA Réglementaire",
+		Content: `Le module optionnel « ✨ Copilote IA Réglementaire » (activable par abonnement via ai_assistant_enabled) assiste les pharmaciens dans 4 tâches clés tout en respectant strictement la conformité ALCOA+ et la Loi 18-07 :
+1. Rédaction CTD / DM (Draft v0.1 - Suggestion IA) : génère un premier projet ou reformule une rubrique CTD (2.3 QOS, 3.2.P.2, 3.2.P.3, 3.2.P.5, 3.2.P.8, 1.P.1 RCP, 1.P.2 Notice) ou DM à partir des données produit réelles de SANAD.
+2. Générateur de SOP BPF (7 sections) : crée des procédures normées BPF/GAMP 5 (Déviations/CAPA, Libération de lots, Stabilité, Qualification QI/QO/QP, Contrôle Qualité, Rappel 24h) enregistrables en 1 clic dans le Coffre-Fort GED uniquement au statut BROUILLON v0.1 (zéro auto-approbation).
+3. Audit de Cohérence Multi-Rubriques : calcule un score de préparation réglementaire (0–100) en détectant les pièces CTD manquantes ou non scellées, les certificats BPF/GMP expirés et les écarts de parité FR↔AR.
+4. Traduction Médicale & Glossaire Officiel FR/AR/EN : référentiel terminologique ANPP/Pharmacopée pour aligner Notice (1.P.2) et RCP (1.P.1).
+• Souveraineté & Traçabilité : mode Souverain Strict activé par défaut (local / Ollama On-Premise), interdiction d'envoyer les sections 3.2.S vers un Cloud externe, bandeau obligatoire « Draft v0.1 - Suggestion IA » et empreinte SHA-256 (prompt_hash) consignée dans l'Audit Trail.`,
+	},
 }

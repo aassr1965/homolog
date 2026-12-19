@@ -286,6 +286,28 @@ func GenerateSynthesizedAnswer(ctx context.Context, cfg *LLMSettings, question s
 	}
 }
 
+// CompletePrompt exécute un prompt structuré (Copilote IA Jalon 3.1) sur le fournisseur configuré (Gemini, OpenAI ou Ollama local).
+func CompletePrompt(ctx context.Context, cfg *LLMSettings, systemPrompt, userPrompt string) (string, error) {
+	if cfg == nil || !cfg.Enabled || cfg.Provider == ProviderLocal {
+		return "", errors.New("mode local déterministe actif")
+	}
+	if (cfg.Provider == ProviderGemini || cfg.Provider == ProviderOpenAI) && strings.TrimSpace(cfg.decryptedKey) == "" {
+		return "", errors.New("aucune clé API configurée")
+	}
+	callCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+	switch cfg.Provider {
+	case ProviderGemini:
+		return callGemini(callCtx, cfg, systemPrompt, userPrompt)
+	case ProviderOpenAI:
+		return callOpenAI(callCtx, cfg, systemPrompt, userPrompt)
+	case ProviderOllama:
+		return callOllama(callCtx, cfg, systemPrompt, userPrompt)
+	default:
+		return "", fmt.Errorf("fournisseur LLM non supporté: %s", cfg.Provider)
+	}
+}
+
 // TestConnection vérifie que le fournisseur LLM + clé API répondent correctement.
 func TestConnection(ctx context.Context, cfg *LLMSettings) (string, int64, error) {
 	start := time.Now()

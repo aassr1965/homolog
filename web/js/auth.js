@@ -812,6 +812,12 @@ const mockAuditTrail = [
                     if (el) el.style.display = 'none';
                 });
             }
+            // Feature flag multi-tenant Copilote IA Réglementaire (Jalon 3.1 — Option Commerciale)
+            const btnCopilot = document.getElementById('tb-btn-ai-copilot');
+            if (btnCopilot) {
+                const copilotOn = !window.tenantFeatures || window.tenantFeatures.ai_assistant_enabled !== false;
+                btnCopilot.style.display = copilotOn ? '' : 'none';
+            }
         }
 
         function showAppView(user, org) {

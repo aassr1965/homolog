@@ -88,6 +88,7 @@ func main() {
 	var inspectionRoomHandler *api.InspectionRoomHandler
 	var regPackageHandler *api.RegPackageHandler
 	var eqmsHandler *api.EQMSHandler
+	var copilotHandler *api.CopilotHandler
 
 	db, err = database.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -222,6 +223,7 @@ func main() {
 		encryptionHandler = api.NewEncryptionHandler(db.Pool, encStorage, encKeyResolver, auditService, string(cfg.DeploymentMode))
 		assistantService := assistant.NewService(db.Pool, cfg.JWTSecret)
 		assistantHandler = api.NewAssistantHandler(assistantService, auditService)
+		copilotHandler = api.NewCopilotHandler(db.Pool, auditService, gedRepo, storageProvider, []byte(cfg.JWTSecret))
 
 		extranetRepo := repository.NewExtranetRepository(db.Pool)
 		extranetHandler = api.NewExtranetHandler(extranetRepo, storageProvider, auditService)
@@ -903,6 +905,20 @@ func main() {
 				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/eqms/trainings/matrix-report", eqmsHandler.RenderTrainingMatrixReportHTML)
 				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermDocCheckReview, domain.PermDocApprovePDT, domain.PermRefEdit)).Post("/api/v1/eqms/trainings/assign-sop", eqmsHandler.AssignSOPTraining)
 				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Post("/api/v1/eqms/trainings/{id}/attest", eqmsHandler.AttestTraining)
+			}
+
+			// Module Optionnel « Copilote IA Réglementaire » (Jalon 3.1 — gated par ai_assistant_enabled)
+			if copilotHandler != nil {
+				aiFlag := api.RequireFeatureFlag(db.Pool, "ai_assistant")
+				protected.With(aiFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/copilot/settings", copilotHandler.GetSettings)
+				protected.With(aiFlag, api.RequireAnyPermission(auditService, domain.PermDocApprovePDT, domain.PermUserManage)).Put("/api/v1/copilot/settings", copilotHandler.UpdateSettings)
+				protected.With(aiFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/copilot/generations", copilotHandler.ListGenerations)
+				protected.With(aiFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/copilot/glossary", copilotHandler.GetGlossary)
+				protected.With(aiFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/copilot/draft", copilotHandler.GenerateDraft)
+				protected.With(aiFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/copilot/sop", copilotHandler.GenerateSOP)
+				protected.With(aiFlag, api.RequireAnyPermission(auditService, domain.PermDocDraftMaker, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/copilot/generations/{id}/save-ged", copilotHandler.SaveGenerationToGED)
+				protected.With(aiFlag, api.RequirePermission(auditService, domain.PermRefView)).Post("/api/v1/copilot/coherence-audit", copilotHandler.RunCoherenceAudit)
+				protected.With(aiFlag, api.RequirePermission(auditService, domain.PermRefView)).Post("/api/v1/copilot/translate", copilotHandler.TranslateMedical)
 			}
 
 			// Console Super-Admin Éditeur, Facturation DZD & DT Groupe (Jalon 2.9)
