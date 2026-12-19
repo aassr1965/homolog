@@ -162,4 +162,134 @@ Dans SANAD, ouvrez « 🔄 Variations » sur le produit concerné pour sélectio
 • Audits BPF / Fournisseurs, Réclamations & Tendances : constats d'audit ouvrant une CAPA en 1 clic, clôture d'audit avec conclusion globale, réclamations qualité avec synthèse & tendances par produit/DM (détection des récurrences) et escalade atomique vers Déviation, CAPA, Pharmacovigilance (création automatique d'un cas ICSR brouillon DZ-EQMS-*) ou Matériovigilance DM (MV-EQMS-*).
 • Formations SOP & Signature 21 CFR Part 11 : toute SOP (02_) signée en vigueur en GED génère automatiquement les tâches de lecture nominatives attestées en SHA-256. La clôture définitive d'une Déviation, CAPA ou Change Control impose la ségrégation des tâches (SoD : le déclarant ne peut pas s'auto-clôturer) et la re-saisie obligatoire du mot de passe (21 CFR Part 11 §11.200). Chaque fiche est imprimable en PDF A4 dans une modale dédiée.`,
 	},
+	{
+		Key:            "guide:salle_inspection_anpp",
+		SourceType:     "guide_sanad",
+		Title:          "Salle d'Inspection Virtuelle ANPP & Pack d'Inspection ZIP SHA-256 1-Clic",
+		LegalReference: "Guide SANAD — Jalon 2.14 Inspection Readiness (ANPP / Loi n° 25-11 Données Personnelles)",
+		SectionLabel:   "Salle d'Inspection Virtuelle",
+		Content: `La « 🏛️ Salle d'Inspection Virtuelle » permet de préparer et conduire une inspection réglementaire ANPP ou un audit BPF en toute sérénité :
+1. Ouvrez « 🏛️ Salle d'Inspection » depuis la barre supérieure et créez une session dédiée (durée limitée, ex. 48 heures, révocable à tout moment par le PDT).
+2. Définissez le périmètre exact visible par l'inspecteur : Dossiers CTD / DE, Coffre-Fort GED, Pharmacovigilance (BPPV), Dispositifs Médicaux / ISO 13485, Libération de Lots (DCE), et Sanad eQMS (Déviations, CAPA, Change Control, Audits, Réclamations, Formations SOP).
+3. Garde-fous automatiques :
+   - Accès strictement en lecture seule pour le compte auditeur/inspecteur (aucune modification possible).
+   - Masquage automatique des données commerciales confidentielles (prix, factures, marges).
+   - Anonymisation automatique des noms de patients dans les réclamations et dossiers vigilance (mention « [ANONYMISÉ — LOI 25-11] »).
+4. Export 1-Clic : générez à tout moment le **Pack d'Inspection ZIP scellé en SHA-256**, incluant le manifeste cryptographique, les synthèses réglementaires et le registre Qualité (08_SANAD_EQMS_QUALITE.json).`,
+	},
+	{
+		Key:            "guide:extranet_asmf_qta",
+		SourceType:     "guide_sanad",
+		Title:          "Extranet Fournisseur API (Boîte Noire ASMF 3.2.S) & Contrats Qualité QTA",
+		LegalReference: "Guide SANAD — Jalon 2.5 Secret Industriel 3.2.S / ASMF & QTA",
+		SectionLabel:   "Extranet API · ASMF & QTA",
+		Content: `Le module « 🔐 Extranet / ASMF / QTA » sécurise les échanges avec les fabricants étrangers de substances actives (API) et les consultants externes :
+• Qu'est-ce qu'un ASMF (Active Substance Master File) ? C'est le dossier technique de la substance active (Module 3.2.S du CTD), divisé en deux parties :
+  - Partie Ouverte (Applicant's Part) : accessible au laboratoire demandeur d'AMM.
+  - Partie Fermée / Confidentielle (Restricted Part) : contient le savoir-faire confidentiel du fabricant API (procédé de synthèse détaillé, impuretés critiques) et ne doit être consultée que par l'autorité réglementaire (ANPP).
+• Coffre Boîte Noire ASMF 3.2.S : le fournisseur API (rôle partenaire_fournisseur_api) dépose sa Partie Fermée directement dans SANAD. Le fichier est chiffré en AES-256-GCM avec empreinte SHA-256 : le laboratoire et le PDT reçoivent uniquement le **Certificat d'Intégrité SHA-256** (toute tentative de téléchargement brut est bloquée en HTTP 403 et tracée), tandis que l'évaluateur ANPP peut télécharger le fichier authentique.
+• Tableau de bord QTA (Quality Technical Agreement) : suivi des contrats qualité avec les fabricants/sous-traitants et alertes automatiques J-90 avant expiration.`,
+	},
+	{
+		Key:            "guide:ged_vault_fts_chiffrement",
+		SourceType:     "guide_sanad",
+		Title:          "Coffre-Fort GED Pharmaceutique, Chiffrement AES-256-GCM & Recherche Plein Texte (FTS)",
+		LegalReference: "Guide SANAD — Jalons 1.4, 2.8 & 2.12 (GED ALCOA+ / AES-256-GCM / FTS FR-AR)",
+		SectionLabel:   "Coffre-Fort GED & Sécurité",
+		Content: `Le « 🗄️ Coffre-Fort GED » (Sanad Vault) centralise tous les documents qualité et réglementaires selon les principes ALCOA+ :
+• Plan de classement BPF normalisé : 01_Gouvernance_Agrements, 02_Systeme_Qualite_SOP (avec 02_04_CAPA_Deviations), 03_Dossiers_CTD_AMM, 04_Fabrication_CQ_Lots, 05_Vigilance_BPPV_MV, 06_Dispositifs_Medicaux, 07_Fournisseurs_QTA_ASMF, 08_Inspections_Audits.
+• Versioning immuable & Intégrité : chaque version reçoit une empreinte SHA-256 unique, un cycle de vie contrôlé (Brouillon → En revue → En vigueur → Obsolète) et ne peut jamais être écrasée silencieusement.
+• Chiffrement au repos AES-256-GCM : architecture par enveloppe cryptographique (KEK/DEK dédiée par tenant, partage de secret Shamir 2/3 pour les environnements critiques) garantissant la confidentialité des binaires sur disque.
+• Recherche Plein Texte Bilingue (FTS) : SANAD indexe automatiquement le contenu texte des fichiers PDF, DOCX et XLSX (y compris les documents numérisés via OCR Tesseract) en Français et en Arabe avec surlignage instantané des résultats.`,
+	},
+	{
+		Key:            "guide:materiovigilance_sla",
+		SourceType:     "sla",
+		Title:          "Matériovigilance Dispositifs Médicaux (Décret 20-324) : Délais Réglementaires 48h / 10j / 30j",
+		LegalReference: "Guide SANAD — Jalon 2.6bis Matériovigilance DM (Décret exécutif n° 20-324 & ISO 13485)",
+		SectionLabel:   "Matériovigilance & Délais DM",
+		Content: `Délais impératifs de déclaration des incidents de Matériovigilance (Dispositifs Médicaux) auprès de l'ANPP :
+- Menace grave pour la santé publique (risque imminent de décès, blessure grave ou maladie touchant plusieurs patients) : notification immédiate sous **48 heures** (2 jours calendaires) maximum.
+- Décès ou dégradation grave de l'état de santé d'un patient ou utilisateur : déclaration sous **10 jours calendaires** maximum à compter de la prise de connaissance.
+- Autre incident ou quasi-incident susceptible d'entraîner un risque en cas de récurrence : déclaration sous **30 jours calendaires** maximum.
+- Mesures Correctives de Sécurité sur le Terrain (FSCA — Field Safety Corrective Action) et Avis de Sécurité (FSN — Field Safety Notice) : notification préalable à l'ANPP et diffusion traçable aux établissements de santé.
+- Dans SANAD : ouvrez « 🩺 Dispositifs Médicaux » → « 🚨 Matériovigilance » (ou escaladez directement une réclamation DM depuis « ✅ Sanad eQMS » pour créer automatiquement un incident brouillon MV-EQMS-*).`,
+	},
+	{
+		Key:            "guide:reliance_rappels_lots",
+		SourceType:     "guide_sanad",
+		Title:          "Voie Reliance (Reconnaissance Réglementaire), Rappels de Lots & Suivi des DE",
+		LegalReference: "Guide SANAD — Reliance ANPP, Rappels de Lots (Classes I/II/III) & Inspections BPF",
+		SectionLabel:   "Reliance & Rappels de Lots",
+		Content: `SANAD PHARMA couvre les procédures accélérées et la gestion de crise post-AMM :
+• Voie Reliance (Confiance Réglementaire) : procédure d'évaluation abrégée ou allégée basée sur les rapports d'évaluation complets d'une autorité réglementaire stricte de référence (OMS préqualification, EMA, FDA, Swissmedic, etc.) conformément à la Ligne Directrice ANPP Reliance. Dans SANAD, sélectionnez le mode « Voie Reliance » lors de la création d'un dossier CTD pour adapter la checklist et suivre les pièces de reconnaissance.
+• Rappels de Lots (Lot Recalls) : gestion structurée des retraits du marché selon leur criticité :
+  - Classe I : défaut potentiellement mortel ou risque grave pour la santé (alerte urgente immédiate ANPP / distributeurs / pharmacies).
+  - Classe II : défaut pouvant causer une maladie ou un traitement inapproprié sans menace vitale immédiate.
+  - Classe III : défaut mineur sans risque majeur pour la santé (ex. étiquetage mineur).
+  SANAD suit la réconciliation des quantités distribuées vs récupérées, le rapport de clôture de rappel et les CAPA associées.
+• Statuts de Décision d'Enregistrement (DE) : suivi de la validité quinquennale, alertes de renouvellement (J-180 / J-90), suspensions ou retraits.`,
+	},
+	{
+		Key:            "guide:audit_trail_backup_sanad",
+		SourceType:     "guide_sanad",
+		Title:          "Audit Trail Chaîné SHA-256, Géolocalisation & Sauvegarde Souveraine (.sanad)",
+		LegalReference: "Guide SANAD — Jalons 1.2 & 1.8 (21 CFR Part 11 / EU GMP Annexe 11 / Réversibilité)",
+		SectionLabel:   "Audit Trail & Réversibilité",
+		Content: `Traçabilité cryptographique et souveraineté totale des données dans SANAD PHARMA :
+• Audit Trail Chaîné SHA-256 : chaque action critique (connexion, création, modification, approbation, signature PDT, clôture eQMS, accès refusé) enregistre l'utilisateur, son rôle, l'horodatage UTC+1, l'adresse IP, la géolocalisation précise (commune / daïra), les valeurs avant/après et un hash SHA-256 chaîné au hash de l'événement précédent. Toute altération manuelle en base brise la chaîne et est détectée immédiatement.
+• Consultation Temps Réel : ouvrez l'icône bouclier « 🛡️ Audit Trail » pour suivre le flux en direct (rafraîchissement 3 secondes avec boutons Pause/Reprendre) et inspecter le détail ALCOA+ de chaque ligne.
+• Sauvegarde & Réversibilité (.sanad) : l'administrateur peut exporter à tout moment une archive complète chiffrée au format .sanad contenant l'intégralité des tables métier (CTD, GED, DM, PV, Corporate, Variations, **Sanad eQMS**, Audit Trail) et les binaires du coffre-fort, restaurable sur un autre serveur sans dépendance éditeur.`,
+	},
+	{
+		Key:            "guide:rdv_soumission_smart_planning",
+		SourceType:     "guide_sanad",
+		Title:          "Rendez-vous ANPP, Soumission E-Services, Smart Planning & Veille Réglementaire",
+		LegalReference: "Guide SANAD — Jalon 1.7 (E-Services ANPP, Jours Ouvrés Algériens & Base Juridique)",
+		SectionLabel:   "RDV ANPP · Planning & Veille",
+		Content: `Outils de pilotage opérationnel des dépôts ANPP :
+• Assistant de Soumission E-Services : vérifie la complétude des pièces obligatoires avant le dépôt sur le portail ANPP, suit le numéro de récépissé et l'état d'avancement de l'instruction.
+• Rendez-vous ANPP : planification et suivi des rendez-vous de dépôt physique, de retrait de décisions ou d'auditions techniques.
+• Smart Planning (Jours Ouvrés Algériens) : moteur de calcul automatique des échéances réglementaires tenant compte du week-end algérien (vendredi-samedi) et du calendrier officiel des jours fériés algériens (y compris les 3 jours de l'Aïd).
+• Veille Réglementaire Officielle : bibliothèque intégrée de 89 textes officiels algériens (Lois, Décrets exécutifs, Arrêtés MIPH/Santé, Lignes Directrices et Notes ANPP, JORADP) consultables en PDF directement dans l'application et indexés par Sanad Assistant.`,
+	},
+	{
+		Key:            "guide:packages_reglementaires_pkg",
+		SourceType:     "guide_sanad",
+		Title:          "Mises à Jour Réglementaires Hors-Ligne (.pkg Signés Ed25519)",
+		LegalReference: "Guide SANAD — Jalon 2.10 Déploiement Hors-Ligne On-Premise",
+		SectionLabel:   "Mises à Jour .pkg Hors-Ligne",
+		Content: `Pour les laboratoires déployés en mode On-Premise sans accès Internet permanent :
+1. L'éditeur fournit un fichier de mise à jour réglementaire au format .pkg (nouveaux barèmes de redevances ANPP, nouvelles grilles de variations LD-DEPP07, nouveaux arrêtés JORADP ou modèles de checklists).
+2. Dans la console d'administration système, importez le fichier .pkg : SANAD vérifie automatiquement la **signature cryptographique Ed25519** (rejet immédiat en cas de fichier altéré ou non officiel).
+3. Consultez l'aperçu comparatif (**Vue Diff**) des ajouts/modifications avant de cliquer sur « Appliquer à chaud » (aucun redémarrage du serveur requis, traçabilité complète dans l'Audit Trail).`,
+	},
+	{
+		Key:            "guide:glossaire_gxp_anpp",
+		SourceType:     "guide_sanad",
+		Title:          "Glossaire Officiel des Sigles Réglementaires & GxP (ANPP, ALCOA+, 21 CFR Part 11, SoD, CTD, PSMF, ICH Q9)",
+		LegalReference: "Guide SANAD — Glossaire Pharmaceutique & Qualité BPF Algérie",
+		SectionLabel:   "Glossaire Réglementaire & GxP",
+		Content: `Définitions synthétiques des principaux sigles utilisés dans SANAD PHARMA et la réglementation pharmaceutique algérienne :
+• ANPP : Agence Nationale des Produits Pharmaceutiques (autorité réglementaire algérienne).
+• MIPH : Ministère de l'Industrie Pharmaceutique.
+• CNPM : Centre National de Pharmacovigilance et de Matériovigilance.
+• PDT / DT : Pharmacien Directeur Technique (responsable légal et signataire réglementaire de l'établissement).
+• ALCOA+ : principes d'intégrité des données GxP — Attributable (Attribuable), Legible (Lisible), Contemporaneous (Contemporain), Original, Accurate (Exact), + Complet, Cohérent, Durable et Disponible.
+• 21 CFR Part 11 & EU GMP Annexe 11 : référentiels internationaux encadrant les systèmes informatisés pharmaceutiques, les signatures électroniques (double authentification §11.200) et l'Audit Trail immuable.
+• SoD (Segregation of Duties) : séparation stricte des tâches empêchant un utilisateur de s'auto-valider ou de clôturer sa propre déviation/CAPA.
+• DE : Décision d'Enregistrement (équivalent algérien de l'AMM — Autorisation de Mise sur le Marché), valable 5 ans.
+• CTD : Common Technical Document (format international en 5 modules pour le dossier d'enregistrement des médicaments).
+• DCE : Direction du Contrôle et de l'Expertise (ANPP — libération des lots et contrôle analytique).
+• BPPV : Bonnes Pratiques de Pharmacovigilance (Arrêté BPPV v2.0).
+• QPPV / RPV : Personne Qualifiée Responsable de la Pharmacovigilance.
+• ICSR : Individual Case Safety Report (fiche individuelle de déclaration d'effet indésirable, exportable en XML ICH E2B(R3)).
+• PSMF : Pharmacovigilance System Master File (Dossier Permanent du Système de Pharmacovigilance).
+• PSUR / PBRER : Rapport Périodique Actualisé de Sécurité (évaluation continue du rapport bénéfice/risque).
+• PGR / RMP : Plan de Gestion des Risques.
+• MDF / DHF : Medical Device File / Design History File (dossier technique d'un Dispositif Médical selon ISO 13485 Clause 4.2.3).
+• ICH Q9 : ligne directrice internationale sur la Gestion du Risque Qualité (Quality Risk Management).
+• GAMP 5 : guide ISPE de bonnes pratiques pour la validation des systèmes informatisés (CSV — Computer System Validation, qualifications IQ / OQ / PQ).
+• BPF / BPDG : Bonnes Pratiques de Fabrication (Décret exécutif n° 22-247) / Bonnes Pratiques de Distribution en Gros.`,
+	},
 }
