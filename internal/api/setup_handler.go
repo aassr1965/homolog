@@ -116,6 +116,10 @@ func (h *SetupHandler) InitializeInstance(w http.ResponseWriter, r *http.Request
 		writeJSONError(w, http.StatusBadRequest, "Raison sociale, email valide et mot de passe robuste (≥ 8 caractères) obligatoires")
 		return
 	}
+	if err := auth.ValidatePassword(req.DTPassword); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Politique PSSI mot de passe non respectée : "+err.Error())
+		return
+	}
 
 	if req.OrganizationSlug == "" {
 		req.OrganizationSlug = "laboratoire-principal"
@@ -131,13 +135,23 @@ func (h *SetupHandler) InitializeInstance(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	// 3. Création transactionnelle de l'Organisation et du compte PDT
+	// 3. Création transactionnelle atomique avec verrou consultatif anti-TOCTOU (CONC-01)
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Erreur d'initialisation de transaction")
 		return
 	}
 	defer tx.Rollback(ctx)
+
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('sanad_setup_init'))`); err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Impossible de verrouiller l'initialisation")
+		return
+	}
+	var txUsersCount int
+	if err := tx.QueryRow(ctx, "SELECT COUNT(*) FROM users").Scan(&txUsersCount); err != nil || txUsersCount > 0 {
+		writeJSONError(w, http.StatusConflict, "L'instance a déjà été initialisée. Le Setup Wizard est désactivé.")
+		return
+	}
 
 	orgID := uuid.New()
 	pdtName := fmt.Sprintf("Dr. %s %s", req.DTFirstName, req.DTLastName)

@@ -305,11 +305,14 @@ func (r *WorkflowRepository) CheckinItem(ctx context.Context, orgID, itemID, use
 		    ged_document_id = COALESCE($3, ged_document_id),
 		    status = CASE WHEN $3 IS NOT NULL THEN 'rattache' ELSE status END,
 		    updated_at = $4
-		WHERE id = $5
+		WHERE id = $5 AND is_locked = TRUE AND locked_by = $6
 	`
-	_, err = r.pool.Exec(ctx, query, nextRev, content, gedDocID, now, itemID)
+	tag, err := r.pool.Exec(ctx, query, nextRev, content, gedDocID, now, itemID, userID)
 	if err != nil {
 		return nil, fmt.Errorf("échec enregistrement checkin : %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, ErrUnauthorizedCheckin
 	}
 
 	summary := fmt.Sprintf("Révision %s enregistrée (Check-in) : %s", nextRev, comment)

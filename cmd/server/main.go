@@ -333,8 +333,8 @@ func main() {
 		})
 	})
 
-	// CORS sécurisé (pas de localhost par défaut en production)
-	corsOrigins := []string{"https://*.homolog.dz", "https://homolog.dz"}
+	// CORS sécurisé (pas de wildcard *.homolog.dz ni localhost en production — SEC-11)
+	corsOrigins := []string{"https://homolog.dz", "https://pharma.dzairdev.com"}
 	if cfg == nil || !cfg.IsProduction() {
 		corsOrigins = append([]string{"http://localhost:*", "http://127.0.0.1:*"}, corsOrigins...)
 	}
@@ -350,11 +350,12 @@ func main() {
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   corsOrigins,
 		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token", "X-Client-Location", "X-Client-Public-IP"},
+		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token", "X-Client-Location", "X-Client-Public-IP", "X-Signature-Password", "X-Signature-TOTP"},
 		ExposedHeaders:   []string{"Link", "X-Sanad-Seal", "X-Content-SHA256"},
 		AllowCredentials: true,
 		MaxAge:           300,
 	}))
+	r.Use(api.CSRFOriginGuard)
 
 	// Portail SPA SANAD Pharma à la racine "/", Application GxP sous "/app" et Sas Démo dédié sous "/demo"
 	r.Get("/", api.ServePortalOrRedirect(cfg, gateHandler))
@@ -365,9 +366,12 @@ func main() {
 	r.Get("/robots.txt", api.ServeRobotsTxt(cfg))
 	r.Get("/sitemap.xml", api.ServeSitemapXML(cfg))
 
-	// Présentation Commerciale Haute Fidélité (Pitch Deck 10 Diapositives)
-	// Accessible publiquement depuis le sas confidentiel pour permettre aux prospects et partenaires de découvrir le progiciel
+	// Présentation Commerciale Haute Fidélité (conditionnée à ENABLE_PITCH_DECK — SEC-08)
 	r.Get("/presentation", func(w http.ResponseWriter, r *http.Request) {
+		if cfg != nil && !cfg.PitchDeckEnabled() {
+			http.NotFound(w, r)
+			return
+		}
 		content, err := web.Files.ReadFile("presentation.html")
 		if err != nil {
 			http.Error(w, "Support de présentation introuvable", http.StatusNotFound)
@@ -377,6 +381,10 @@ func main() {
 		w.Write(content)
 	})
 	r.Get("/pitch", func(w http.ResponseWriter, r *http.Request) {
+		if cfg != nil && !cfg.PitchDeckEnabled() {
+			http.NotFound(w, r)
+			return
+		}
 		http.Redirect(w, r, "/presentation", http.StatusMovedPermanently)
 	})
 
@@ -468,7 +476,8 @@ func main() {
 	} else {
 		publicLeadHandler = api.NewPublicLeadHandler(nil)
 	}
-	r.Post("/api/v1/public/lead", publicLeadHandler.SubmitLead)
+	leadRateLimiter := api.NewIPRateLimiter(10)
+	r.With(leadRateLimiter).Post("/api/v1/public/lead", publicLeadHandler.SubmitLead)
 	if superAdminHandler != nil {
 		r.Get("/api/v1/public/tenant-by-host", superAdminHandler.ResolveTenantByHost)
 		r.Route("/api/v1/internal/silo", func(ir chi.Router) {
@@ -486,7 +495,8 @@ func main() {
 	}
 
 	if authHandler != nil {
-		r.Post("/api/v1/auth/login", authHandler.Login)
+		loginRateLimiter := api.NewIPRateLimiter(20)
+		r.With(loginRateLimiter).Post("/api/v1/auth/login", authHandler.Login)
 		r.Post("/api/v1/auth/logout", authHandler.Logout)
 
 		// Role Switcher de développement (Environnement non-production / Dev rapide)
@@ -501,8 +511,9 @@ func main() {
 			protected.Get("/api/v1/auth/me", authHandler.Me)
 			protected.Post("/api/v1/auth/reauth-sign", authHandler.ReauthSign)
 
-			// Piste d'audit immuable (AUDIT_VIEW)
+			// Piste d'audit immuable (AUDIT_VIEW) & Vérification de chaîne SHA-256 (GXP-03)
 			protected.With(api.RequirePermission(auditService, domain.PermAuditView)).Get("/api/v1/audit/logs", authHandler.GetAuditLogs)
+			protected.With(api.RequirePermission(auditService, domain.PermAuditView)).Get("/api/v1/audit/verify-chain", authHandler.VerifyAuditChain)
 
 			// Console Dédiée d'Administration Laboratoire & Matrice RBAC (USER_MANAGE)
 			if adminHandler != nil {
@@ -810,12 +821,13 @@ func main() {
 				protected.With(api.RequirePermission(auditService, domain.PermDossierView)).Get("/api/v1/inspection-room/sessions/{id}/export-pack", inspectionRoomHandler.ExportInspectionPack)
 			}
 
-			// Mises à Jour Réglementaires Hors-Ligne (.pkg Signés Ed25519 - Jalon 2.10)
+			// Mises à Jour Réglementaires Hors-Ligne (.pkg Signés Ed25519 - Jalon 2.10, durci SEC-06)
 			if regPackageHandler != nil {
-				protected.Get("/api/v1/system/reg-packages", regPackageHandler.ListPackages)
-				protected.Post("/api/v1/system/reg-packages/preview", regPackageHandler.PreviewPackage)
-				protected.Post("/api/v1/system/reg-packages/apply", regPackageHandler.ApplyPackage)
-				protected.Post("/api/v1/system/reg-packages/generate-sample", regPackageHandler.GenerateSampleSignedPackage)
+				pkgPerm := api.RequireAnyPermission(auditService, domain.PermSysMaint, domain.PermDocApprovePDT)
+				protected.With(pkgPerm).Get("/api/v1/system/reg-packages", regPackageHandler.ListPackages)
+				protected.With(pkgPerm).Post("/api/v1/system/reg-packages/preview", regPackageHandler.PreviewPackage)
+				protected.With(pkgPerm).Post("/api/v1/system/reg-packages/apply", regPackageHandler.ApplyPackage)
+				protected.With(api.RequirePermission(auditService, domain.PermSysMaint)).Post("/api/v1/system/reg-packages/generate-sample", regPackageHandler.GenerateSampleSignedPackage)
 			}
 
 			// Dispositifs Médicaux : Homologation 6 sections, Recevabilité 13 points & Régularisation (Jalon 2.6 - Décret 20-324 / Arrêté 10 mai 2021)

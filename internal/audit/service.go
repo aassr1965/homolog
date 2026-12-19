@@ -5,10 +5,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"homolog/internal/domain"
 )
@@ -106,6 +108,24 @@ func NewService(pool *pgxpool.Pool) *Service {
 
 // Log consigne une action de manière immuable avec chaînage cryptographique SHA-256 séquentiel (prev_hash)
 func (s *Service) Log(ctx context.Context, entry *Entry) (*domain.AuditLog, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("impossible de démarrer la transaction Audit Trail: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	res, err := s.LogTx(ctx, tx, entry)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("impossible de valider la transaction Audit Trail: %w", err)
+	}
+	return res, nil
+}
+
+// LogTx écrit une entrée Audit Trail chaînée SHA-256 dans une transaction PostgreSQL existante (atomicité métier + audit GXP-03).
+func (s *Service) LogTx(ctx context.Context, tx pgx.Tx, entry *Entry) (*domain.AuditLog, error) {
 	now := time.Now().UTC()
 
 	detailsJSON, err := json.Marshal(entry.Details)
@@ -117,24 +137,20 @@ func (s *Service) Log(ctx context.Context, entry *Entry) (*domain.AuditLog, erro
 		entry.Location = ResolveLocation(entry.IPAddress, entry.UserAgent, entry.Details)
 	}
 
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("impossible de démarrer la transaction Audit Trail: %w", err)
-	}
-	defer tx.Rollback(ctx)
-
 	// Verrou consultatif transactionnel par organisation : garantit une chaîne SHA-256 linéaire sans bifurcation sous concurrence
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('audit_chain:' || $1))`, entry.OrganizationID.String()); err != nil {
 		return nil, fmt.Errorf("impossible de verrouiller la chaîne Audit Trail: %w", err)
 	}
 
 	var prevHash string
-	_ = tx.QueryRow(ctx, `
+	if err := tx.QueryRow(ctx, `
 		SELECT sha256_hash FROM audit_logs
 		WHERE organization_id = $1
 		ORDER BY id DESC
 		LIMIT 1
-	`, entry.OrganizationID).Scan(&prevHash)
+	`, entry.OrganizationID).Scan(&prevHash); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("impossible de lire le dernier hash Audit Trail: %w", err)
+	}
 
 	// Calcul de l'empreinte cryptographique SHA-256 chaînée (avec séparateurs explicites)
 	userIDStr := ""
@@ -198,10 +214,6 @@ func (s *Service) Log(ctx context.Context, entry *Entry) (*domain.AuditLog, erro
 		return nil, fmt.Errorf("impossible d'écrire dans l'Audit Trail immuable: %w", err)
 	}
 
-	if err := tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("impossible de valider la transaction Audit Trail: %w", err)
-	}
-
 	return &domain.AuditLog{
 		ID:             id,
 		OrganizationID: entry.OrganizationID,
@@ -218,6 +230,67 @@ func (s *Service) Log(ctx context.Context, entry *Entry) (*domain.AuditLog, erro
 		SHA256Hash:     sha256Hash,
 		CreatedAt:      now,
 	}, nil
+}
+
+// ChainVerificationResult résume la vérification cryptographique de la chaîne SHA-256 de l'Audit Trail (21 CFR Part 11).
+type ChainVerificationResult struct {
+	OrganizationID uuid.UUID `json:"organization_id"`
+	Valid          bool      `json:"valid"`
+	TotalEntries   int       `json:"total_entries"`
+	VerifiedLinks  int       `json:"verified_links"`
+	BrokenLinks    int       `json:"broken_links"`
+	FirstBrokenID  int64     `json:"first_broken_id,omitempty"`
+	LastHash       string    `json:"last_hash,omitempty"`
+	VerifiedAt     time.Time `json:"verified_at"`
+}
+
+// VerifyChain contrôle l'intégrité du chaînage prev_hash -> sha256_hash sur toute la piste d'audit d'une organisation.
+func (s *Service) VerifyChain(ctx context.Context, orgID uuid.UUID) (*ChainVerificationResult, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, COALESCE(prev_hash, ''), COALESCE(sha256_hash, '')
+		FROM audit_logs
+		WHERE organization_id = $1
+		ORDER BY id ASC
+	`, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("lecture chaîne Audit Trail impossible: %w", err)
+	}
+	defer rows.Close()
+
+	res := &ChainVerificationResult{
+		OrganizationID: orgID,
+		Valid:          true,
+		VerifiedAt:     time.Now().UTC(),
+	}
+	var expectedPrev string
+	for rows.Next() {
+		var id int64
+		var prevHash, curHash string
+		if err := rows.Scan(&id, &prevHash, &curHash); err != nil {
+			return nil, err
+		}
+		res.TotalEntries++
+		if curHash == "" {
+			res.Valid = false
+			res.BrokenLinks++
+			if res.FirstBrokenID == 0 {
+				res.FirstBrokenID = id
+			}
+		} else if res.TotalEntries > 1 && prevHash != "" {
+			if prevHash != expectedPrev {
+				res.Valid = false
+				res.BrokenLinks++
+				if res.FirstBrokenID == 0 {
+					res.FirstBrokenID = id
+				}
+			} else {
+				res.VerifiedLinks++
+			}
+		}
+		expectedPrev = curHash
+		res.LastHash = curHash
+	}
+	return res, rows.Err()
 }
 
 // List récupère une page de l'Audit Trail avec tri chronologique inverse (pour inspections)

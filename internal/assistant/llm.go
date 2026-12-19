@@ -341,6 +341,15 @@ func TestConnection(ctx context.Context, cfg *LLMSettings) (string, int64, error
 	return strings.TrimSpace(resp), ms, nil
 }
 
+func newSafeLLMHTTPClient() *http.Client {
+	return &http.Client{
+		Timeout: 25 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+}
+
 func callGemini(ctx context.Context, cfg *LLMSettings, systemPrompt, userPrompt string) (string, error) {
 	if strings.TrimSpace(cfg.decryptedKey) == "" {
 		return "", errors.New("clé API Gemini manquante")
@@ -382,7 +391,7 @@ func callGemini(ctx context.Context, cfg *LLMSettings, systemPrompt, userPrompt 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("x-goog-api-key", cfg.decryptedKey)
 
-	resp, err := (&http.Client{Timeout: 25 * time.Second}).Do(req)
+	resp, err := newSafeLLMHTTPClient().Do(req)
 	if err != nil {
 		return "", fmt.Errorf("appel Gemini impossible: %w", err)
 	}
@@ -450,7 +459,7 @@ func callOpenAI(ctx context.Context, cfg *LLMSettings, systemPrompt, userPrompt 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+cfg.decryptedKey)
 
-	resp, err := (&http.Client{Timeout: 25 * time.Second}).Do(req)
+	resp, err := newSafeLLMHTTPClient().Do(req)
 	if err != nil {
 		return "", fmt.Errorf("appel OpenAI impossible: %w", err)
 	}
@@ -510,7 +519,7 @@ func callOllama(ctx context.Context, cfg *LLMSettings, systemPrompt, userPrompt 
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := (&http.Client{Timeout: 25 * time.Second}).Do(req)
+	resp, err := newSafeLLMHTTPClient().Do(req)
 	if err != nil {
 		return "", fmt.Errorf("appel Ollama (%s) impossible: %w", base, err)
 	}

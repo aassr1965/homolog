@@ -501,7 +501,7 @@ window.escapeHTML = escapeHtml;
             if (mobNavBtn) mobNavBtn.classList.add('active');
 
             // Fermeture auto de l'arbre sur mobile si ouvert
-            if (window.innerWidth < 768) {
+            if (window.SanadUI ? window.SanadUI.isMobile() : window.innerWidth < 768) {
                 toggleMobileTree(false);
             }
 

@@ -419,7 +419,7 @@
             document.getElementById("bc-prod").innerText = path ? (path.split('/')[0] || "TOUS") : "TOUS";
             document.getElementById("bc-mod").innerText = name || "Tous les dossiers";
 
-            if (window.innerWidth < 768) {
+            if (window.SanadUI ? window.SanadUI.isMobile() : window.innerWidth < 768) {
                 toggleMobileTree(false);
             }
 
@@ -534,7 +534,7 @@
                 if (doc.id === selectedGEDDocId) tr.classList.add("selected");
                 tr.onclick = (e) => {
                     selectGEDDocument(doc.id);
-                    if (window.innerWidth < 1400) togglePreviewPane(true);
+                    if (window.SanadUI ? !window.SanadUI.isWideDesktop() : window.innerWidth < 1400) togglePreviewPane(true);
                 };
 
                 const v = doc.latest_version;

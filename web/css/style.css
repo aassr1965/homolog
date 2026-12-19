@@ -3019,3 +3019,18 @@ html, body {
 
 
 
+
+/* =========================================================================
+ * Mobile-First P1 Safety Net (UI-01 — 360px / 390px, zéro débordement)
+ * ========================================================================= */
+@media (max-width: 767px) {
+    .modal-overlay .modal {
+        min-width: 0 !important;
+        width: calc(100vw - 16px) !important;
+        max-width: calc(100vw - 16px) !important;
+        max-height: 92dvh !important;
+    }
+    .modal-overlay .modal [style*="grid-template-columns"] {
+        grid-template-columns: 1fr !important;
+    }
+}

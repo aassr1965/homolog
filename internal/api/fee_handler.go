@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1411,36 +1412,56 @@ func (h *FeeHandler) ExportCostConsolidationCSV(w http.ResponseWriter, r *http.R
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", "attachment; filename=\"sanad_couts_reglementaires_consolides.csv\"")
 
-	// UTF-8 BOM
-	w.Write([]byte{0xEF, 0xBB, 0xBF})
+	// UTF-8 BOM + écriture sécurisée via encoding/csv avec neutralisation anti-formule Excel (SEC-07)
+	_, _ = w.Write([]byte{0xEF, 0xBB, 0xBF})
 
-	b := &strings.Builder{}
-	b.WriteString("# SANAD PHARMA — ÉTAT RÉCAPITULATIF CONSOLIDÉ DES REDEVANCES ANPP (ALCOA+)\n")
-	b.WriteString(fmt.Sprintf("# Établissement : %s\n", summary.OrganizationName))
-	b.WriteString(fmt.Sprintf("# Date d'extraction : %s\n", time.Now().Format("02/01/2006 15:04:05")))
-	b.WriteString(fmt.Sprintf("# Total Émis : %.2f DZD | Total Acquitté : %.2f DZD | En Attente : %.2f DZD\n\n",
-		summary.TotalFeesEmittedDZD, summary.TotalFeesPaidDZD, summary.TotalFeesPendingDZD))
+	sanitizeCSV := func(val string) string {
+		s := strings.TrimSpace(val)
+		if s == "" {
+			return s
+		}
+		switch s[0] {
+		case '=', '+', '-', '@', '\t', '\r':
+			return "'" + s
+		default:
+			return s
+		}
+	}
 
-	b.WriteString("SECTION 1 : COÛTS RÉGLEMENTAIRES PAR PRODUIT & DOSSIER\n")
-	b.WriteString("Produit;Type;Dossier;Procédure;Pré-soumission (1.A.5) DZD;Dépôt Initial (1.A.4) DZD;Analyses LNCM (BV2) DZD;Variations DZD;Total Engagé DZD;Total Acquitté DZD;Statut Financier\n")
+	cw := csv.NewWriter(w)
+	cw.Comma = ';'
+	_ = cw.Write([]string{"# SANAD PHARMA — ÉTAT RÉCAPITULATIF CONSOLIDÉ DES REDEVANCES ANPP (ALCOA+)"})
+	_ = cw.Write([]string{"# Établissement", sanitizeCSV(summary.OrganizationName)})
+	_ = cw.Write([]string{"# Date d'extraction", time.Now().Format("02/01/2006 15:04:05")})
+	_ = cw.Write([]string{fmt.Sprintf("# Total Émis : %.2f DZD | Total Acquitté : %.2f DZD | En Attente : %.2f DZD",
+		summary.TotalFeesEmittedDZD, summary.TotalFeesPaidDZD, summary.TotalFeesPendingDZD)})
+	_ = cw.Write([]string{})
+	_ = cw.Write([]string{"SECTION 1 : COÛTS RÉGLEMENTAIRES PAR PRODUIT & DOSSIER"})
+	_ = cw.Write([]string{"Produit", "Type", "Dossier", "Procédure", "Pré-soumission (1.A.5) DZD", "Dépôt Initial (1.A.4) DZD", "Analyses LNCM (BV2) DZD", "Variations DZD", "Total Engagé DZD", "Total Acquitté DZD", "Statut Financier"})
 
 	for _, p := range summary.ProductBreakdown {
-		b.WriteString(fmt.Sprintf("%s;%s;%s;%s;%.2f;%.2f;%.2f;%.2f;%.2f;%.2f;%s\n",
-			p.ProductName, p.ProductType, p.DossierCode, p.ProcedureCode,
-			p.PreSubmissionDZD, p.InitialDepositDZD, p.ComplementaryDZD, p.VariationsDZD,
-			p.TotalCommittedDZD, p.TotalPaidDZD, p.FinancialStatus))
+		_ = cw.Write([]string{
+			sanitizeCSV(p.ProductName), sanitizeCSV(p.ProductType), sanitizeCSV(p.DossierCode), sanitizeCSV(p.ProcedureCode),
+			fmt.Sprintf("%.2f", p.PreSubmissionDZD), fmt.Sprintf("%.2f", p.InitialDepositDZD),
+			fmt.Sprintf("%.2f", p.ComplementaryDZD), fmt.Sprintf("%.2f", p.VariationsDZD),
+			fmt.Sprintf("%.2f", p.TotalCommittedDZD), fmt.Sprintf("%.2f", p.TotalPaidDZD),
+			sanitizeCSV(p.FinancialStatus),
+		})
 	}
 
-	b.WriteString("\nSECTION 2 : CONSOLIDATION PAR EXERCICE ANNUEL\n")
-	b.WriteString("Année;Nombre de Dossiers;Total Émis DZD;Total Acquitté DZD;Reste à Décaisser DZD;Pré-soumission DZD;Dépôt Initial DZD;Analyses LNCM DZD\n")
+	_ = cw.Write([]string{})
+	_ = cw.Write([]string{"SECTION 2 : CONSOLIDATION PAR EXERCICE ANNUEL"})
+	_ = cw.Write([]string{"Année", "Nombre de Dossiers", "Total Émis DZD", "Total Acquitté DZD", "Reste à Décaisser DZD", "Pré-soumission DZD", "Dépôt Initial DZD", "Analyses LNCM DZD"})
 
 	for _, y := range summary.YearlyBreakdown {
-		b.WriteString(fmt.Sprintf("%d;%d;%.2f;%.2f;%.2f;%.2f;%.2f;%.2f\n",
-			y.Year, y.DossierCount, y.TotalEmittedDZD, y.TotalPaidDZD, y.TotalPendingDZD,
-			y.PreSubmissionDZD, y.InitialDepositDZD, y.ComplementaryDZD))
+		_ = cw.Write([]string{
+			fmt.Sprintf("%d", y.Year), fmt.Sprintf("%d", y.DossierCount),
+			fmt.Sprintf("%.2f", y.TotalEmittedDZD), fmt.Sprintf("%.2f", y.TotalPaidDZD),
+			fmt.Sprintf("%.2f", y.TotalPendingDZD), fmt.Sprintf("%.2f", y.PreSubmissionDZD),
+			fmt.Sprintf("%.2f", y.InitialDepositDZD), fmt.Sprintf("%.2f", y.ComplementaryDZD),
+		})
 	}
-
-	w.Write([]byte(b.String()))
+	cw.Flush()
 }
 
 func escapeHTMLStr(s string) string {

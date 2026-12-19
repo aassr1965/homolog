@@ -231,7 +231,7 @@
     </div>
 
     <!-- Application Principale (Visible après connexion réussie) -->
-    <div id="screen-app" style="display:none; flex-direction:column; height:100vh;">
+    <div id="screen-app" style="display:none; flex-direction:column; height:100dvh;">
 
         <!-- Top Header Bar -->
         <header>
@@ -706,7 +706,7 @@
 
     <!-- Modal Journal d'Audit Trail Immuable (ALCOA+ / 21 CFR Part 11) - Redimensionnable & Maximisable -->
     <div class="modal-overlay" id="modal-audit" onclick="if(event.target === this) closeModal('modal-audit')">
-        <div class="modal modal-xl" id="modal-audit-dialog" style="width:1180px; max-width:min(1180px, calc(100vw - 32px)); height:86vh; max-height:calc(100vh - 32px); min-width:540px; min-height:420px; display:flex; flex-direction:column; padding:0; overflow:hidden; border-radius:8px; position:relative; margin:auto;">
+        <div class="modal modal-xl" id="modal-audit-dialog" style="width:1180px; max-width:min(1180px, calc(100vw - 24px)); height:86dvh; max-height:calc(100dvh - 24px); min-height:360px; display:flex; flex-direction:column; padding:0; overflow:hidden; border-radius:8px; position:relative; margin:auto;">
             <!-- Bords & Coins de Redimensionnement Multi-Directions (Façon Fenêtre OS) -->
             <div class="modal-resize-edge edge-n" data-direction="n" title="Étirer vers le haut"></div>
             <div class="modal-resize-edge edge-s" data-direction="s" title="Étirer vers le bas"></div>
@@ -2357,7 +2357,7 @@
 
     <!-- Modal Visualiseur de Document & Scan (Aperçu In-App Agrandissable & Redimensionnable) -->
     <div class="modal-overlay" id="modal-doc-preview" onclick="if(event.target === this) closeDocPreviewModal()">
-        <div class="modal modal-xl" id="modal-doc-preview-dialog" style="width:1100px; max-width:min(1100px, calc(100vw - 20px)); height:90vh; max-height:calc(100vh - 24px); min-width:480px; min-height:360px; display:flex; flex-direction:column; padding:0; overflow:hidden; border-radius:8px; position:relative;">
+        <div class="modal modal-xl" id="modal-doc-preview-dialog" style="width:1100px; max-width:min(1100px, calc(100vw - 20px)); height:90dvh; max-height:calc(100dvh - 20px); min-height:320px; display:flex; flex-direction:column; padding:0; overflow:hidden; border-radius:8px; position:relative;">
             <!-- Bords & Coins de Redimensionnement Multi-Directions (Façon Fenêtre OS) -->
             <div class="modal-resize-edge edge-n" data-direction="n" title="Étirer vers le haut"></div>
             <div class="modal-resize-edge edge-s" data-direction="s" title="Étirer vers le bas"></div>
@@ -3811,7 +3811,7 @@
 
     <!-- Modal Parapheur Électronique & Cockpit DT (CDC Section 7.4.6) -->
     <div class="modal-overlay" id="modal-parapheur-dt" onclick="if(event.target === this) closeParapheurModal()">
-        <div class="modal modal-lg" id="modal-parapheur-dialog" style="width:1120px; max-width:min(1120px, calc(100vw - 24px)); height:88vh; max-height:96vh; min-width:680px; min-height:440px; display:flex; flex-direction:column; overflow:hidden; position:relative;">
+        <div class="modal modal-lg" id="modal-parapheur-dialog" style="width:1120px; max-width:min(1120px, calc(100vw - 20px)); height:88dvh; max-height:96dvh; min-height:380px; display:flex; flex-direction:column; overflow:hidden; position:relative;">
             <!-- Bords & Coins de Redimensionnement Interactif (Style Fenêtre OS : Haut, Bas, Gauche, Droite, 4 Coins) -->
             <div class="modal-resize-edge edge-n" data-direction="n" title="Étirer vers le haut"></div>
             <div class="modal-resize-edge edge-s" data-direction="s" title="Étirer vers le bas"></div>

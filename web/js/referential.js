@@ -15,7 +15,7 @@ var currentRefSection = window.currentRefSection || 'establishments';
                 renderTreeForDomain(currentDomain);
             }
 
-            if (window.innerWidth < 768 && typeof toggleMobileTree === 'function') {
+            if ((window.SanadUI ? window.SanadUI.isMobile() : window.innerWidth < 768) && typeof toggleMobileTree === 'function') {
                 toggleMobileTree(false);
             }
             
@@ -90,7 +90,7 @@ var currentRefSection = window.currentRefSection || 'establishments';
                     tr.onclick = () => {
                         selectedRefIndex = idx;
                         renderRefTable(section, items);
-                        if (window.innerWidth < 1400) togglePreviewPane(true);
+                        if (window.SanadUI ? !window.SanadUI.isWideDesktop() : window.innerWidth < 1400) togglePreviewPane(true);
                     };
                     tr.innerHTML = `
                         <td><span class="status-tag status-ok">AGRÉÉ MIPH</span></td>
@@ -125,7 +125,7 @@ var currentRefSection = window.currentRefSection || 'establishments';
                     tr.onclick = () => {
                         selectedRefIndex = idx;
                         renderRefTable(section, items);
-                        if (window.innerWidth < 1400) togglePreviewPane(true);
+                        if (window.SanadUI ? !window.SanadUI.isWideDesktop() : window.innerWidth < 1400) togglePreviewPane(true);
                     };
                     tr.innerHTML = `
                         <td><span class="status-tag status-ok">CONFORME BPF</span></td>
@@ -160,7 +160,7 @@ var currentRefSection = window.currentRefSection || 'establishments';
                     tr.onclick = () => {
                         selectedRefIndex = idx;
                         renderRefTable(section, items);
-                        if (window.innerWidth < 1400) togglePreviewPane(true);
+                        if (window.SanadUI ? !window.SanadUI.isWideDesktop() : window.innerWidth < 1400) togglePreviewPane(true);
                     };
                     let tagClass = "status-ok";
                     let tagLabel = "GÉNÉRIQUE LOCAL";
@@ -208,7 +208,7 @@ var currentRefSection = window.currentRefSection || 'establishments';
                     tr.onclick = () => {
                         selectedRefIndex = idx;
                         renderRefTable(section, items);
-                        if (window.innerWidth < 1400) togglePreviewPane(true);
+                        if (window.SanadUI ? !window.SanadUI.isWideDesktop() : window.innerWidth < 1400) togglePreviewPane(true);
                     };
                     tr.innerHTML = `
                         <td><span class="status-tag status-ok">CLASSE ${escapeHtml(item.dm_class)}</span></td>
