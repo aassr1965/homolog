@@ -22,15 +22,17 @@ import (
 	"homolog/internal/auth"
 	"homolog/internal/config"
 	"homolog/internal/domain"
+	"homolog/internal/storage"
 )
 
 // SystemHandler gère la console technique d'infrastructure et de maintenance (SYS_MAINT / PSSI)
 type SystemHandler struct {
-	pool           *pgxpool.Pool
-	sessionManager *auth.SessionManager
-	auditService   *audit.Service
-	cfg            *config.Config
-	startTime      time.Time
+	pool            *pgxpool.Pool
+	sessionManager  *auth.SessionManager
+	auditService    *audit.Service
+	cfg             *config.Config
+	storageProvider storage.StorageProvider
+	startTime       time.Time
 }
 
 // NewSystemHandler instancie le handler système
@@ -42,6 +44,12 @@ func NewSystemHandler(pool *pgxpool.Pool, sm *auth.SessionManager, auditService 
 		cfg:            cfg,
 		startTime:      time.Now(),
 	}
+}
+
+// WithStorage associe le StorageProvider (CAS + AES-256-GCM) pour la restauration conforme des blobs .sanad.
+func (h *SystemHandler) WithStorage(store storage.StorageProvider) *SystemHandler {
+	h.storageProvider = store
+	return h
 }
 
 // GetSystemMetrics retourne les télémétries en temps réel de la plateforme (PostgreSQL, CAS, Sessions, OS)

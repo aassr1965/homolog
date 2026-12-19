@@ -457,64 +457,14 @@ func (h *AuthHandler) ReauthSign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var authenticated bool
-
-	// 1. Validation du mot de passe si fourni
-	if cleanPassword != "" {
-		valid, err := auth.VerifyPassword(cleanPassword, pwdHash)
-		if err != nil || !valid {
-			_ = h.logAuthEvent(r.Context(), user.OrganizationID, &user.UserID, user.Email, user.Role, audit.ActionAuthLoginFailed, getClientIP(r), r.UserAgent(), map[string]any{
-				"reason":        "mot de passe incorrect pour signature électronique",
-				"document_name": req.DocumentName,
-			})
-			writeJSONError(w, http.StatusUnauthorized, "Mot de passe incorrect pour signature électronique")
-			return
-		}
-		authenticated = true
-	}
-
-	// 2. Validation du second facteur 2FA si fourni
-	if cleanTOTP != "" {
-		if totpSecret == nil || *totpSecret == "" {
-			if !authenticated {
-				_ = h.logAuthEvent(r.Context(), user.OrganizationID, &user.UserID, user.Email, user.Role, audit.ActionAuthLoginFailed, getClientIP(r), r.UserAgent(), map[string]any{
-					"reason":        "tentative validation 2FA sur compte sans 2FA actif pour signature",
-					"document_name": req.DocumentName,
-				})
-				writeJSONError(w, http.StatusUnauthorized, "Le second facteur 2FA n'est pas activé sur ce compte : la saisie du mot de passe est obligatoire")
-				return
-			}
-		} else {
-			validTOTP := auth.ValidateTOTPCodeWithReplayGuard(user.UserID.String(), cleanTOTP, *totpSecret)
-			if !validTOTP {
-				// Tentative par code de secours
-				validBackup, remainingBackup := auth.ValidateAndConsumeBackupCode(cleanTOTP, recoveryCodes)
-				if !validBackup {
-					_ = h.logAuthEvent(r.Context(), user.OrganizationID, &user.UserID, user.Email, user.Role, audit.ActionAuthLoginFailed, getClientIP(r), r.UserAgent(), map[string]any{
-						"reason":        "code 2FA invalide pour signature électronique",
-						"document_name": req.DocumentName,
-					})
-					writeJSONError(w, http.StatusUnauthorized, "Code 2FA invalide pour signature électronique")
-					return
-				}
-				// Mise à jour des codes de secours restants
-				_, _ = h.pool.Exec(r.Context(), "UPDATE users SET recovery_codes = $1 WHERE id = $2", remainingBackup, user.UserID)
-				authenticated = true
-			} else {
-				authenticated = true
-			}
-		}
-	}
-
-	// 3. Contrôle de sécurité final (BPF / 21 CFR Part 11)
-	if !authenticated {
-		_ = h.logAuthEvent(r.Context(), user.OrganizationID, &user.UserID, user.Email, user.Role, audit.ActionAuthLoginFailed, getClientIP(r), r.UserAgent(), map[string]any{
-			"reason":        "aucun identifiant valide fourni pour signature électronique",
-			"document_name": req.DocumentName,
-		})
-		writeJSONError(w, http.StatusUnauthorized, "Identifiants invalides ou insuffisants pour signature légale 21 CFR Part 11")
+	// 21 CFR Part 11 (§11.200) : mot de passe OBLIGATOIRE + TOTP avec anti-rejeu + verrouillage anti-bruteforce (GXP-02)
+	if !verifyElectronicSignatureCredentials(w, r, h.pool, h.auditService, user, cleanPassword, cleanTOTP, "electronic_signature", req.DocumentName) {
 		return
 	}
+	_ = pwdHash
+	_ = totpEnabled
+	_ = totpSecret
+	_ = recoveryCodes
 
 	now := time.Now().UTC()
 

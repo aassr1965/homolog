@@ -246,6 +246,17 @@ func (h *InspectionHandler) CloseFinding(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	var sigReq struct {
+		Password string `json:"password"`
+		TOTPCode string `json:"totp_code"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&sigReq)
+	}
+	if !verifyElectronicSignatureCredentials(w, r, h.pool, h.auditSvc, user, sigReq.Password, sigReq.TOTPCode, "inspection_finding", findingID.String()) {
+		return
+	}
+
 	var it domain.InspectionFinding
 	err = h.pool.QueryRow(r.Context(), `
 		SELECT id, organization_id, inspection_reference, inspection_date, inspector_authority,

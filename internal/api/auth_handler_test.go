@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -119,9 +120,8 @@ func TestReauthSign_AuthenticationBypassPrevention(t *testing.T) {
 
 		var resp map[string]string
 		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
-		expectedErr := "Le second facteur 2FA n'est pas activé sur ce compte : la saisie du mot de passe est obligatoire"
-		if resp["error"] != expectedErr {
-			t.Errorf("Message d'erreur inattendu: attendu '%s', reçu '%s'", expectedErr, resp["error"])
+		if !strings.Contains(resp["error"], "mot de passe") {
+			t.Errorf("Message d'erreur inattendu: attendu mention mot de passe, reçu '%s'", resp["error"])
 		}
 	})
 
@@ -254,19 +254,32 @@ func TestReauthSign_With2FA(t *testing.T) {
 		}
 	})
 
-	// 2. Bon code TOTP accepté (200)
+	// 2. Mot de passe + bon code TOTP acceptés (200) ; TOTP seul sans mot de passe rejeté (401 - 21 CFR Part 11 GXP-02)
 	t.Run("Bon code TOTP accepté (200)", func(t *testing.T) {
 		code, err := totp.GenerateCode(totpSetup.Secret, time.Now().UTC())
 		if err != nil {
 			t.Fatalf("Erreur génération code: %v", err)
 		}
 
-		rec := sendReauth(ReauthSignRequest{
+		// TOTP seul sans mot de passe doit être rejeté (401)
+		recNoPwd := sendReauth(ReauthSignRequest{
 			Password:       "",
 			TOTPCode:       code,
 			DocumentName:   "Doc-2FA.pdf",
 			DocumentSHA256: "abc",
-			Reason:         "Visa avec TOTP",
+			Reason:         "Tentative 1 facteur seul",
+			Declaration:    "Signature",
+		})
+		if recNoPwd.Code != http.StatusUnauthorized {
+			t.Errorf("TOTP seul sans mot de passe doit être rejeté (401), reçu %d", recNoPwd.Code)
+		}
+
+		rec := sendReauth(ReauthSignRequest{
+			Password:       pwd,
+			TOTPCode:       code,
+			DocumentName:   "Doc-2FA.pdf",
+			DocumentSHA256: "abc",
+			Reason:         "Visa avec mot de passe + TOTP",
 			Declaration:    "Signature conforme",
 		})
 		if rec.Code != http.StatusOK {
@@ -274,12 +287,12 @@ func TestReauthSign_With2FA(t *testing.T) {
 		}
 	})
 
-	// 3. Code de secours usage unique
+	// 3. Code de secours usage unique (avec mot de passe obligatoire)
 	t.Run("Code de secours usage unique", func(t *testing.T) {
 		backupCode := totpSetup.BackupCodes[0]
 
 		rec1 := sendReauth(ReauthSignRequest{
-			Password:       "",
+			Password:       pwd,
 			TOTPCode:       backupCode,
 			DocumentName:   "Doc-2FA-Backup.pdf",
 			DocumentSHA256: "abc",
@@ -291,7 +304,7 @@ func TestReauthSign_With2FA(t *testing.T) {
 		}
 
 		rec2 := sendReauth(ReauthSignRequest{
-			Password:       "",
+			Password:       pwd,
 			TOTPCode:       backupCode,
 			DocumentName:   "Doc-2FA-Backup2.pdf",
 			DocumentSHA256: "abc",

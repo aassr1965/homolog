@@ -68,17 +68,6 @@
       "content": "Procédure pas-à-pas « Copilote IA Réglementaire — Gating Commercial `ai_assistant_enabled` \u0026 Souveraineté Loi 18-07 (Jalon 3.1) » (OQ-AI-01).\nÉtapes :\n1. Sur un tenant avec `ai_assistant_enabled = false`, vérifier le masquage du bouton `✨ Copilote IA` dans la barre d'outils et le retour `HTTP 403` sur [appel API interne].\n2. Activer l'option `Assistant IA` dans la Console Super-Admin, ouvrir `✨ Copilote IA` → onglet `🛡️ Souveraineté` : vérifier que seul le PDT ou l'Admin Labo peut modifier la politique (`HTTP 403` pour un rédacteur), que le mode `Souverain Strict` est actif par défaut et que toute modification est tracée (`AI_COPILOT_SETTINGS_UPDATED`)."
     },
     {
-      "key": "app:oq:oq-ai-01~2",
-      "source_type": "app_procedure_oq",
-      "title": "Procédure pas-à-pas : Copilote IA Réglementaire — Gating Commercial `ai_assistant_enabled` \u0026 Souveraineté Loi 18-07 (Jalon 3.1) (OQ-AI-01)",
-      "legal_reference": "",
-      "section_label": "Procédures pas-à-pas",
-      "domain_module": "",
-      "visibility_scope": "super_admin",
-      "required_permissions": [],
-      "content": "Procédure pas-à-pas « Copilote IA Réglementaire — Gating Commercial `ai_assistant_enabled` \u0026 Souveraineté Loi 18-07 (Jalon 3.1) » (OQ-AI-01).\nÉtapes :\n1. Sur un tenant avec `ai_assistant_enabled = false`, vérifier le masquage du bouton `✨ Copilote IA` dans la barre d'outils et le retour `HTTP 403` sur [appel API interne].\n2. Activer l'option `Assistant IA` dans la Console Super-Admin, ouvrir `✨ Copilote IA` → onglet `🛡️ Souveraineté` : vérifier que seul le PDT ou l'Admin Labo peut modifier la politique (`HTTP 403` pour un rédacteur), que le mode `Souverain Strict` est actif par défaut et que toute modification est tracée (`AI_COPILOT_SETTINGS_UPDATED`)."
-    },
-    {
       "key": "app:oq:oq-ai-02",
       "source_type": "app_procedure_oq",
       "title": "Procédure pas-à-pas : Copilote IA Réglementaire — Rédaction CTD/DM, Générateur SOP BPF (7 sections) \u0026 Sauvegarde GED « Human-in-the-Loop » (Jalon 3.1) (OQ-AI-02)",
@@ -90,29 +79,7 @@
       "content": "Procédure pas-à-pas « Copilote IA Réglementaire — Rédaction CTD/DM, Générateur SOP BPF (7 sections) \u0026 Sauvegarde GED « Human-in-the-Loop » (Jalon 3.1) » (OQ-AI-02).\nÉtapes :\n1. Dans `✨ Copilote IA` → `✍️ Rédaction CTD / DM`, sélectionner un dossier/médicament et la rubrique `3.2.P.2`, cliquer sur `✨ Générer Draft v0.1` : vérifier la présence obligatoire du bandeau **`Draft v0.1 - Suggestion IA`**, de l'empreinte `prompt_hash` SHA-256 et de l'entrée Audit Trail `AI_COPILOT_DRAFT_GENERATED`.\n2. Dans `📋 Générateur SOP BPF`, générer une SOP `Déviations \u0026 CAPA`, vérifier la présence des 7 sections BPF/GAMP 5 puis cliquer sur `💾 Enregistrer en GED (Brouillon v0.1)` : vérifier que le document créé en GED (`02_Assurance_Qualite_BPF/02_01_Manuel_Qualite_Procedures`) est **strictement au statut `brouillon`** (aucune auto-approbation)."
     },
     {
-      "key": "app:oq:oq-ai-02~2",
-      "source_type": "app_procedure_oq",
-      "title": "Procédure pas-à-pas : Copilote IA Réglementaire — Rédaction CTD/DM, Générateur SOP BPF (7 sections) \u0026 Sauvegarde GED « Human-in-the-Loop » (Jalon 3.1) (OQ-AI-02)",
-      "legal_reference": "",
-      "section_label": "Procédures pas-à-pas",
-      "domain_module": "",
-      "visibility_scope": "all",
-      "required_permissions": [],
-      "content": "Procédure pas-à-pas « Copilote IA Réglementaire — Rédaction CTD/DM, Générateur SOP BPF (7 sections) \u0026 Sauvegarde GED « Human-in-the-Loop » (Jalon 3.1) » (OQ-AI-02).\nÉtapes :\n1. Dans `✨ Copilote IA` → `✍️ Rédaction CTD / DM`, sélectionner un dossier/médicament et la rubrique `3.2.P.2`, cliquer sur `✨ Générer Draft v0.1` : vérifier la présence obligatoire du bandeau **`Draft v0.1 - Suggestion IA`**, de l'empreinte `prompt_hash` SHA-256 et de l'entrée Audit Trail `AI_COPILOT_DRAFT_GENERATED`.\n2. Dans `📋 Générateur SOP BPF`, générer une SOP `Déviations \u0026 CAPA`, vérifier la présence des 7 sections BPF/GAMP 5 puis cliquer sur `💾 Enregistrer en GED (Brouillon v0.1)` : vérifier que le document créé en GED (`02_Systeme_Qualite_SOP`) est **strictement au statut `brouillon`** (aucune auto-approbation)."
-    },
-    {
       "key": "app:oq:oq-ai-03",
-      "source_type": "app_procedure_oq",
-      "title": "Procédure pas-à-pas : Copilote IA Réglementaire — Audit de Cohérence Multi-Rubriques \u0026 Traduction Médicale FR ↔ AR (Jalon 3.1) (OQ-AI-03)",
-      "legal_reference": "",
-      "section_label": "Procédures pas-à-pas",
-      "domain_module": "",
-      "visibility_scope": "all",
-      "required_permissions": [],
-      "content": "Procédure pas-à-pas « Copilote IA Réglementaire — Audit de Cohérence Multi-Rubriques \u0026 Traduction Médicale FR ↔ AR (Jalon 3.1) » (OQ-AI-03).\nÉtapes :\n1. Dans `🔍 Audit Cohérence`, sélectionner un dossier CTD et lancer l'analyse : vérifier le calcul du score de préparation (0–100), la détection des pièces obligatoires manquantes, des certificats BPF expirés et des écarts de parité FR↔AR.\n2. Dans `🌐 Traduction FR↔AR`, filtrer le glossaire pharmaceutique officiel et traduire un extrait de Notice `1.P.2` (`FR → AR`) : vérifier l'alignement terminologique ANPP et l'enregistrement dans `📜 Historique ALCOA+`."
-    },
-    {
-      "key": "app:oq:oq-ai-03~2",
       "source_type": "app_procedure_oq",
       "title": "Procédure pas-à-pas : Copilote IA Réglementaire — Audit de Cohérence Multi-Rubriques \u0026 Traduction Médicale FR ↔ AR (Jalon 3.1) (OQ-AI-03)",
       "legal_reference": "",
@@ -605,6 +572,28 @@
       "visibility_scope": "super_admin",
       "required_permissions": [],
       "content": "Procédure pas-à-pas « Durcissement Sécurité P0 — Auth, Multi-Tenant, Signature 21 CFR Part 11 \u0026 Anti-XSS » (OQ-SEC-P0-01).\nÉtapes :\n1. **Auth \u0026 2FA** : Modifier le mot de passe d'un compte et vérifier le rejet (`401`) de tout mot de passe de démonstration ; vérifier le rejet du rejeu immédiat d'un code TOTP (`ValidateTOTPCodeWithReplayGuard`) et l'exigence du code 2FA dans la fenêtre de ré-authentification.\n2. **Signature Workflow \u0026 Rappels** : Tenter de sceller une section CTD ou un lot du Parapheur sans saisir le mot de passe ➔ Vérifier le blocage `401` ; vérifier qu'un profil sans droit PDT est bloqué (`403`) lors de la clôture d'un rappel de lot.\n3. **Cloisonnement Multi-Tenant \u0026 Shamir** : Vérifier le refus (`403`/`404`) d'accès inter-organisation sur les variations post-AMM, l'historique des versions GED et les sessions système ; en mode SaaS, vérifier que seul le Super-Admin Éditeur peut générer des parts Shamir.\n4. **Confinement Fichiers, Archives \u0026 Anti-XSS** : Vérifier le rejet d'un justificatif de paiement HTML/SVG (`415`), le confinement du Hot Folder aux seuls fichiers PDF/JPG/PNG hors répertoires système, la vérification du sceau `ArchiveSeal` lors d'une restauration `.sanad`, et l'affichage inoffensif de noms contenant des caractères spéciaux dans le Référentiel et Admin Lab.\nCritère de validation : **Zéro backdoor d'authentification ; ré-authentification 21 CFR Part 11 §11.200 et liaison SHA-256 §11.70 appliquées ; isolation multi-tenant vérifiée ; zéro exécution XSS DOM ; anti-SSRF et anti-LFI actifs (ALCOA+ : Attributable / Original / Consistent).**"
+    },
+    {
+      "key": "app:oq:oq-sec-p0-01~2",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Durcissement Sécurité P0 — Isolation GED (`SEC-01`), Anti-XSS (`SEC-02`) \u0026 Restauration `.sanad` (`SEC-10`/`LOG-01`) (OQ-SEC-P0-01)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "super_admin",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Durcissement Sécurité P0 — Isolation GED (`SEC-01`), Anti-XSS (`SEC-02`) \u0026 Restauration `.sanad` (`SEC-10`/`LOG-01`) » (OQ-SEC-P0-01).\nÉtapes :\n1. Connecté en `auditeur_inspecteur` ou `consultant_externe` non affecté, tenter [appel API interne] et [appel API interne] : vérifier le rejet `HTTP 403`.\n2. Créer un document GED contenant `\u003cimg src=x onerror=alert(1)\u003e` dans le titre et ouvrir le volet aperçu : vérifier l'affichage échappé sans exécution JS (`CSP` sans `unsafe-eval`).\n3. Tenter [appel API interne] avec `archive_seal` vide (`HTTP 422`), ou en mode SaaS sans droit `SYS_MAINT` (`HTTP 403`), ou avec une ligne `organization_id: null` / compte `directeur_technique` : vérifier le rejet strict et la restauration des blobs via `SaveForTenant` avec `SAVEPOINT`."
+    },
+    {
+      "key": "app:oq:oq-sec-p0-02",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Durcissement 21 CFR Part 11 P0 — Ré-Authentification Unifiée, Anti-Rejeu TOTP \u0026 Verrouillage Anti-Bruteforce (`GXP-01`/`GXP-02`) (OQ-SEC-P0-02)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Durcissement 21 CFR Part 11 P0 — Ré-Authentification Unifiée, Anti-Rejeu TOTP \u0026 Verrouillage Anti-Bruteforce (`GXP-01`/`GXP-02`) » (OQ-SEC-P0-02).\nÉtapes :\n1. Sur l'ensemble des 18 endpoints de signature/scellement/clôture (GED, Dossier, Workflow, Corporate, Variations, Rapports, DM, DM QMS, DM Modif, Pré-soumission, Compléments, Rappels, Paramètres, Inspections, eQMS, ReauthSign), tenter un appel sans mot de passe ou avec TOTP seul : vérifier le rejet `HTTP 401` et l'entrée Audit Trail `SIGNATURE_REAUTH_FAILED`.\n2. Répéter 5 échecs consécutifs de mot de passe sur un endpoint de signature : vérifier le verrouillage automatique du compte (`HTTP 423 Locked`, 15 min BPF).\n3. Sur un compte 2FA TOTP actif, vérifier le rejet d'un code TOTP réutilisé dans la même fenêtre de 30 s."
     },
     {
       "key": "app:oq:oq-sec-p1-01",

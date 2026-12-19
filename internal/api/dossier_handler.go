@@ -539,35 +539,9 @@ func (h *DossierHandler) SignPDT(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Re-authentification de sécurité dans la base de données
-	var passwordHash string
-	var totpEnabled bool
-	var totpSecret *string
-	userQuery := `SELECT password_hash, totp_enabled, totp_secret FROM users WHERE id = $1`
-	err = h.pool.QueryRow(r.Context(), userQuery, user.UserID).Scan(&passwordHash, &totpEnabled, &totpSecret)
-	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "Impossible de vérifier l'identité de l'utilisateur")
+	// Re-authentification 21 CFR Part 11 centralisée (mot de passe + TOTP anti-rejeu + anti-bruteforce)
+	if !verifyElectronicSignatureCredentials(w, r, h.pool, h.auditService, user, req.Password, req.TOTPCode, "dossier", dossierID.String()) {
 		return
-	}
-
-	validPassword, err := auth.VerifyPassword(req.Password, passwordHash)
-	if err != nil || !validPassword {
-		_ = h.logPDTSignFail(r, user, dossierID, "mot de passe de signature incorrect")
-		writeJSONError(w, http.StatusUnauthorized, "Mot de passe incorrect : signature électronique refusée")
-		return
-	}
-
-	// Contrôle 2FA si activé
-	if totpEnabled && totpSecret != nil {
-		if strings.TrimSpace(req.TOTPCode) == "" {
-			writeJSONError(w, http.StatusUnauthorized, "Le code à usage unique (2FA TOTP) est obligatoire pour valider la signature électronique")
-			return
-		}
-		if !auth.ValidateTOTPCode(req.TOTPCode, *totpSecret) {
-			_ = h.logPDTSignFail(r, user, dossierID, "code 2FA TOTP invalide")
-			writeJSONError(w, http.StatusUnauthorized, "Code 2FA invalide : signature électronique refusée")
-			return
-		}
 	}
 
 	// Génération de l'empreinte cryptographique inaltérable SHA-256 (21 CFR Part 11)

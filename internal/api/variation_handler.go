@@ -512,7 +512,7 @@ func (h *VariationHandler) SealVariationDT(w http.ResponseWriter, r *http.Reques
 	}
 
 	normRole := strings.ToLower(user.Role)
-	if normRole != "pharmacien_responsable" && normRole != "directeur_technique" && normRole != "admin" {
+	if normRole != "pharmacien_responsable" && normRole != "directeur_technique" && !user.HasPermission(string(domain.PermDocApprovePDT)) {
 		writeJSONError(w, http.StatusForbidden, "Seul le Pharmacien Directeur Technique est habilité à sceller officiellement une demande de modification")
 		return
 	}
@@ -527,6 +527,8 @@ func (h *VariationHandler) SealVariationDT(w http.ResponseWriter, r *http.Reques
 	var payload struct {
 		SolemnDeclaration bool   `json:"solemn_declaration"`
 		Notes             string `json:"notes"`
+		Password          string `json:"password"`
+		TOTPCode          string `json:"totp_code"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Payload JSON invalide")
@@ -535,6 +537,10 @@ func (h *VariationHandler) SealVariationDT(w http.ResponseWriter, r *http.Reques
 
 	if !payload.SolemnDeclaration {
 		writeJSONError(w, http.StatusBadRequest, "L'engagement solennel du Pharmacien Directeur Technique est obligatoire pour le scellement BPF")
+		return
+	}
+
+	if !verifyElectronicSignatureCredentials(w, r, nil, h.auditService, user, payload.Password, payload.TOTPCode, "anpp_variation", varUUID.String()) {
 		return
 	}
 

@@ -9,6 +9,7 @@ dist/
 
 # Fichiers de données et de stockage local
 data/
+scratch/
 *.tmp
 *.log
 cookies*.txt

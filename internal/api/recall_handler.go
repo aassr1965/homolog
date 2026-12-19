@@ -232,8 +232,15 @@ func (h *RecallHandler) CloseRecall(w http.ResponseWriter, r *http.Request) {
 
 	var req struct {
 		ResolutionNotes string `json:"resolution_notes"`
+		Password        string `json:"password"`
+		TOTPCode        string `json:"totp_code"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&req)
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&req)
+	}
+	if !verifyElectronicSignatureCredentials(w, r, h.pool, h.auditSvc, user, req.Password, req.TOTPCode, "lot_recall", recallID.String()) {
+		return
+	}
 
 	var it domain.LotRecall
 	err = h.pool.QueryRow(r.Context(), `

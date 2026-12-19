@@ -196,11 +196,17 @@ func (h *DMModificationHandler) SealModification(w http.ResponseWriter, r *http.
 		SolemnDeclaration bool   `json:"solemn_declaration"`
 		DecisionMIPH      string `json:"decision_miph"`
 		Notes             string `json:"notes"`
+		Password          string `json:"password"`
+		TOTPCode          string `json:"totp_code"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 
 	if !body.SolemnDeclaration {
 		http.Error(w, `{"error":"L'engagement solennel du Pharmacien DT est obligatoire (21 CFR Part 11)"}`, http.StatusBadRequest)
+		return
+	}
+
+	if !verifyElectronicSignatureCredentials(w, r, nil, h.auditSvc, user, body.Password, body.TOTPCode, "dm_modification", modID.String()) {
 		return
 	}
 

@@ -112,6 +112,111 @@ func (h *GEDHandler) ListDocuments(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// authorizeDocumentRead applique de manière uniforme les garde-fous Zero-Trust, Secret Commercial/Industriel
+// et Besoin d'en connaître (Need-to-Know) sur GetDocument, DownloadVersion et PreviewDocumentText.
+func (h *GEDHandler) authorizeDocumentRead(w http.ResponseWriter, r *http.Request, user *auth.SessionUser, docID uuid.UUID) bool {
+	if user.Role == string(domain.RoleAdminSystemeLocal) || user.Role == string(domain.RoleSuperAdminEditeur) {
+		if h.auditService != nil {
+			_, _ = h.auditService.Log(r.Context(), &audit.Entry{
+				OrganizationID: user.OrganizationID,
+				UserID:         &user.UserID,
+				UserEmail:      user.Email,
+				UserRole:       user.Role,
+				Action:         "AUDIT_SECURITY_ZEROTRUST_BLOCKED",
+				EntityType:     "DOCUMENT_CONFIDENTIAL",
+				EntityID:       docID.String(),
+				IPAddress:      getClientIP(r),
+				UserAgent:      r.UserAgent(),
+				Details: map[string]any{
+					"reason": "Règle Zero-Trust : Les administrateurs techniques n'ont pas accès aux pièces pharmaceutiques",
+					"role":   user.Role,
+				},
+			})
+		}
+		writeJSONError(w, http.StatusForbidden, "Accès Zero-Trust refusé : Les administrateurs techniques n'ont pas accès au contenu des pièces pharmaceutiques")
+		return false
+	}
+
+	if user.Role == string(domain.RolePartenaireFournisseurAPI) || user.Role == string(domain.RoleAuditeurInspecteur) {
+		writeJSONError(w, http.StatusForbidden, "Accès réglementaire refusé : Utilisez le portail dédié (Extranet ASMF / Salle d'Inspection Virtuelle)")
+		return false
+	}
+
+	if h.pool != nil {
+		var secClass string
+		var itemCode string
+		checkSecQuery := `
+			SELECT COALESCE(dci.security_classification, 'STANDARD'), dci.item_code
+			FROM dossier_checklist_items dci
+			WHERE dci.ged_document_id = $1
+			LIMIT 1
+		`
+		_ = h.pool.QueryRow(r.Context(), checkSecQuery, docID).Scan(&secClass, &itemCode)
+
+		// 1. Secret commercial : Seul le PDT ou RA (ou habilitation can_view_financials) peut accéder
+		if secClass == "SECRET_COMMERCIAL" || itemCode == "1.A.4" || itemCode == "1.H.4" || itemCode == "1.H.5" {
+			isDirectorOrRA := user.Role == string(domain.RoleDirecteurTechnique) || user.Role == string(domain.RoleResponsableAffairesReg)
+			if !isDirectorOrRA {
+				var canFin bool
+				_ = h.pool.QueryRow(r.Context(), `
+					SELECT EXISTS(
+						SELECT 1 FROM dossier_checklist_items dci
+						JOIN dossier_assignments da ON da.dossier_id = dci.dossier_id
+						WHERE dci.ged_document_id = $1 AND da.user_id = $2 AND da.can_view_financials = TRUE
+					)
+				`, docID, user.UserID).Scan(&canFin)
+				if !canFin {
+					writeJSONError(w, http.StatusForbidden, "Accès refusé : Document classifié SECRET COMMERCIAL réservé à la direction du laboratoire (Section 7.2.2)")
+					return false
+				}
+			}
+		}
+
+		// 2. Secret Industriel : Prestataire externe interdit sauf habilitation can_view_industrial_secret
+		if secClass == "SECRET_INDUSTRIEL" && user.Role == string(domain.RoleConsultantExterne) {
+			var canInd bool
+			_ = h.pool.QueryRow(r.Context(), `
+				SELECT EXISTS(
+					SELECT 1 FROM dossier_checklist_items dci
+					JOIN dossier_assignments da ON da.dossier_id = dci.dossier_id
+					WHERE dci.ged_document_id = $1 AND da.user_id = $2 AND da.can_view_industrial_secret = TRUE
+				)
+			`, docID, user.UserID).Scan(&canInd)
+			if !canInd {
+				writeJSONError(w, http.StatusForbidden, "Accès refusé : Document classifié SECRET INDUSTRIEL réservé aux équipes internes du laboratoire (Section 7.2.2)")
+				return false
+			}
+		}
+
+		// 3. Cloisonnement par affectation : Contributeurs opérationnels & consultants
+		isOperational := user.Role == string(domain.RoleConsultantExterne) ||
+			user.Role == string(domain.RoleContributeurQualiteBPF) ||
+			user.Role == string(domain.RoleContributeurRDProd)
+
+		if isOperational {
+			var isAssigned bool
+			checkAssignedQuery := `
+				SELECT EXISTS(
+					SELECT 1 FROM dossier_checklist_items dci
+					WHERE dci.ged_document_id = $1
+					  AND (
+						dci.dossier_id IN (SELECT dossier_id FROM dossier_assignments WHERE user_id = $2 AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP))
+						OR
+						dci.dossier_id IN (SELECT dossier_id FROM dossier_consultants WHERE user_id = $2 AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP))
+					  )
+				)
+			`
+			_ = h.pool.QueryRow(r.Context(), checkAssignedQuery, docID, user.UserID).Scan(&isAssigned)
+			if !isAssigned {
+				writeJSONError(w, http.StatusForbidden, "Accès réglementaire refusé : Cette pièce n'appartient à aucun dossier auquel vous êtes affecté (Principe du Secret & Besoin d'en connaître)")
+				return false
+			}
+		}
+	}
+
+	return true
+}
+
 // GetDocument retourne les détails d'un document spécifique
 func (h *GEDHandler) GetDocument(w http.ResponseWriter, r *http.Request) {
 	user := GetSessionUser(r.Context())
@@ -124,6 +229,10 @@ func (h *GEDHandler) GetDocument(w http.ResponseWriter, r *http.Request) {
 	docID, err := uuid.Parse(idStr)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Identifiant de document invalide")
+		return
+	}
+
+	if !h.authorizeDocumentRead(w, r, user, docID) {
 		return
 	}
 
@@ -439,100 +548,8 @@ func (h *GEDHandler) DownloadVersion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Garde-fou BPF Zero-Trust : Interdiction d'accès aux fichiers pour administrateurs techniques
-	if user.Role == string(domain.RoleAdminSystemeLocal) || user.Role == string(domain.RoleSuperAdminEditeur) {
-		if h.auditService != nil {
-			_, _ = h.auditService.Log(r.Context(), &audit.Entry{
-				OrganizationID: user.OrganizationID,
-				UserID:         &user.UserID,
-				UserEmail:      user.Email,
-				UserRole:       user.Role,
-				Action:         "AUDIT_SECURITY_ZEROTRUST_BLOCKED",
-				EntityType:     "DOCUMENT_CONFIDENTIAL",
-				EntityID:       docID.String(),
-				IPAddress:      getClientIP(r),
-				UserAgent:      r.UserAgent(),
-				Details: map[string]any{
-					"reason": "Règle Zero-Trust : Les administrateurs techniques n'ont pas accès aux données de santé et pièces pharmaceutiques",
-					"role":   user.Role,
-				},
-			})
-		}
-		writeJSONError(w, http.StatusForbidden, "Accès Zero-Trust refusé : Les administrateurs techniques n'ont pas accès au contenu des pièces pharmaceutiques")
+	if !h.authorizeDocumentRead(w, r, user, docID) {
 		return
-	}
-
-	// Protection Secret Commercial, Secret Industriel et Cloisonnement "Besoin d'en connaître" (Need-to-Know)
-	if h.pool != nil {
-		var secClass string
-		var itemCode string
-		checkSecQuery := `
-			SELECT COALESCE(dci.security_classification, 'STANDARD'), dci.item_code
-			FROM dossier_checklist_items dci
-			WHERE dci.ged_document_id = $1
-			LIMIT 1
-		`
-		_ = h.pool.QueryRow(r.Context(), checkSecQuery, docID).Scan(&secClass, &itemCode)
-
-		// 1. Secret commercial : Seul le PDT ou RA (ou habilitation can_view_financials) peut télécharger
-		if secClass == "SECRET_COMMERCIAL" || itemCode == "1.A.4" || itemCode == "1.H.4" || itemCode == "1.H.5" {
-			isDirectorOrRA := user.Role == string(domain.RoleDirecteurTechnique) || user.Role == string(domain.RoleResponsableAffairesReg)
-			if !isDirectorOrRA {
-				var canFin bool
-				_ = h.pool.QueryRow(r.Context(), `
-					SELECT EXISTS(
-						SELECT 1 FROM dossier_checklist_items dci
-						JOIN dossier_assignments da ON da.dossier_id = dci.dossier_id
-						WHERE dci.ged_document_id = $1 AND da.user_id = $2 AND da.can_view_financials = TRUE
-					)
-				`, docID, user.UserID).Scan(&canFin)
-				if !canFin {
-					writeJSONError(w, http.StatusForbidden, "Accès refusé : Document classifié SECRET COMMERCIAL réservé à la direction du laboratoire (Section 7.2.2)")
-					return
-				}
-			}
-		}
-
-		// 2. Secret Industriel : Prestataire externe interdit sauf habilitation can_view_industrial_secret
-		if secClass == "SECRET_INDUSTRIEL" && user.Role == string(domain.RoleConsultantExterne) {
-			var canInd bool
-			_ = h.pool.QueryRow(r.Context(), `
-				SELECT EXISTS(
-					SELECT 1 FROM dossier_checklist_items dci
-					JOIN dossier_assignments da ON da.dossier_id = dci.dossier_id
-					WHERE dci.ged_document_id = $1 AND da.user_id = $2 AND da.can_view_industrial_secret = TRUE
-				)
-			`, docID, user.UserID).Scan(&canInd)
-			if !canInd {
-				writeJSONError(w, http.StatusForbidden, "Accès refusé : Document classifié SECRET INDUSTRIEL réservé aux équipes internes du laboratoire (Section 7.2.2)")
-				return
-			}
-		}
-
-		// 3. Cloisonnement par affectation : Contributeurs opérationnels & consultants
-		isOperational := user.Role == string(domain.RoleConsultantExterne) ||
-			user.Role == string(domain.RoleContributeurQualiteBPF) ||
-			user.Role == string(domain.RoleContributeurRDProd)
-
-		if isOperational {
-			var isAssigned bool
-			checkAssignedQuery := `
-				SELECT EXISTS(
-					SELECT 1 FROM dossier_checklist_items dci
-					WHERE dci.ged_document_id = $1
-					  AND (
-						dci.dossier_id IN (SELECT dossier_id FROM dossier_assignments WHERE user_id = $2 AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP))
-						OR
-						dci.dossier_id IN (SELECT dossier_id FROM dossier_consultants WHERE user_id = $2 AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP))
-					  )
-				)
-			`
-			_ = h.pool.QueryRow(r.Context(), checkAssignedQuery, docID, user.UserID).Scan(&isAssigned)
-			if !isAssigned {
-				writeJSONError(w, http.StatusForbidden, "Accès réglementaire refusé : Cette pièce n'appartient à aucun dossier auquel vous êtes affecté (Principe du Secret & Besoin d'en connaître)")
-				return
-			}
-		}
 	}
 
 	versionIDStr := r.URL.Query().Get("version_id")
@@ -838,6 +855,7 @@ func (h *GEDHandler) SignDocumentDT(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		VersionID   string `json:"version_id"`
 		Password    string `json:"password"`
+		TOTPCode    string `json:"totp_code"`
 		Declaration string `json:"declaration"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -845,22 +863,7 @@ func (h *GEDHandler) SignDocumentDT(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if req.Password == "" {
-		writeJSONError(w, http.StatusBadRequest, "La re-saisie du mot de passe est obligatoire pour signer (21 CFR Part 11)")
-		return
-	}
-
-	// Re-authentification : vérification du mot de passe
-	var passwordHash string
-	err = h.pool.QueryRow(r.Context(), `SELECT password_hash FROM users WHERE id = $1`, user.UserID).Scan(&passwordHash)
-	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "Erreur lors de la vérification des accréditations")
-		return
-	}
-
-	valid, err := auth.VerifyPassword(req.Password, passwordHash)
-	if err != nil || !valid {
-		writeJSONError(w, http.StatusUnauthorized, "Mot de passe incorrect : signature légale rejetée")
+	if !verifyElectronicSignatureCredentials(w, r, h.pool, h.auditService, user, req.Password, req.TOTPCode, "ged_document", docID.String()) {
 		return
 	}
 
@@ -1060,14 +1063,13 @@ func (h *GEDHandler) PreviewDocumentText(w http.ResponseWriter, r *http.Request)
 		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
 		return
 	}
-	if user.Role == string(domain.RoleAdminSystemeLocal) || user.Role == string(domain.RoleSuperAdminEditeur) {
-		writeJSONError(w, http.StatusForbidden, "Accès Zero-Trust refusé aux administrateurs techniques")
-		return
-	}
-
 	docID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Identifiant invalide")
+		return
+	}
+
+	if !h.authorizeDocumentRead(w, r, user, docID) {
 		return
 	}
 

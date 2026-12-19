@@ -182,9 +182,11 @@ func TestSubmissionAPI_Workflow(t *testing.T) {
 	// =========================================================================
 	// Étape 2 : Tentative de verrouillage pré-dépôt sur dossier incomplet -> 422
 	// =========================================================================
+	sigPwd := ensureTestSignaturePassword(t, db.Pool, dtUserID)
 	lockPayload := `{"submission_notes": "Tentative prématurée"}`
 	req = httptest.NewRequest("POST", "/api/v1/dossiers/"+dossierID.String()+"/lock-pre-submission", strings.NewReader(lockPayload))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Signature-Password", sigPwd)
 	rr = httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -330,6 +332,7 @@ func TestSubmissionAPI_Workflow(t *testing.T) {
 	validLockPayload := `{"submission_notes": "Vérifié conforme pour télé-transmission E-Services session Novembre 2026"}`
 	req = httptest.NewRequest("POST", "/api/v1/dossiers/"+dossierID.String()+"/lock-pre-submission", bytes.NewBufferString(validLockPayload))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Signature-Password", sigPwd)
 	rr = httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 

@@ -142,6 +142,17 @@ func (h *DMQMSHandler) SealMDF(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var sigReq struct {
+		Password string `json:"password"`
+		TOTPCode string `json:"totp_code"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&sigReq)
+	}
+	if !verifyElectronicSignatureCredentials(w, r, nil, h.auditService, user, sigReq.Password, sigReq.TOTPCode, "dm_medical_device_file", id.String()) {
+		return
+	}
+
 	sealHash := domain.ComputeQMSSealHash("MDF", id.String(), "", user.UserID.String(), time.Now().UTC())
 	if err := h.repo.SealMDF(r.Context(), user.OrganizationID, id, user.UserID, sealHash); err != nil {
 		writeJSONError(w, http.StatusNotFound, err.Error())
@@ -779,6 +790,16 @@ func (h *DMQMSHandler) CloseNCCAPA(w http.ResponseWriter, r *http.Request) {
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Identifiant CAPA invalide")
+		return
+	}
+	var sigReq struct {
+		Password string `json:"password"`
+		TOTPCode string `json:"totp_code"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&sigReq)
+	}
+	if !verifyElectronicSignatureCredentials(w, r, nil, h.auditService, user, sigReq.Password, sigReq.TOTPCode, "dm_qms_capa", id.String()) {
 		return
 	}
 	capa, err := h.repo.GetNCCAPA(r.Context(), user.OrganizationID, id)

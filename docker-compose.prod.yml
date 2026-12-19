@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-homolog}
       POSTGRES_USER: ${POSTGRES_USER:-homolog}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-homolog_secret_2026}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD doit etre defini dans .env}
     volumes:
       - homolog_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -31,7 +31,7 @@ services:
     environment:
       - DEPLOYMENT_MODE=${DEPLOYMENT_MODE:-saas}
     ports:
-      - "8090:8090"
+      - "127.0.0.1:8090:8090"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

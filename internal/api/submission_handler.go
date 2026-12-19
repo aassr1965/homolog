@@ -224,6 +224,17 @@ func (h *SubmissionHandler) LockPreSubmission(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	var sigReq struct {
+		Password string `json:"password"`
+		TOTPCode string `json:"totp_code"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&sigReq)
+	}
+	if !verifyElectronicSignatureCredentials(w, r, nil, h.auditService, user, sigReq.Password, sigReq.TOTPCode, "dossier_presubmission", dossierID.String()) {
+		return
+	}
+
 	dossier, err := h.dossierRepo.GetDossierByID(r.Context(), user.OrganizationID, dossierID)
 	if err != nil {
 		writeJSONError(w, http.StatusNotFound, "Dossier réglementaire introuvable")

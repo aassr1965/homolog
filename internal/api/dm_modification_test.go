@@ -157,6 +157,7 @@ func TestDMModification_Workflow(t *testing.T) {
 	}
 
 	// D. Test POST Seal Modification (PDT)
+	sigPwd := ensureTestSignaturePassword(t, pool, userID)
 	sealPayload := map[string]any{
 		"solemn_declaration": true,
 		"decision_miph":      "DEC-MIPH-PDT-2022-7714",
@@ -165,6 +166,7 @@ func TestDMModification_Workflow(t *testing.T) {
 	sealBody, _ := json.Marshal(sealPayload)
 	req = httptest.NewRequest("POST", "/api/v1/dm-modifications/"+modID.String()+"/seal", bytes.NewReader(sealBody))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Signature-Password", sigPwd)
 	w = httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusOK {

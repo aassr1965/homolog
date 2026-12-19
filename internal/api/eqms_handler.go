@@ -62,30 +62,17 @@ func eqmsDenyInspector(w http.ResponseWriter, user *auth.SessionUser) bool {
 	return false
 }
 
-// verifyEQMSReauth21CFR11 impose la re-saisie du mot de passe (FDA 21 CFR Part 11 §11.200) avant toute clôture scellée.
+// verifyEQMSReauth21CFR11 impose la re-saisie du mot de passe (+ TOTP si actif, anti-bruteforce 21 CFR Part 11 §11.200) avant toute clôture scellée.
 func (h *EQMSHandler) verifyEQMSReauth21CFR11(w http.ResponseWriter, r *http.Request, user *auth.SessionUser, entityType, entityID string) (string, bool) {
 	var req struct {
 		Password    string `json:"password"`
+		TOTPCode    string `json:"totp_code"`
 		Declaration string `json:"declaration"`
 	}
 	if r.Body != nil {
 		_ = json.NewDecoder(r.Body).Decode(&req)
 	}
-	if strings.TrimSpace(req.Password) == "" {
-		writeJSONError(w, http.StatusUnauthorized, "Signature électronique 21 CFR Part 11 : la re-saisie de votre mot de passe est obligatoire pour clôturer et sceller cet enregistrement")
-		return "", false
-	}
-	var passwordHash string
-	if err := h.pool.QueryRow(r.Context(), `SELECT password_hash FROM users WHERE id = $1`, user.UserID).Scan(&passwordHash); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "Erreur vérification des accréditations 21 CFR Part 11")
-		return "", false
-	}
-	valid, err := auth.VerifyPassword(req.Password, passwordHash)
-	if err != nil || !valid {
-		h.logAudit(r.Context(), user, "EQMS_SIGNATURE_AUTH_FAILED", entityType, entityID, map[string]any{
-			"reason": "Mot de passe invalide lors de la re-authentification 21 CFR Part 11",
-		})
-		writeJSONError(w, http.StatusUnauthorized, "Mot de passe incorrect : signature électronique 21 CFR Part 11 rejetée")
+	if !verifyElectronicSignatureCredentials(w, r, h.pool, h.auditService, user, req.Password, req.TOTPCode, entityType, entityID) {
 		return "", false
 	}
 	decl := strings.TrimSpace(req.Declaration)

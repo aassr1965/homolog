@@ -604,19 +604,19 @@
                     <div class="pdf-sim-header" style="border-bottom:2px solid var(--accent-blue); padding-bottom:8px; margin-bottom:12px;">
                         <div style="font-size:10px; color:var(--accent-blue); font-weight:700;">RÉPUBLIQUE ALGÉRIENNE DÉMOCRATIQUE ET POPULAIRE</div>
                         <div style="font-size:12px; font-weight:800; color:var(--text-main); margin-top:2px;">COFFRE-FORT GED PHARMACEUTIQUE — BPF / ALCOA+</div>
-                        <div style="font-size:10px; color:var(--text-muted); font-family:monospace;">CODE : ${doc.document_code} | VERSION : ${doc.current_version}</div>
+                        <div style="font-size:10px; color:var(--text-muted); font-family:monospace;">CODE : ${escapeHtml(doc.document_code)} | VERSION : ${escapeHtml(doc.current_version)}</div>
                     </div>
 
                     <div style="font-size:13px; font-weight:700; color:var(--text-main); margin-bottom:6px;">
-                        ${doc.title_fr}
+                        ${escapeHtml(doc.title_fr)}
                     </div>
-                    ${doc.title_ar ? `<div style="font-size:12px; color:var(--text-muted); margin-bottom:12px; font-family:'Amiri', serif;" dir="rtl">${doc.title_ar}</div>` : ''}
+                    ${doc.title_ar ? `<div style="font-size:12px; color:var(--text-muted); margin-bottom:12px; font-family:'Amiri', serif;" dir="rtl">${escapeHtml(doc.title_ar)}</div>` : ''}
 
                     <div style="background:var(--bg-surface); padding:8px; border-radius:4px; border:1px solid var(--border-color); font-size:11px; margin-bottom:12px;">
-                        <div style="margin-bottom:4px;"><strong>Dossier BPF :</strong> ${doc.taxonomy_path}</div>
-                        <div style="margin-bottom:4px;"><strong>Type documentaire :</strong> ${doc.document_type}</div>
-                        <div style="margin-bottom:4px;"><strong>Département :</strong> ${doc.department || 'Non spécifié'}</div>
-                        ${v ? `<div style="margin-bottom:4px;"><strong>Motif de révision :</strong> <em>${v.revision_summary}</em></div>` : ''}
+                        <div style="margin-bottom:4px;"><strong>Dossier BPF :</strong> ${escapeHtml(doc.taxonomy_path)}</div>
+                        <div style="margin-bottom:4px;"><strong>Type documentaire :</strong> ${escapeHtml(doc.document_type)}</div>
+                        <div style="margin-bottom:4px;"><strong>Département :</strong> ${escapeHtml(doc.department || 'Non spécifié')}</div>
+                        ${v ? `<div style="margin-bottom:4px;"><strong>Motif de révision :</strong> <em>${escapeHtml(v.revision_summary || '')}</em></div>` : ''}
                     </div>
 
                     ${v && v.is_signed_dt ? `
@@ -625,25 +625,25 @@
                                 <span>🛡️</span> <span>SCEAU LÉGAL DU DIRECTEUR TECHNIQUE (PDT)</span>
                             </div>
                             <div style="font-size:10px; color:var(--text-dim); margin-top:4px;">
-                                Signataire : <strong>${v.signed_by_dt_name || 'Dr. Amine K.'}</strong><br>
-                                Horodatage certifié : ${new Date(v.signed_at).toLocaleString()}<br>
-                                Empreinte du scellement : <code style="word-break:break-all;">${v.signature_sha256}</code>
+                                Signataire : <strong>${escapeHtml(v.signed_by_dt_name || 'Pharmacien DT')}</strong><br>
+                                Horodatage certifié : ${escapeHtml(new Date(v.signed_at).toLocaleString())}<br>
+                                Empreinte du scellement : <code style="word-break:break-all;">${escapeHtml(v.signature_sha256 || '')}</code>
                             </div>
                         </div>
                     ` : ''}
 
                     <div style="margin-top:15px; padding-top:8px; border-top:1px dashed var(--border-color); font-size:10px; color:var(--text-dim);">
-                        Stockage physique CAS : <code>${sha}</code><br>
+                        Stockage physique CAS : <code>${escapeHtml(sha)}</code><br>
                         Déduplication &amp; Intégrité ALCOA+ vérifiées à chaque accès.
                     </div>
                 </div>
 
                 <div class="meta-box" style="margin-top:15px;">
                     <div class="meta-row"><span class="meta-label">Statut actuel :</span><span class="meta-val">${formatGEDStatusBadge(doc.status)}</span></div>
-                    <div class="meta-row"><span class="meta-label">Fichier original :</span><span class="meta-val" style="word-break:break-all;">${v ? v.original_filename : 'N/A'}</span></div>
-                    <div class="meta-row"><span class="meta-label">Poids du binaire :</span><span class="meta-val">${sizeFormatted}</span></div>
-                    <div class="meta-row"><span class="meta-label">Nombre de révisions :</span><span class="meta-val">${doc.versions_count || 1} version(s)</span></div>
-                    <div class="meta-row"><span class="meta-label">État de verrou :</span><span class="meta-val">${doc.is_locked ? '🔒 En cours par ' + (doc.locked_by_name || 'utilisateur') : '🔓 Déverrouillé'}</span></div>
+                    <div class="meta-row"><span class="meta-label">Fichier original :</span><span class="meta-val" style="word-break:break-all;">${v ? escapeHtml(v.original_filename || 'N/A') : 'N/A'}</span></div>
+                    <div class="meta-row"><span class="meta-label">Poids du binaire :</span><span class="meta-val">${escapeHtml(sizeFormatted)}</span></div>
+                    <div class="meta-row"><span class="meta-label">Nombre de révisions :</span><span class="meta-val">${Number(doc.versions_count) || 1} version(s)</span></div>
+                    <div class="meta-row"><span class="meta-label">État de verrou :</span><span class="meta-val">${doc.is_locked ? '🔒 En cours par ' + escapeHtml(doc.locked_by_name || 'utilisateur') : '🔓 Déverrouillé'}</span></div>
                 </div>
 
                 <div style="display:flex; flex-direction:column; gap:6px; margin-top:12px;">

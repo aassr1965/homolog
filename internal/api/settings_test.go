@@ -188,11 +188,13 @@ func TestTenantRegulatorySettingsAndVersioning(t *testing.T) {
 		}
 
 		// Approbation solennelle valide
+		sigPwd := ensureTestSignaturePassword(t, db.Pool, dtUserAID)
 		payloadValid, _ := json.Marshal(domain.ApproveTenantSettingRequest{
 			SolemnCheck: true,
 			TOTPCode:    "123456",
 		})
 		reqOK := httptest.NewRequest(http.MethodPost, "/api/v1/admin/settings/regulatory/FIN_BANK_RIB_DM/approve", bytes.NewReader(payloadValid))
+		reqOK.Header.Set("X-Signature-Password", sigPwd)
 		rrOK := httptest.NewRecorder()
 		router.ServeHTTP(rrOK, reqOK.WithContext(ctxDT))
 

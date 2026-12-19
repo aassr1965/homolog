@@ -96,14 +96,24 @@ func main() {
 		log.Println("[INFO] Le serveur démarre en attente de la base de données (Setup / Diagnostics).")
 	} else {
 		defer db.Close()
+		api.SetSignatureVerificationPool(db.Pool)
 
 		// Jalon 2.12 : Chiffrement applicatif AES-256-GCM au repos (Enveloppe KEK/DEK par tenant)
+		if cfg.IsProduction() {
+			jwtSec := strings.TrimSpace(cfg.JWTSecret)
+			if len(jwtSec) < 32 || strings.Contains(strings.ToLower(jwtSec), "dev-secret") || strings.Contains(strings.ToLower(jwtSec), "change-in-production") {
+				log.Fatalf("[FATAL PSSI] JWT_SECRET faible ou par défaut interdit en production (APP_ENV=production)")
+			}
+		}
 		if !strings.EqualFold(strings.TrimSpace(os.Getenv("STORAGE_ENCRYPTION_ENABLED")), "false") {
 			rawMasterKey := strings.TrimSpace(os.Getenv("STORAGE_MASTER_KEY"))
 			if rawMasterKey == "" {
 				rawMasterKey = strings.TrimSpace(os.Getenv("JWT_SECRET"))
 			}
 			if rawMasterKey == "" {
+				if cfg.IsProduction() {
+					log.Fatalf("[FATAL PSSI] STORAGE_MASTER_KEY obligatoire en production lorsque le chiffrement au repos est actif")
+				}
 				rawMasterKey = "sanad-default-dev-storage-master-key-2026"
 			}
 			if masterKeyBytes, mkErr := storage.ParseMasterKey(rawMasterKey); mkErr == nil {
@@ -159,7 +169,7 @@ func main() {
 		auditService = audit.NewService(db.Pool)
 		authHandler = api.NewAuthHandler(db.Pool, sessionManager, auditService, cfg)
 		adminHandler = api.NewAdminHandler(db.Pool, sessionManager, auditService, cfg)
-		systemHandler = api.NewSystemHandler(db.Pool, sessionManager, auditService, cfg)
+		systemHandler = api.NewSystemHandler(db.Pool, sessionManager, auditService, cfg).WithStorage(storageProvider)
 
 		pharmaRepo := repository.NewPharmaRepository(db.Pool)
 		pharmaHandler = api.NewPharmaHandler(pharmaRepo, auditService)
@@ -318,7 +328,7 @@ func main() {
 			} else {
 				w.Header().Set("X-Robots-Tag", "index, follow")
 			}
-			w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://api.bigdatacloud.net https://api.ipify.org; frame-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self';")
+			w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://api.bigdatacloud.net https://api.ipify.org; frame-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self';")
 			next.ServeHTTP(w, r)
 		})
 	})
