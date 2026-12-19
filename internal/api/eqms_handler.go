@@ -1308,12 +1308,13 @@ func (h *EQMSHandler) ListComplaints(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := h.pool.Query(r.Context(), `
 		SELECT c.id, c.organization_id, c.complaint_code, c.source_channel, c.reporter_name,
-		       c.medicine_id, COALESCE(m.brand_name_fr, ''), c.medical_device_id,
+		       c.medicine_id, COALESCE(m.brand_name_fr, ''), c.medical_device_id, COALESCE(dm.commercial_name_fr, ''),
 		       c.batch_number, c.severity, c.description, c.status,
 		       c.escalation_type, c.escalation_ref_id, c.investigation_summary,
 		       c.created_by, c.closed_by, c.closed_at, c.created_at, c.updated_at
 		FROM eqms_complaints c
 		LEFT JOIN medicines m ON m.id = c.medicine_id
+		LEFT JOIN medical_devices dm ON dm.id = c.medical_device_id
 		WHERE c.organization_id = $1
 		ORDER BY c.created_at DESC
 	`, user.OrganizationID)
@@ -1328,7 +1329,7 @@ func (h *EQMSHandler) ListComplaints(w http.ResponseWriter, r *http.Request) {
 		var c domain.EQMSComplaint
 		if err := rows.Scan(
 			&c.ID, &c.OrganizationID, &c.ComplaintCode, &c.SourceChannel, &c.ReporterName,
-			&c.MedicineID, &c.MedicineName, &c.MedicalDeviceID,
+			&c.MedicineID, &c.MedicineName, &c.MedicalDeviceID, &c.MedicalDeviceName,
 			&c.BatchNumber, &c.Severity, &c.Description, &c.Status,
 			&c.EscalationType, &c.EscalationRefID, &c.InvestigationSummary,
 			&c.CreatedBy, &c.ClosedBy, &c.ClosedAt, &c.CreatedAt, &c.UpdatedAt,
@@ -1346,13 +1347,14 @@ func (h *EQMSHandler) CreateComplaint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		ComplaintCode string `json:"complaint_code"`
-		SourceChannel string `json:"source_channel"`
-		ReporterName  string `json:"reporter_name"`
-		MedicineID    string `json:"medicine_id"`
-		BatchNumber   string `json:"batch_number"`
-		Severity      string `json:"severity"`
-		Description   string `json:"description"`
+		ComplaintCode   string `json:"complaint_code"`
+		SourceChannel   string `json:"source_channel"`
+		ReporterName    string `json:"reporter_name"`
+		MedicineID      string `json:"medicine_id"`
+		MedicalDeviceID string `json:"medical_device_id"`
+		BatchNumber     string `json:"batch_number"`
+		Severity        string `json:"severity"`
+		Description     string `json:"description"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Payload JSON invalide")
@@ -1372,17 +1374,20 @@ func (h *EQMSHandler) CreateComplaint(w http.ResponseWriter, r *http.Request) {
 	if code == "" {
 		code = fmt.Sprintf("REC-%d-%04d", time.Now().Year(), time.Now().Nanosecond()%10000)
 	}
-	var medID *uuid.UUID
+	var medID, dmID *uuid.UUID
 	if id, err := uuid.Parse(req.MedicineID); err == nil {
 		medID = &id
+	}
+	if id, err := uuid.Parse(req.MedicalDeviceID); err == nil {
+		dmID = &id
 	}
 
 	var c domain.EQMSComplaint
 	err := h.pool.QueryRow(r.Context(), `
-		INSERT INTO eqms_complaints (organization_id, complaint_code, source_channel, reporter_name, medicine_id, batch_number, severity, description, status, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'recue', $9)
+		INSERT INTO eqms_complaints (organization_id, complaint_code, source_channel, reporter_name, medicine_id, medical_device_id, batch_number, severity, description, status, created_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'recue', $10)
 		RETURNING id, organization_id, complaint_code, source_channel, reporter_name, batch_number, severity, description, status, escalation_type, created_by, created_at, updated_at
-	`, user.OrganizationID, code, req.SourceChannel, req.ReporterName, medID, req.BatchNumber, req.Severity, req.Description, user.UserID).Scan(
+	`, user.OrganizationID, code, req.SourceChannel, req.ReporterName, medID, dmID, req.BatchNumber, req.Severity, req.Description, user.UserID).Scan(
 		&c.ID, &c.OrganizationID, &c.ComplaintCode, &c.SourceChannel, &c.ReporterName, &c.BatchNumber, &c.Severity, &c.Description, &c.Status, &c.EscalationType, &c.CreatedBy, &c.CreatedAt, &c.UpdatedAt,
 	)
 	if err != nil {
@@ -1485,6 +1490,54 @@ func (h *EQMSHandler) EscalateComplaint(w http.ResponseWriter, r *http.Request) 
 		"escalation_ref_id": refID,
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"status": "escaladee", "escalation_type": req.EscalationType, "escalation_ref_id": refID})
+}
+
+func (h *EQMSHandler) CloseComplaint(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if eqmsDenyInspector(w, user) {
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant réclamation invalide")
+		return
+	}
+	var req struct {
+		InvestigationSummary string `json:"investigation_summary"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&req)
+
+	var cCode, cStatus string
+	err = h.pool.QueryRow(r.Context(), `
+		SELECT complaint_code, status FROM eqms_complaints WHERE id = $1 AND organization_id = $2
+	`, id, user.OrganizationID).Scan(&cCode, &cStatus)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "Réclamation introuvable")
+		return
+	}
+	if cStatus == "cloturee" {
+		writeJSONError(w, http.StatusConflict, "Cette réclamation est déjà clôturée")
+		return
+	}
+	now := time.Now().UTC()
+	_, err = h.pool.Exec(r.Context(), `
+		UPDATE eqms_complaints
+		SET status = 'cloturee',
+		    investigation_summary = CASE WHEN $1 <> '' THEN $1 ELSE investigation_summary END,
+		    closed_by = $2,
+		    closed_at = $3,
+		    updated_at = NOW()
+		WHERE id = $4 AND organization_id = $5
+	`, strings.TrimSpace(req.InvestigationSummary), user.UserID, now, id, user.OrganizationID)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Erreur clôture réclamation: "+err.Error())
+		return
+	}
+	h.logAudit(r.Context(), user, "EQMS_COMPLAINT_CLOSED", "eqms_complaints", id.String(), map[string]any{
+		"complaint_code":        cCode,
+		"investigation_summary": strings.TrimSpace(req.InvestigationSummary),
+	})
+	writeJSON(w, http.StatusOK, map[string]any{"status": "cloturee"})
 }
 
 // =============================================================================

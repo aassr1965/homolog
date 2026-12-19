@@ -46,6 +46,7 @@ type EQMSDeviation struct {
 	MedicineID          *uuid.UUID      `json:"medicine_id,omitempty"`
 	MedicineName        string          `json:"medicine_name,omitempty"`
 	MedicalDeviceID     *uuid.UUID      `json:"medical_device_id,omitempty"`
+	MedicalDeviceName   string          `json:"medical_device_name,omitempty"`
 	ManufacturingSiteID *uuid.UUID      `json:"manufacturing_site_id,omitempty"`
 	BatchNumber         string          `json:"batch_number"`
 	Description         string          `json:"description"`
@@ -193,6 +194,7 @@ type EQMSComplaint struct {
 	MedicineID           *uuid.UUID `json:"medicine_id,omitempty"`
 	MedicineName         string     `json:"medicine_name,omitempty"`
 	MedicalDeviceID      *uuid.UUID `json:"medical_device_id,omitempty"`
+	MedicalDeviceName    string     `json:"medical_device_name,omitempty"`
 	BatchNumber          string     `json:"batch_number"`
 	Severity             string     `json:"severity"`
 	Description          string     `json:"description"`
