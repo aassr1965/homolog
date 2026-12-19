@@ -887,6 +887,7 @@ func main() {
 				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/eqms/complaints", eqmsHandler.ListComplaints)
 				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker, domain.PermDocCheckReview)).Post("/api/v1/eqms/complaints", eqmsHandler.CreateComplaint)
 				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/eqms/complaints/{id}/escalate", eqmsHandler.EscalateComplaint)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/eqms/complaints/{id}/close", eqmsHandler.CloseComplaint)
 
 				// Habilitations & Formations SOP (Training Management)
 				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/eqms/trainings", eqmsHandler.ListTrainings)

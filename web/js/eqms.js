@@ -7,6 +7,7 @@
 let currentEQMSTab = 'deviations';
 let eqmsOverviewCache = null;
 let eqmsMedicinesCache = [];
+let eqmsDevicesCache = [];
 
 function eqmsEscapeHtml(str) {
     if (str === null || str === undefined) return '';
@@ -98,6 +99,13 @@ async function initEQMSDashboard() {
         if (medRes.ok) {
             const mData = await medRes.json();
             eqmsMedicinesCache = mData.medicines || mData.items || (Array.isArray(mData) ? mData : []);
+        }
+    } catch (_) {}
+    try {
+        const dmRes = await fetch('/api/v1/medical-devices', { credentials: 'include' });
+        if (dmRes.ok) {
+            const dData = await dmRes.json();
+            eqmsDevicesCache = dData.medical_devices || dData.devices || dData.items || (Array.isArray(dData) ? dData : []);
         }
     } catch (_) {}
 
@@ -636,7 +644,8 @@ async function loadEQMSComplaints() {
                 <thead>
                     <tr>
                         <th style="text-align:left; padding:8px 10px;">Code</th>
-                        <th style="text-align:left; padding:8px 10px;">Origine &amp; Lot</th>
+                        <th style="text-align:left; padding:8px 10px;">Produit / DM &amp; Lot</th>
+                        <th style="text-align:left; padding:8px 10px;">Origine</th>
                         <th style="text-align:left; padding:8px 10px;">Description</th>
                         <th style="text-align:left; padding:8px 10px;">Criticité</th>
                         <th style="text-align:left; padding:8px 10px;">Statut / Escalade</th>
@@ -644,24 +653,47 @@ async function loadEQMSComplaints() {
                     </tr>
                 </thead>
                 <tbody>
-                    ${list.map(c => `
+                    ${list.map(c => {
+                        const prodParts = [];
+                        if (c.medicine_name) prodParts.push('💊 ' + eqmsEscapeHtml(c.medicine_name));
+                        if (c.medical_device_name) prodParts.push('💉 ' + eqmsEscapeHtml(c.medical_device_name));
+                        const prodLabel = prodParts.length > 0 ? prodParts.join('<br>') : '<span style="color:var(--text-dim);">Non rattaché</span>';
+                        const escShortcut = c.escalation_type === 'deviation'
+                            ? `<button class="btn-pill" onclick="switchEQMSTab('deviations')">↗️ Voir Déviation</button>`
+                            : c.escalation_type === 'capa'
+                                ? `<button class="btn-pill" onclick="switchEQMSTab('capas')">↗️ Voir CAPA</button>`
+                                : c.escalation_type === 'pharmacovigilance'
+                                    ? `<button class="btn-pill" onclick="switchDomainModule('pv')">↗️ Voir PV</button>`
+                                    : '';
+                        return `
                         <tr>
                             <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><strong>${eqmsEscapeHtml(c.complaint_code)}</strong></td>
-                            <td style="padding:8px 10px; vertical-align:middle;">${eqmsEscapeHtml(c.source_channel)}<div style="font-size:11px; color:var(--text-dim);">${eqmsEscapeHtml(c.reporter_name || '—')} ${c.batch_number ? '· Lot ' + eqmsEscapeHtml(c.batch_number) : ''}</div></td>
+                            <td style="padding:8px 10px; vertical-align:middle;">
+                                <div style="font-weight:600;">${prodLabel}</div>
+                                ${c.batch_number ? `<div style="font-size:11px; color:var(--text-dim);">Lot ${eqmsEscapeHtml(c.batch_number)}</div>` : ''}
+                            </td>
+                            <td style="padding:8px 10px; vertical-align:middle;">${eqmsEscapeHtml(c.source_channel)}<div style="font-size:11px; color:var(--text-dim);">${eqmsEscapeHtml(c.reporter_name || '—')}</div></td>
                             <td style="padding:8px 10px; vertical-align:middle;">${eqmsEscapeHtml(c.description)}</td>
                             <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;">${eqmsSeverityBadge(c.severity)}</td>
-                            <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><span class="badge-status ${c.status === 'escaladee' ? 'warn' : 'ok'}">${eqmsEscapeHtml(c.status)} ${c.escalation_type !== 'aucune' ? '→ ' + eqmsEscapeHtml(c.escalation_type) : ''}</span></td>
+                            <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><span class="badge-status ${c.status === 'cloturee' ? 'ok' : c.status === 'escaladee' ? 'warn' : 'ok'}">${eqmsEscapeHtml(c.status)} ${c.escalation_type !== 'aucune' ? '→ ' + eqmsEscapeHtml(c.escalation_type) : ''}</span></td>
                             <td style="padding:8px 10px; vertical-align:middle;">
                                 <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-                                ${c.status !== 'escaladee' && c.status !== 'cloturee' ? `
+                                ${c.status === 'cloturee' ? `
+                                    <span style="font-size:11px; color:#059669;">✅ Clôturée</span>
+                                ` : c.status === 'escaladee' ? `
+                                    ${escShortcut}
+                                    <button class="btn-pill btn-primary" onclick="closeEQMSComplaint('${c.id}', '${eqmsEscapeHtml(c.complaint_code)}')">✍️ Clôturer</button>
+                                ` : `
                                     <button class="btn-pill" onclick="escalateEQMSComplaint('${c.id}', 'deviation')">⚠️ Déviation</button>
                                     <button class="btn-pill" onclick="escalateEQMSComplaint('${c.id}', 'capa')">🛠️ CAPA</button>
                                     <button class="btn-pill" onclick="escalateEQMSComplaint('${c.id}', 'pharmacovigilance')">🩺 Vigilance PV</button>
-                                ` : '—'}
+                                    <button class="btn-pill btn-primary" onclick="closeEQMSComplaint('${c.id}', '${eqmsEscapeHtml(c.complaint_code)}')">✍️ Clôturer</button>
+                                `}
                                 </div>
                             </td>
                         </tr>
-                    `).join('')}
+                    `;
+                    }).join('')}
                 </tbody>
             </table>
         </div>
@@ -681,6 +713,24 @@ async function escalateEQMSComplaint(id, type) {
         initEQMSDashboard();
     } else {
         showToast(data.error || 'Échec escalade', 'error');
+    }
+}
+
+async function closeEQMSComplaint(id, code) {
+    const summary = await showPromptModal(`Clôture Réclamation — ${code}`, 'Saisissez la conclusion d\'investigation / réponse qualité avant clôture :', '', { placeholder: 'Ex: Échantillon de rétention conforme, déviation traitée et réponse transmise au déclarant.' });
+    if (summary === null) return;
+    const res = await fetch(`/api/v1/eqms/complaints/${id}/close`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ investigation_summary: summary })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+        showToast(`Réclamation ${code} clôturée`, 'success');
+        initEQMSDashboard();
+    } else {
+        showToast(data.error || 'Échec clôture réclamation', 'error');
     }
 }
 
@@ -759,6 +809,7 @@ function openEQMSCreateModal(kind) {
     if (!modal || !titleEl || !bodyEl) return;
 
     const medOptions = `<option value="">— Aucun / Transverse —</option>` + eqmsMedicinesCache.map(m => `<option value="${m.id}">${eqmsEscapeHtml(m.brand_name_fr || m.commercial_name || m.name_fr || m.dci_fr)}</option>`).join('');
+    const dmOptions = `<option value="">— Aucun DM —</option>` + eqmsDevicesCache.map(d => `<option value="${d.id}">${eqmsEscapeHtml(d.commercial_name_fr || d.name_fr || d.manufacturer_reference)}</option>`).join('');
 
     if (kind === 'deviation') {
         titleEl.textContent = '⚠️ Nouvelle Déviation / Non-Conformité BPF';
@@ -832,6 +883,7 @@ function openEQMSCreateModal(kind) {
                 <div><label>Canal source</label><select id="eqms-f-chan" style="width:100%;"><option value="officine">Officine</option><option value="hopital_pch">Hôpital / PCH</option><option value="distributeur">Distributeur</option><option value="patient">Patient</option><option value="anpp">ANPP</option></select></div>
                 <div><label>Déclarant</label><input id="eqms-f-rep" type="text" placeholder="Nom officine / établissement" style="width:100%;"></div>
                 <div><label>Médicament</label><select id="eqms-f-med" style="width:100%;">${medOptions}</select></div>
+                <div><label>Dispositif Médical (DM)</label><select id="eqms-f-dm" style="width:100%;">${dmOptions}</select></div>
                 <div><label>N° Lot</label><input id="eqms-f-batch" type="text" placeholder="Ex: LOT-2026-019" style="width:100%;"></div>
                 <div><label>Criticité</label><select id="eqms-f-sev" style="width:100%;"><option value="mineure">Mineure</option><option value="majeure" selected>Majeure</option><option value="critique">Critique</option></select></div>
             </div>
@@ -869,6 +921,7 @@ async function submitEQMSCreate(kind) {
             category: document.getElementById('eqms-f-cat')?.value,
             severity: document.getElementById('eqms-f-sev')?.value,
             medicine_id: document.getElementById('eqms-f-med')?.value,
+            medical_device_id: document.getElementById('eqms-f-dm')?.value,
             batch_number: document.getElementById('eqms-f-batch')?.value,
             quarantine_applied: !!document.getElementById('eqms-f-quar')?.checked,
             description: document.getElementById('eqms-f-desc')?.value,
@@ -910,6 +963,7 @@ async function submitEQMSCreate(kind) {
             source_channel: document.getElementById('eqms-f-chan')?.value,
             reporter_name: document.getElementById('eqms-f-rep')?.value,
             medicine_id: document.getElementById('eqms-f-med')?.value,
+            medical_device_id: document.getElementById('eqms-f-dm')?.value,
             batch_number: document.getElementById('eqms-f-batch')?.value,
             severity: document.getElementById('eqms-f-sev')?.value,
             description: document.getElementById('eqms-f-desc')?.value
@@ -962,4 +1016,5 @@ window.closeEQMSCC = closeEQMSCC;
 window.addEQMSAuditFinding = addEQMSAuditFinding;
 window.openCAPAFromAuditFinding = openCAPAFromAuditFinding;
 window.escalateEQMSComplaint = escalateEQMSComplaint;
+window.closeEQMSComplaint = closeEQMSComplaint;
 window.attestEQMSTraining = attestEQMSTraining;
