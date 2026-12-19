@@ -12,6 +12,30 @@ let eqmsComplaintsCache = [];
 let eqmsComplaintProductFilter = '';
 let eqmsSearchQuery = '';
 let eqmsStatusFilter = 'all'; // all | open | critical | overdue | closed
+let eqmsCurrentReportURL = '';
+
+function openEQMSReportModal(url, title) {
+    eqmsCurrentReportURL = url;
+    const titleEl = document.getElementById('eqms-report-title');
+    const iframe = document.getElementById('eqms-report-iframe');
+    if (titleEl) titleEl.textContent = title || '🖨️ Aperçu Document BPF';
+    if (iframe) iframe.src = url;
+    openModal('modal-eqms-report');
+}
+
+function printEQMSReportIframe() {
+    const iframe = document.getElementById('eqms-report-iframe');
+    if (iframe && iframe.contentWindow) {
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+    }
+}
+
+function openEQMSReportNewTab() {
+    if (eqmsCurrentReportURL) {
+        window.open(eqmsCurrentReportURL, '_blank');
+    }
+}
 
 function eqmsIsOverdue(dateStr, isClosed) {
     if (!dateStr || isClosed) return 0;
@@ -427,12 +451,12 @@ async function loadEQMSDeviations() {
                             <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;">${eqmsSeverityBadge(d.severity)}</td>
                             <td style="padding:8px 10px; vertical-align:middle;">
                                 <span class="badge-status ${d.status === 'cloturee' ? 'ok' : 'warn'}">${eqmsEscapeHtml(d.status)}</span>
-                                ${d.ged_document_id ? `<div style="font-size:10.5px; margin-top:3px;"><a href="/api/v1/ged/documents/${d.ged_document_id}/download" target="_blank" style="color:var(--accent-blue); text-decoration:none;">📎 ${eqmsEscapeHtml(d.ged_document_code || 'Preuve GED')}</a></div>` : ''}
+                                ${d.ged_document_id ? `<div style="font-size:10.5px; margin-top:3px;"><button type="button" class="btn-pill" style="font-size:10px; padding:1px 6px;" onclick="openEQMSReportModal('/api/v1/ged/documents/${d.ged_document_id}/download', '📎 Preuve GED — ${eqmsEscapeHtml(d.ged_document_code || d.deviation_code)}')">📎 ${eqmsEscapeHtml(d.ged_document_code || 'Preuve GED')}</button></div>` : ''}
                             </td>
                             <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;">${d.quarantine_applied ? '🔒 Oui' : 'Non'}</td>
                             <td style="padding:8px 10px; vertical-align:middle;">
                                 <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-                                <button class="btn-pill" onclick="window.open('/api/v1/eqms/deviations/${d.id}/report','_blank')" title="Imprimer Fiche Déviation BPF (A4 PDF)">🖨️ PDF</button>
+                                <button class="btn-pill" onclick="openEQMSReportModal('/api/v1/eqms/deviations/${d.id}/report', '🖨️ Fiche Déviation BPF — ${eqmsEscapeHtml(d.deviation_code)}')" title="Aperçu &amp; Impression Fiche Déviation BPF (A4 PDF)">🖨️ PDF</button>
                                 ${d.status !== 'cloturee' ? `
                                     <button class="btn-pill" onclick="investigateEQMSDeviation('${d.id}', '${eqmsEscapeHtml(d.deviation_code)}')">🔍 5 Pourquoi / 6M</button>
                                     <button class="btn-pill" onclick="openEQMSGEDPicker('deviation', '${d.id}', '${eqmsEscapeHtml(d.deviation_code)}')">📎 GED</button>
@@ -624,7 +648,7 @@ async function loadEQMSCAPAs() {
                             <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;">${c.voe_verified ? `<span class="badge-status ok">✅ VOE Validée</span>` : `<span class="badge-status req">🔒 VOE Requise</span>`}</td>
                             <td style="padding:8px 10px; vertical-align:middle;">
                                 <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-                                <button class="btn-pill" onclick="window.open('/api/v1/eqms/capas/${c.id}/report','_blank')" title="Imprimer Fiche CAPA + VOE (A4 PDF)">🖨️ PDF</button>
+                                <button class="btn-pill" onclick="openEQMSReportModal('/api/v1/eqms/capas/${c.id}/report', '🖨️ Fiche CAPA + VOE — ${eqmsEscapeHtml(c.capa_code)}')" title="Aperçu &amp; Impression Fiche CAPA + VOE (A4 PDF)">🖨️ PDF</button>
                                 ${c.status !== 'cloturee' ? `
                                     <button class="btn-pill" onclick="addEQMSCAPAAction('${c.id}')">➕ Action</button>
                                     <button class="btn-pill" onclick="verifyEQMSCAPAVOE('${c.id}', '${eqmsEscapeHtml(c.capa_code)}')">✅ Valider VOE</button>
@@ -783,7 +807,7 @@ async function loadEQMSChangeControls() {
                             <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><span class="badge-status ${cc.status === 'cloture' ? 'ok' : 'warn'}">${eqmsEscapeHtml(cc.status)}</span></td>
                             <td style="padding:8px 10px; vertical-align:middle;">
                                 <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-                                <button class="btn-pill" onclick="window.open('/api/v1/eqms/change-controls/${cc.id}/report','_blank')" title="Imprimer Fiche EI-CHG-01 (A4 PDF)">🖨️ EI-CHG-01</button>
+                                <button class="btn-pill" onclick="openEQMSReportModal('/api/v1/eqms/change-controls/${cc.id}/report', '🖨️ Fiche EI-CHG-01 — ${eqmsEscapeHtml(cc.cc_code)}')" title="Aperçu &amp; Impression Fiche EI-CHG-01 (A4 PDF)">🖨️ EI-CHG-01</button>
                                 ${cc.status !== 'cloture' ? `
                                     <button class="btn-pill" onclick="reviewEQMSCC('${cc.id}', '${eqmsEscapeHtml(cc.cc_code)}')">📋 Avis Pôle</button>
                                     ${cc.regulatory_impact && !cc.linked_variation_id ? `<button class="btn-pill" style="background:#7c3aed; color:#fff; border:none;" onclick="spawnVariationFromCC('${cc.id}', '${eqmsEscapeHtml(cc.cc_code)}')">🔄 Générer Variation ANPP</button>` : ''}
@@ -923,8 +947,8 @@ async function loadEQMSAudits() {
                             </td>
                             <td style="padding:8px 10px; vertical-align:middle;">
                                 <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-                                <button class="btn-pill" onclick="window.open('/api/v1/eqms/audits/${a.id}/report','_blank')" title="Imprimer Rapport d'Audit BPF (A4 PDF)">🖨️ PDF</button>
-                                ${a.ged_report_doc_id ? `<a class="btn-pill" href="/api/v1/ged/documents/${a.ged_report_doc_id}/download" target="_blank" style="text-decoration:none;">📎 ${eqmsEscapeHtml(a.ged_report_doc_code || 'GED')}</a>` : `<button class="btn-pill" onclick="openEQMSGEDPicker('audit', '${a.id}', '${eqmsEscapeHtml(a.audit_code)}')">📎 GED</button>`}
+                                <button class="btn-pill" onclick="openEQMSReportModal('/api/v1/eqms/audits/${a.id}/report', '🖨️ Rapport d\\'Audit BPF — ${eqmsEscapeHtml(a.audit_code)}')" title="Aperçu &amp; Impression Rapport d'Audit BPF (A4 PDF)">🖨️ PDF</button>
+                                ${a.ged_report_doc_id ? `<button type="button" class="btn-pill" onclick="openEQMSReportModal('/api/v1/ged/documents/${a.ged_report_doc_id}/download', '📎 Rapport GED — ${eqmsEscapeHtml(a.ged_report_doc_code || a.audit_code)}')">📎 ${eqmsEscapeHtml(a.ged_report_doc_code || 'GED')}</button>` : `<button class="btn-pill" onclick="openEQMSGEDPicker('audit', '${a.id}', '${eqmsEscapeHtml(a.audit_code)}')">📎 GED</button>`}
                                 ${a.status !== 'cloture' ? `
                                     <button class="btn-pill" onclick="addEQMSAuditFinding('${a.id}', '${eqmsEscapeHtml(a.audit_code)}')">➕ Constat</button>
                                     <button class="btn-pill btn-primary" onclick="closeEQMSAudit('${a.id}', '${eqmsEscapeHtml(a.audit_code)}')">✍️ Clôturer</button>
@@ -1293,7 +1317,7 @@ async function loadEQMSTrainings() {
     }
     el.innerHTML = eqmsRenderFilterBar() + `
         <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
-            <button class="btn-pill" onclick="window.open('/api/v1/eqms/trainings/matrix-report','_blank')">🖨️ Imprimer Matrice Habilitations SOP (PDF)</button>
+            <button class="btn-pill" onclick="openEQMSReportModal('/api/v1/eqms/trainings/matrix-report', '🖨️ Matrice d\\'Habilitation &amp; Formations SOP (BPF)')">🖨️ Imprimer Matrice Habilitations SOP (PDF)</button>
         </div>
         <div class="table-scroll-x">
             <table class="explorer-table" style="width:100%; border-collapse:collapse; text-align:left;">
@@ -1570,6 +1594,9 @@ window.openEQMSGEDPicker = openEQMSGEDPicker;
 window.submitEQMSGEDLink = submitEQMSGEDLink;
 window.setEQMSSearch = setEQMSSearch;
 window.setEQMSStatusFilter = setEQMSStatusFilter;
+window.openEQMSReportModal = openEQMSReportModal;
+window.printEQMSReportIframe = printEQMSReportIframe;
+window.openEQMSReportNewTab = openEQMSReportNewTab;
 window.addEQMSCAPAAction = addEQMSCAPAAction;
 window.submitEQMSCAPAAction = submitEQMSCAPAAction;
 window.completeEQMSCAPAAction = completeEQMSCAPAAction;

@@ -5719,6 +5719,21 @@
         </div>
     </div>
 
+    <!-- Modal Jalon 3.7bis : Visualiseur In-App des Rapports BPF & Preuves GED (Déplaçable & Redimensionnable) -->
+    <div class="modal-overlay" id="modal-eqms-report" onclick="if(event.target === this) closeModal('modal-eqms-report')">
+        <div class="modal" style="max-width:960px; width:95%; height:88dvh; display:flex; flex-direction:column;">
+            <div class="modal-header" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span id="eqms-report-title" style="font-weight:800; flex:1; min-width:160px;">🖨️ Aperçu Document BPF</span>
+                <button type="button" class="btn-pill btn-primary" onclick="printEQMSReportIframe()" style="font-size:11.5px;">🖨️ Imprimer / PDF</button>
+                <button type="button" class="btn-pill" id="eqms-report-newtab-btn" onclick="openEQMSReportNewTab()" style="font-size:11.5px;">↗️ Nouvel onglet</button>
+                <button class="close-btn" onclick="closeModal('modal-eqms-report')">✕</button>
+            </div>
+            <div class="modal-body" style="padding:0; flex:1; overflow:hidden; display:flex; flex-direction:column;">
+                <iframe id="eqms-report-iframe" title="Aperçu Rapport BPF Sanad eQMS" style="width:100%; flex:1; border:none; background:#fff;"></iframe>
+            </div>
+        </div>
+    </div>
+
     <!-- Scripts applicatifs modulaires (Zéro dépendance externe) -->
     <script src="/js/app.js?v=2026.12.12.1"></script>
     <script src="/js/auth.js?v=2026.12.02.1"></script>
@@ -5746,7 +5761,7 @@
     <script src="/js/extranet_asmf.js?v=2026.12.17.1"></script>
     <script src="/js/inspection_room.js?v=2026.12.19.1"></script>
     <script src="/js/reg_packages.js?v=2026.12.17.1"></script>
-    <script src="/js/eqms.js?v=2026.12.19.5"></script>
+    <script src="/js/eqms.js?v=2026.12.19.6"></script>
     <script src="/js/assistant.js?v=2026.12.15.4"></script>
 </body>
 </html>
