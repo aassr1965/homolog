@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -45,7 +46,8 @@ func (h *FeeHandler) ListFeeSchedules(w http.ResponseWriter, r *http.Request) {
 	onlyActive := r.URL.Query().Get("active") == "true"
 	schedules, err := h.feeRepo.ListFeeSchedules(r.Context(), onlyActive)
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("Erreur récupération barèmes: %v", err))
+		log.Printf("[Fees] Erreur récupération barèmes : %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Erreur récupération barèmes")
 		return
 	}
 
@@ -116,7 +118,8 @@ func (h *FeeHandler) CreateOrUpdateFeeSchedule(w http.ResponseWriter, r *http.Re
 
 	created, err := h.feeRepo.CreateOrUpdateFeeSchedule(r.Context(), &schedule)
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("Erreur enregistrement barème: %v", err))
+		log.Printf("[Fees] Erreur enregistrement barème : %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Erreur enregistrement barème")
 		return
 	}
 
@@ -160,7 +163,8 @@ func (h *FeeHandler) ListDossierPaymentSlips(w http.ResponseWriter, r *http.Requ
 
 	slips, err := h.feeRepo.ListPaymentSlipsByDossier(r.Context(), user.OrganizationID.String(), dossierIDStr)
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("Erreur récupération bordereaux: %v", err))
+		log.Printf("[Fees] Erreur récupération bordereaux : %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Erreur récupération bordereaux")
 		return
 	}
 
@@ -296,7 +300,8 @@ func (h *FeeHandler) GenerateDossierPaymentSlip(w http.ResponseWriter, r *http.R
 
 	created, err := h.feeRepo.CreatePaymentSlip(r.Context(), &slip)
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("Génération bordereau impossible: %v", err))
+		log.Printf("[Fees] Génération bordereau impossible : %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Génération bordereau impossible")
 		return
 	}
 
@@ -345,7 +350,8 @@ func (h *FeeHandler) GetPaymentSlip(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusNotFound, "Bordereau de versement introuvable")
 			return
 		}
-		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("Erreur récupération bordereau: %v", err))
+		log.Printf("[Fees] Erreur récupération bordereau : %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Erreur récupération bordereau")
 		return
 	}
 
@@ -396,7 +402,8 @@ func (h *FeeHandler) UpdatePaymentSlipStatus(w http.ResponseWriter, r *http.Requ
 			writeJSONError(w, http.StatusNotFound, "Bordereau introuvable")
 			return
 		}
-		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("Erreur mise à jour bordereau: %v", err))
+		log.Printf("[Fees] Erreur mise à jour bordereau : %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Erreur mise à jour bordereau")
 		return
 	}
 
@@ -1207,7 +1214,8 @@ func (h *FeeHandler) VerifyPaymentSlip1A4(w http.ResponseWriter, r *http.Request
 		isImported,
 	)
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("Erreur vérification 1.A.4: %v", err))
+		log.Printf("[Fees] Erreur vérification 1.A.4 : %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Erreur vérification 1.A.4")
 		return
 	}
 
@@ -1262,7 +1270,8 @@ func (h *FeeHandler) GetSection1A4Summary(w http.ResponseWriter, r *http.Request
 
 	summary, err := h.feeRepo.GetSection1A4Summary(r.Context(), user.OrganizationID.String(), dossierID)
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("Erreur récupération synthèse 1.A.4: %v", err))
+		log.Printf("[Fees] Erreur récupération synthèse 1.A.4 : %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Erreur récupération synthèse 1.A.4")
 		return
 	}
 
@@ -1321,7 +1330,8 @@ func (h *FeeHandler) VerifyPreSubmission1A5(w http.ResponseWriter, r *http.Reque
 		req,
 	)
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("Erreur enregistrement pré-soumission 1.A.5: %v", err))
+		log.Printf("[Fees] Erreur enregistrement pré-soumission 1.A.5 : %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Erreur enregistrement pré-soumission 1.A.5")
 		return
 	}
 
@@ -1371,7 +1381,8 @@ func (h *FeeHandler) GetSection1A5Summary(w http.ResponseWriter, r *http.Request
 
 	summary, err := h.feeRepo.GetSection1A5Summary(r.Context(), user.OrganizationID.String(), dossierID)
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("Erreur récupération synthèse 1.A.5: %v", err))
+		log.Printf("[Fees] Erreur récupération synthèse 1.A.5 : %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Erreur récupération synthèse 1.A.5")
 		return
 	}
 
@@ -1388,7 +1399,8 @@ func (h *FeeHandler) GetCostConsolidationDashboard(w http.ResponseWriter, r *htt
 
 	summary, err := h.feeRepo.GetCostConsolidationSummary(r.Context(), user.OrganizationID.String())
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("Erreur consolidation coûts: %v", err))
+		log.Printf("[Fees] Erreur consolidation coûts : %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Erreur consolidation coûts")
 		return
 	}
 
@@ -1405,7 +1417,8 @@ func (h *FeeHandler) ExportCostConsolidationCSV(w http.ResponseWriter, r *http.R
 
 	summary, err := h.feeRepo.GetCostConsolidationSummary(r.Context(), user.OrganizationID.String())
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("Erreur export coûts: %v", err))
+		log.Printf("[Fees] Erreur export coûts : %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Erreur export coûts")
 		return
 	}
 

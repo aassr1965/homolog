@@ -82,6 +82,7 @@ func (h *AdminHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 		WHERE u.organization_id = $1
 		  AND ($2 = 'super_admin_editeur' OR u.role <> 'super_admin_editeur')
 		ORDER BY u.created_at ASC
+		LIMIT 500
 	`
 
 	rows, err := h.pool.Query(r.Context(), query, user.OrganizationID, user.Role)
@@ -89,9 +90,10 @@ func (h *AdminHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, "Erreur lors du chargement des utilisateurs")
 		return
 	}
-	defer rows.Close()
 
 	var users []UserListItem
+	userIDs := make([]uuid.UUID, 0, 16)
+	roleSet := make(map[string]struct{})
 	for rows.Next() {
 		var item UserListItem
 		if err := rows.Scan(
@@ -99,10 +101,95 @@ func (h *AdminHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 			&item.RoleNameFR, &item.PermissionsVersion, &item.TOTPEnabled,
 			&item.IsActive, &item.LastLoginAt, &item.ContractExpiresAt, &item.CreatedAt,
 		); err == nil {
-			// Charger les permissions effectives et les dérogations individuelles
-			item.Permissions = h.getUserPermissions(r.Context(), item.ID, item.Role)
-			item.Overrides = h.getUserOverrides(r.Context(), item.ID)
 			users = append(users, item)
+			userIDs = append(userIDs, item.ID)
+			roleSet[item.Role] = struct{}{}
+		}
+	}
+	rows.Close()
+
+	// Chargement par lots (élimination du N+1 — CONC-02)
+	if len(users) > 0 {
+		roleIDs := make([]string, 0, len(roleSet))
+		for rid := range roleSet {
+			roleIDs = append(roleIDs, rid)
+		}
+		rolePermsMap := make(map[string][]domain.Permission, len(roleIDs))
+		if rpRows, err := h.pool.Query(r.Context(), `
+			SELECT role_id, permission_id FROM role_permissions
+			WHERE role_id = ANY($1)
+			ORDER BY permission_id ASC
+		`, roleIDs); err == nil {
+			for rpRows.Next() {
+				var rid string
+				var p domain.Permission
+				if rpRows.Scan(&rid, &p) == nil {
+					rolePermsMap[rid] = append(rolePermsMap[rid], p)
+				}
+			}
+			rpRows.Close()
+		}
+
+		overridesMap := make(map[uuid.UUID][]UserPermOverride, len(userIDs))
+		if upRows, err := h.pool.Query(r.Context(), `
+			SELECT user_id, permission_id, granted FROM user_permissions
+			WHERE user_id = ANY($1)
+			ORDER BY permission_id ASC
+		`, userIDs); err == nil {
+			for upRows.Next() {
+				var uid uuid.UUID
+				var o UserPermOverride
+				if upRows.Scan(&uid, &o.PermissionID, &o.Granted) == nil {
+					overridesMap[uid] = append(overridesMap[uid], o)
+				}
+			}
+			upRows.Close()
+		}
+
+		activeInterimSet := make(map[uuid.UUID]bool)
+		if intRows, err := h.pool.Query(r.Context(), `
+			SELECT DISTINCT delegate_id FROM dt_delegations
+			WHERE delegate_id = ANY($1)
+			  AND is_active = TRUE
+			  AND revoked_at IS NULL
+			  AND NOW() BETWEEN start_date AND end_date
+		`, userIDs); err == nil {
+			for intRows.Next() {
+				var did uuid.UUID
+				if intRows.Scan(&did) == nil {
+					activeInterimSet[did] = true
+				}
+			}
+			intRows.Close()
+		}
+
+		for i := range users {
+			u := &users[i]
+			overrides := overridesMap[u.ID]
+			if overrides == nil {
+				overrides = []UserPermOverride{}
+			}
+			u.Overrides = overrides
+
+			effSet := make(map[domain.Permission]bool)
+			for _, p := range rolePermsMap[u.Role] {
+				effSet[p] = true
+			}
+			for _, o := range overrides {
+				if o.Granted {
+					effSet[domain.Permission(o.PermissionID)] = true
+				} else {
+					delete(effSet, domain.Permission(o.PermissionID))
+				}
+			}
+			if u.Role == "pharmacien_assistant" && activeInterimSet[u.ID] {
+				effSet[domain.PermAuditView] = true
+			}
+			perms := make([]domain.Permission, 0, len(effSet))
+			for p := range effSet {
+				perms = append(perms, p)
+			}
+			u.Permissions = perms
 		}
 	}
 
@@ -132,14 +219,40 @@ func (h *AdminHandler) ListRoles(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, "Erreur base de données rôles")
 		return
 	}
-	defer rows.Close()
 
 	var roles []domain.RoleInfo
+	roleIDs := make([]string, 0, 12)
 	for rows.Next() {
 		var role domain.RoleInfo
 		if err := rows.Scan(&role.ID, &role.NameFR, &role.NameAR, &role.Description, &role.IsSystem, &role.CreatedAt); err == nil {
-			role.Permissions = h.getRolePermissions(r.Context(), role.ID)
 			roles = append(roles, role)
+			roleIDs = append(roleIDs, role.ID)
+		}
+	}
+	rows.Close()
+
+	if len(roles) > 0 {
+		rolePermsMap := make(map[string][]domain.Permission, len(roleIDs))
+		if rpRows, err := h.pool.Query(r.Context(), `
+			SELECT role_id, permission_id FROM role_permissions
+			WHERE role_id = ANY($1)
+			ORDER BY permission_id ASC
+		`, roleIDs); err == nil {
+			for rpRows.Next() {
+				var rid string
+				var p domain.Permission
+				if rpRows.Scan(&rid, &p) == nil {
+					rolePermsMap[rid] = append(rolePermsMap[rid], p)
+				}
+			}
+			rpRows.Close()
+		}
+		for i := range roles {
+			perms := rolePermsMap[roles[i].ID]
+			if perms == nil {
+				perms = []domain.Permission{}
+			}
+			roles[i].Permissions = perms
 		}
 	}
 

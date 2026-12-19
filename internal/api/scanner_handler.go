@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -270,7 +271,8 @@ func (h *ScannerHandler) UpdateScannerConfig(w http.ResponseWriter, r *http.Requ
 		strings.TrimSpace(req.LocalAgentURL), req.DefaultProfile, req.OCREnabled, strings.TrimSpace(req.OCRLanguages), user.UserID,
 	)
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		log.Printf("[Scanner] Erreur interne : %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Erreur interne du service de numérisation")
 		return
 	}
 	if h.auditSvc != nil {
@@ -634,7 +636,8 @@ func (h *ScannerHandler) ListScanLogs(w http.ResponseWriter, r *http.Request) {
 		FROM scan_ingestion_logs WHERE organization_id = $1 ORDER BY created_at DESC LIMIT 50
 	`, user.OrganizationID)
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		log.Printf("[Scanner] Erreur interne : %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Erreur interne du service de numérisation")
 		return
 	}
 	defer rows.Close()

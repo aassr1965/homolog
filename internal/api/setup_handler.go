@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -165,7 +166,8 @@ func (h *SetupHandler) InitializeInstance(w http.ResponseWriter, r *http.Request
 			technical_director_name = EXCLUDED.technical_director_name
 	`, orgID, req.OrganizationSlug, req.OrganizationName, req.MIPHLicenseNumber, pdtName)
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("Échec de création de l'établissement: %v", err))
+		log.Printf("[Setup] Échec de création de l'établissement : %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Échec de création de l'établissement")
 		return
 	}
 
@@ -175,7 +177,8 @@ func (h *SetupHandler) InitializeInstance(w http.ResponseWriter, r *http.Request
 		VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE)
 	`, dtUserID, orgID, req.DTEmail, passwordHash, req.DTFirstName, req.DTLastName, string(domain.RoleDirecteurTechnique))
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("Échec de création du Pharmacien DT: %v", err))
+		log.Printf("[Setup] Échec de création du Pharmacien DT : %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Échec de création du Pharmacien DT")
 		return
 	}
 

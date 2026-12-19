@@ -1140,11 +1140,13 @@ func main() {
 	// 4. Lancement du serveur HTTP avec arrêt gracieux
 	serverAddr := fmt.Sprintf(":%d", cfg.Port)
 	srv := &http.Server{
-		Addr:         serverAddr,
-		Handler:      r,
-		ReadTimeout:  30 * time.Second,
-		WriteTimeout: 60 * time.Second,
-		IdleTimeout:  120 * time.Second,
+		Addr:              serverAddr,
+		Handler:           r,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    1 << 20, // 1 Mo max pour les en-têtes HTTP (CONC-02)
 	}
 
 	go func() {

@@ -464,6 +464,17 @@
       "content": "Procédure pas-à-pas « Demande d'Enregistrement Client (Plan \u0026 Options), Activation Super-Admin \u0026 Assistant 5 Étapes » (OQ-ONBOARD-01).\nObjectif : Vérifier qu'un prospect peut soumettre une demande d'enregistrement avec choix du forfait, cycle, mode et options sans auto-activation, que le Super-Admin l'active en 1 clic avec récapitulatif copiable (et email SMTP optionnel), et que l'Admin Labo dispose de l'assistant guidé non-bloquant en 5 étapes à sa connexion.\nÉtapes :\n1. Ouvrir la vitrine (`/`) puis cliquer sur **« Demander un enregistrement »** dans le Hero (ou **« Choisir ce plan \u0026 s'enregistrer »** sur une offre, ou **« 📝 Nouveau laboratoire ? Demander un enregistrement »** sur la page de login `/app`).\n2. Vérifier que le formulaire affiche le type `onboarding`, les sélecteurs **Forfait / Cycle / Mode** et les **4 options à la carte**, sans aucun prix public affiché (mention *« Sur devis »*) et sans champ d'agrément MIPH obligatoire. Soumettre la demande ➔ Vérifier le toast de confirmation précisant l'activation par le Super-Admin.\n3. Se connecter en tant que `[adresse e-mail]` (`/app`) ➔ Vérifier le badge rouge sur **« 📣 Leads Vitrine \u0026 Demandes »** et la ligne d'alerte **`🔴 NOUVEAU`** sur le Tableau de Bord. Ouvrir **« 📣 Leads Vitrine \u0026 Demandes »**, vérifier l'affichage du badge `📝 Enregistrement`, du plan et des options demandées. Cliquer sur **« 📄 Devis DZD »**, saisir le montant HT et valider ➔ Vérifier la génération du devis **PDF A4** `DEV-YYYY-...` conforme à la réglementation algérienne (RC, NIF, NIS, AI, RIB, HT, TVA 19 %, TTC, arrêté en toutes lettres, art. 258 timbre) via `/quote/render`, le passage au statut `quote_sent`, puis `quote_accepted` après accord client. Cliquer enfin sur **« ✅ Activer »** ➔ Vérifier le pré-remplissage de la modale Compte Groupe + Options + montant du devis, puis l'enchaînement sur **« Provisionner une Unité »** et l'affichage final du récapitulatif **copiable** des accès (URL, Email, Mot de passe) et du statut SMTP.\n4. Se connecter avec le compte `admin_laboratoire` nouvellement activé ➔ Vérifier l'apparition de la modale déplaçable/redimensionnable **« 🚀 Assistant de Démarrage Laboratoire »** (5 étapes : Établissement/Projet MIPH, 2FA TOTP, Équipe RBAC/PDT, 1er Produit/DM, 1er Document GED) et du bouton `🚀 Démarrage (X/5)` dans l'en-tête."
     },
     {
+      "key": "app:oq:oq-perf-p2-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Robustesse, Performance SQL \u0026 Précision Financière P2 (`CONC-02`, `CONC-03`, `SEC-09`, `LOG-03`, `DOC-01`) (OQ-PERF-P2-01)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Robustesse, Performance SQL \u0026 Précision Financière P2 (`CONC-02`, `CONC-03`, `SEC-09`, `LOG-03`, `DOC-01`) » (OQ-PERF-P2-01).\nÉtapes :\n1. Charger [appel API interne] et [appel API interne] : vérifier le chargement par lots sans N+1 SQL et la borne `LIMIT 500`.\n2. Vérifier le budget cumulatif anti zip-bomb (`16 Mo`) dans `internal/ged/extractor.go`, `ReadHeaderTimeout` / `MaxHeaderBytes` sur les serveurs HTTP (`cmd/server`, `cmd/scan-agent`) et le plafonnement `MaxBytesReader(64 Ko)` sur `scan-agent /scan`.\n3. Provoquer une erreur interne simulée sur les endpoints redevances/libérations/scanner/backup/setup : vérifier que la réponse HTTP `500` ne divulgue aucune erreur SQL brute (`SEC-09`) tandis que le détail est journalisé côté serveur.\n4. Vérifier la consolidation financière DAF (`GetCostConsolidationSummary`) sur des montants fractionnaires : vérifier l'absence de dérive IEEE-754 grâce au calcul en centimes entiers `int64` (`LOG-03`), ainsi que la purge mémoire automatique de `GateHandler.attempts` et `totpLastStepMap` (`CONC-03`)."
+    },
+    {
       "key": "app:oq:oq-pkg-01",
       "source_type": "app_procedure_oq",
       "title": "Procédure pas-à-pas : Vérification Signature Ed25519 \u0026 Vue Comparative (Diff) d'un Paquet `.pkg` Hors-Ligne (Jalon 2.10) (OQ-PKG-01)",
@@ -730,17 +741,6 @@
     {
       "key": "app:oq:oq-watch-02",
       "source_type": "app_procedure_oq",
-      "title": "Procédure pas-à-pas : Consultation Hors-Ligne des Textes Officiels JORADP (A4 Mono-Colonne) \u0026 Notes ANPP 2026 (OQ-WATCH-02)",
-      "legal_reference": "",
-      "section_label": "Procédures pas-à-pas",
-      "domain_module": "",
-      "visibility_scope": "super_admin",
-      "required_permissions": [],
-      "content": "Procédure pas-à-pas « Consultation Hors-Ligne des Textes Officiels JORADP (A4 Mono-Colonne) \u0026 Notes ANPP 2026 » (OQ-WATCH-02).\nÉtapes :\n1. Ouvrir `📋 Dossiers CTD` → `⚙️ Dossier ▾` → `📜 Veille Juridique (JORADP)` (ou `🌐 SaaS Éditeur` → `📚 Base Juridique \u0026 Veille`).\n2. Repérer les textes JORADP majeurs (**Décrets 24-112, 24-196, 20-325, 21-82**, **Loi 25-11**, **Arrêtés 26/12/2020 Pré-soumission \u0026 CEIM**, **14/02/2021 Importation**, **10/05/2021 Renouvellement DE \u0026 DM**, **3 \u0026 4/10/2021 Variations \u0026 Bioéquivalence**, **4 Arrêtés Agréments 2025/2026**) ainsi que les **Notes ANPP 2026** (`28, 29, 30, 31, 36, 37, 39, 42, 43, 44, 60, 62, 63-2026` et `13/MIPP/2026`).\n3. Cliquer sur le bouton `📄 PDF` sur chacune de ces fiches et interroger **`🤖 Sanad Assistant`** sur la *Note 44-2026 (situation fiscale)* ou *Note 60-2026 (transferts analytiques)*."
-    },
-    {
-      "key": "app:oq:oq-watch-02~2",
-      "source_type": "app_procedure_oq",
       "title": "Procédure pas-à-pas : Veille Juridique Centralisée (Socle Global Sans Duplication), Textes Privés \u0026 Diffusion Silos / `.pkg` (OQ-WATCH-02)",
       "legal_reference": "Veille Juridique Centralisée \u0026 Hybride (`052_global_regulatory_watch.sql`, `tenant_watch_assessments`, [appel API interne], [appel API interne], `web/js/super_admin.js`, `web/js/regulatory_watch.js`).",
       "section_label": "Procédures pas-à-pas",
@@ -748,6 +748,17 @@
       "visibility_scope": "super_admin",
       "required_permissions": [],
       "content": "Procédure pas-à-pas « Veille Juridique Centralisée (Socle Global Sans Duplication), Textes Privés \u0026 Diffusion Silos / `.pkg` » (OQ-WATCH-02).\nObjectif : Vérifier que le Super-Admin SaaS publie et met à jour les textes officiels (JORADP / Guidelines ANPP + PDF) depuis un point unique (`organization_id IS NULL`) sans duplication entre tenants mutualisés (`shared_db`), que chaque laboratoire conserve sa propre évaluation de conformité et peut gérer ses textes privés en toute isolation, et que la diffusion vers les Silos dédiés (`sync-watch`) et l'export `.pkg` sont opérationnels.\nÉtapes :\n1. Se connecter en tant que `[adresse e-mail]` ➔ Ouvrir l'onglet **« 📚 Base Juridique \u0026 Veille »**.\n2. Cliquer sur **« ➕ Publier un Texte Officiel »** ➔ Saisir une référence (ex. `Note-ANPP-2026-01`), un intitulé, une date, un résumé et joindre un fichier PDF ➔ Valider. Vérifier l'apparition de la ligne et du bouton **`📄 PDF`** qui ouvre le document dans la modale visionneuse in-app (`modal-doc-preview`, déplaçable, redimensionnable et dotée du bouton plein écran **`⛶ Agrandir`**).\n3. Se connecter sur le tenant **Labo Alpha** ➔ Ouvrir **« Veille Juridique »**. Vérifier que `Note-ANPP-2026-01` apparaît avec le badge **`🌐 Officiel ANPP/JORADP`**, sans bouton `✏️` ni `🗑️` de suppression de texte, et avec le bouton **`📝 Évaluer`**. Cliquer sur **`📝 Évaluer`**, passer le statut à `Conforme` avec l'analyse `\"SOP mise à jour chez Alpha\"` et enregistrer.\n4. Toujours sur **Labo Alpha**, créer un texte privé via le formulaire (`SOP-INTERNE-ALPHA`) ➔ Vérifier le badge **`🏢 Texte Privé Labo`** et la présence des boutons **`✏️`** et **`🗑️`**. Tester la modification (`✏️`) puis la suppression (`🗑️` via modale `showConfirmModal`). Vérifier également qu'un appel `DELETE` sur un texte global retourne `HTTP 403`.\n5. Se connecter sur le tenant **Labo Beta** ➔ Ouvrir **« Veille Juridique »**. Vérifier que `Note-ANPP-2026-01` est bien visible avec le statut `En vigueur` (non écrasé par l'évaluation d'Alpha) et que le texte privé `SOP-INTERNE-ALPHA` n'est **pas** visible.\n6. Revenir sur `[adresse e-mail]` ➔ Onglet **« 📚 Base Juridique \u0026 Veille »** : cliquer sur **« 📡 Diffuser vers les Silos »** (vérifier le rapport de synchronisation par Silo) puis sur **« 📦 Exporter Paquet .pkg »** (vérifier le téléchargement du fichier `.pkg` contenant l'empreinte `package_sha256`)."
+    },
+    {
+      "key": "app:oq:oq-watch-03",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Consultation Hors-Ligne des Textes Officiels JORADP (A4 Mono-Colonne) \u0026 Notes ANPP 2026 (OQ-WATCH-03)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "super_admin",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Consultation Hors-Ligne des Textes Officiels JORADP (A4 Mono-Colonne) \u0026 Notes ANPP 2026 » (OQ-WATCH-03).\nÉtapes :\n1. Ouvrir `📋 Dossiers CTD` → `⚙️ Dossier ▾` → `📜 Veille Juridique (JORADP)` (ou `🌐 SaaS Éditeur` → `📚 Base Juridique \u0026 Veille`).\n2. Repérer les textes JORADP majeurs (**Décrets 24-112, 24-196, 20-325, 21-82**, **Loi 25-11**, **Arrêtés 26/12/2020 Pré-soumission \u0026 CEIM**, **14/02/2021 Importation**, **10/05/2021 Renouvellement DE \u0026 DM**, **3 \u0026 4/10/2021 Variations \u0026 Bioéquivalence**, **4 Arrêtés Agréments 2025/2026**) ainsi que les **Notes ANPP 2026** (`28, 29, 30, 31, 36, 37, 39, 42, 43, 44, 60, 62, 63-2026` et `13/MIPP/2026`).\n3. Cliquer sur le bouton `📄 PDF` sur chacune de ces fiches et interroger **`🤖 Sanad Assistant`** sur la *Note 44-2026 (situation fiscale)* ou *Note 60-2026 (transferts analytiques)*."
     },
     {
       "key": "app:oq:pq-conf-01",
