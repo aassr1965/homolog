@@ -8,6 +8,8 @@ let currentEQMSTab = 'deviations';
 let eqmsOverviewCache = null;
 let eqmsMedicinesCache = [];
 let eqmsDevicesCache = [];
+let eqmsComplaintsCache = [];
+let eqmsComplaintProductFilter = '';
 
 function eqmsEscapeHtml(str) {
     if (str === null || str === undefined) return '';
@@ -625,20 +627,176 @@ async function openCAPAFromAuditFinding(auditId, findingId) {
 }
 
 // ----------------------------------------------------------------------------
-// 5. RÉCLAMATIONS QUALITÉ
+// 5. RÉCLAMATIONS QUALITÉ & SYNTHÈSE / TENDANCES PAR PRODUIT / DM (ISO 13485 8.4)
 // ----------------------------------------------------------------------------
+function buildEQMSComplaintProductSummaries(list) {
+    const groups = new Map();
+    for (const c of (list || [])) {
+        let key = 'unlinked';
+        let kind = 'unlinked';
+        let label = 'Non rattaché (Transverse)';
+        if (c.medicine_id && c.medicine_name) {
+            key = 'med:' + c.medicine_id;
+            kind = 'med';
+            label = c.medicine_name;
+        } else if (c.medical_device_id && c.medical_device_name) {
+            key = 'dm:' + c.medical_device_id;
+            kind = 'dm';
+            label = c.medical_device_name;
+        } else if (c.medicine_name) {
+            key = 'med:' + c.medicine_name;
+            kind = 'med';
+            label = c.medicine_name;
+        } else if (c.medical_device_name) {
+            key = 'dm:' + c.medical_device_name;
+            kind = 'dm';
+            label = c.medical_device_name;
+        }
+        if (!groups.has(key)) {
+            groups.set(key, {
+                key,
+                kind,
+                label,
+                total: 0,
+                open: 0,
+                critical: 0,
+                major: 0,
+                minor: 0,
+                escalated: 0,
+                closed: 0,
+                batches: new Set(),
+                items: []
+            });
+        }
+        const g = groups.get(key);
+        g.total++;
+        if (c.status === 'cloturee') g.closed++;
+        else g.open++;
+        if (c.status === 'escaladee') g.escalated++;
+        if (c.severity === 'critique') g.critical++;
+        else if (c.severity === 'majeure') g.major++;
+        else g.minor++;
+        if (c.batch_number && c.batch_number.trim()) g.batches.add(c.batch_number.trim());
+        g.items.push(c);
+    }
+    return Array.from(groups.values()).sort((a, b) => (b.total - a.total) || (b.critical - a.critical) || a.label.localeCompare(b.label));
+}
+
+function selectEQMSComplaintProductSummary(key) {
+    eqmsComplaintProductFilter = (eqmsComplaintProductFilter === key) ? '' : key;
+    renderEQMSComplaintsView();
+    const summaries = buildEQMSComplaintProductSummaries(eqmsComplaintsCache);
+    const chosen = summaries.find(s => s.key === eqmsComplaintProductFilter);
+    if (chosen) {
+        renderEQMSComplaintProductPreview(chosen);
+    } else {
+        renderEQMSPreviewSummary();
+    }
+}
+
+function renderEQMSComplaintProductPreview(summary) {
+    const preview = document.getElementById('preview-body');
+    if (!preview || !summary) return;
+    const icon = summary.kind === 'med' ? '💊' : summary.kind === 'dm' ? '💉' : '📦';
+    const batchesArr = Array.from(summary.batches);
+    preview.innerHTML = `
+        <div style="padding:14px; text-align:left;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:10px;">
+                <div>
+                    <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase;">Synthèse Réclamations · Tendance BPF</div>
+                    <h4 style="margin:2px 0 0 0; color:var(--text-main);">${icon} ${eqmsEscapeHtml(summary.label)}</h4>
+                </div>
+                ${summary.total >= 2 ? `<span class="badge-status ${summary.critical > 0 ? 'req' : 'warn'}">⚠️ Récurrence (${summary.total})</span>` : `<span class="badge-status ok">1 cas</span>`}
+            </div>
+            <div class="mf-grid-2" style="gap:8px; margin-bottom:12px;">
+                <div style="padding:8px 10px; border-radius:8px; background:var(--bg-surface); border:1px solid var(--border-color);">
+                    <div style="font-size:10.5px; color:var(--text-muted);">Total / Ouvertes</div>
+                    <div style="font-size:16px; font-weight:800;">${summary.total} <span style="font-size:11px; font-weight:500; color:var(--text-dim);">(${summary.open} ouverte${summary.open > 1 ? 's' : ''})</span></div>
+                </div>
+                <div style="padding:8px 10px; border-radius:8px; background:var(--bg-surface); border:1px solid var(--border-color);">
+                    <div style="font-size:10.5px; color:var(--text-muted);">Critiques / Escaladées</div>
+                    <div style="font-size:16px; font-weight:800; color:${summary.critical > 0 ? '#dc2626' : 'var(--text-main)'};">${summary.critical} <span style="font-size:11px; font-weight:500; color:var(--text-dim);">/ ${summary.escalated} escaladée(s)</span></div>
+                </div>
+            </div>
+            <div style="font-size:12px; margin-bottom:10px; padding:8px 10px; border-radius:8px; background:var(--bg-surface); border:1px solid var(--border-color);">
+                <strong>Répartition :</strong> 🔴 ${summary.critical} critique(s) · 🟠 ${summary.major} majeure(s) · 🟢 ${summary.minor} mineure(s)<br>
+                <strong>Lots impactés (${batchesArr.length}) :</strong> ${batchesArr.length > 0 ? batchesArr.map(b => `<code>${eqmsEscapeHtml(b)}</code>`).join(', ') : 'Aucun lot précisé'}
+            </div>
+            <div style="font-size:11.5px; font-weight:700; color:var(--text-main); margin-bottom:6px;">Chronologie des réclamations (${summary.items.length}) :</div>
+            <div style="display:flex; flex-direction:column; gap:6px; max-height:260px; overflow-y:auto;">
+                ${summary.items.map(c => `
+                    <div style="padding:8px; border-radius:8px; background:var(--bg-surface); border:1px solid var(--border-color); font-size:11.5px;">
+                        <div style="display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+                            <strong>${eqmsEscapeHtml(c.complaint_code)}</strong>
+                            <span>${eqmsSeverityBadge(c.severity)}</span>
+                        </div>
+                        <div style="color:var(--text-dim); margin:2px 0;">${eqmsEscapeHtml(c.source_channel)}${c.batch_number ? ' · Lot ' + eqmsEscapeHtml(c.batch_number) : ''} · ${eqmsEscapeHtml(c.status)}</div>
+                        <div style="color:var(--text-main);">${eqmsEscapeHtml(c.description)}</div>
+                    </div>
+                `).join('')}
+            </div>
+            <div style="margin-top:12px; display:flex; gap:6px; flex-wrap:wrap;">
+                <button class="btn-pill" onclick="selectEQMSComplaintProductSummary('${eqmsEscapeHtml(summary.key)}')">✕ Afficher tous les produits</button>
+                <button class="btn-pill btn-primary" onclick="openEQMSCreateModal('capa')">🛠️ Ouvrir CAPA Tendance</button>
+            </div>
+        </div>
+    `;
+}
+
 async function loadEQMSComplaints() {
     const el = document.getElementById('eqms-tab-content');
     if (!el) return;
     const res = await fetch('/api/v1/eqms/complaints', { credentials: 'include' });
     if (!res.ok) { el.innerHTML = `<p style="color:#dc2626;">Erreur chargement réclamations.</p>`; return; }
     const data = await res.json();
-    const list = data.complaints || [];
-    if (list.length === 0) {
+    eqmsComplaintsCache = data.complaints || [];
+    renderEQMSComplaintsView();
+}
+
+function renderEQMSComplaintsView() {
+    const el = document.getElementById('eqms-tab-content');
+    if (!el) return;
+    const allList = eqmsComplaintsCache || [];
+    if (allList.length === 0) {
         el.innerHTML = `<div style="padding:24px; text-align:center; color:var(--text-muted);">Aucune réclamation qualité enregistrée.</div>`;
         return;
     }
-    el.innerHTML = `
+
+    const summaries = buildEQMSComplaintProductSummaries(allList);
+    const activeSummary = summaries.find(s => s.key === eqmsComplaintProductFilter);
+    const list = activeSummary ? activeSummary.items : allList;
+
+    const summaryCardsHtml = `
+        <div style="margin-bottom:14px; padding:12px; border-radius:10px; background:var(--bg-surface); border:1px solid var(--border-color);">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+                <strong style="font-size:12.5px; color:var(--text-main);">📊 Synthèse &amp; Tendances par Produit / DM (${summaries.length})</strong>
+                ${activeSummary ? `<button class="btn-pill" onclick="selectEQMSComplaintProductSummary('${eqmsEscapeHtml(activeSummary.key)}')">✕ Filtre : ${eqmsEscapeHtml(activeSummary.label)} (Tout afficher)</button>` : `<span style="font-size:11px; color:var(--text-dim);">Cliquez sur un produit/DM pour filtrer et voir son résumé détaillé</span>`}
+            </div>
+            <div class="mf-kpi-grid" style="gap:8px;">
+                ${summaries.map(s => {
+                    const icon = s.kind === 'med' ? '💊' : s.kind === 'dm' ? '💉' : '📦';
+                    const isSelected = eqmsComplaintProductFilter === s.key;
+                    const borderStyle = isSelected
+                        ? '2px solid var(--accent-blue)'
+                        : (s.total >= 2 ? '1px solid #f59e0b' : '1px solid var(--border-color)');
+                    return `
+                        <div onclick="selectEQMSComplaintProductSummary('${eqmsEscapeHtml(s.key)}')" style="padding:10px; border-radius:8px; background:var(--bg-main); border:${borderStyle}; cursor:pointer;">
+                            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px; margin-bottom:4px;">
+                                <div style="font-weight:700; font-size:12px; color:var(--text-main);">${icon} ${eqmsEscapeHtml(s.label)}</div>
+                                <span class="badge-status ${s.critical > 0 ? 'req' : s.total >= 2 ? 'warn' : 'ok'}" style="white-space:nowrap;">${s.total >= 2 ? '⚠️ ' : ''}${s.total} récl.</span>
+                            </div>
+                            <div style="font-size:11px; color:var(--text-dim); line-height:1.4;">
+                                Ouvertes : <strong>${s.open}</strong> · Critiques : <strong style="color:${s.critical > 0 ? '#dc2626' : 'inherit'};">${s.critical}</strong> · Escaladées : <strong>${s.escalated}</strong><br>
+                                Lots : <strong>${s.batches.size}</strong>
+                            </div>
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+        </div>
+    `;
+
+    el.innerHTML = summaryCardsHtml + `
         <div class="table-scroll-x">
             <table class="explorer-table" style="width:100%; border-collapse:collapse; text-align:left;">
                 <thead>
@@ -1017,4 +1175,5 @@ window.addEQMSAuditFinding = addEQMSAuditFinding;
 window.openCAPAFromAuditFinding = openCAPAFromAuditFinding;
 window.escalateEQMSComplaint = escalateEQMSComplaint;
 window.closeEQMSComplaint = closeEQMSComplaint;
+window.selectEQMSComplaintProductSummary = selectEQMSComplaintProductSummary;
 window.attestEQMSTraining = attestEQMSTraining;
