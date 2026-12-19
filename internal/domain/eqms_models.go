@@ -132,6 +132,7 @@ type EQMSChangeControl struct {
 	TargetMedicineID        *uuid.UUID      `json:"target_medicine_id,omitempty"`
 	TargetMedicineName      string          `json:"target_medicine_name,omitempty"`
 	TargetDMID              *uuid.UUID      `json:"target_dm_id,omitempty"`
+	TargetDMName            string          `json:"target_dm_name,omitempty"`
 	VariationRubriqueCode   string          `json:"variation_rubrique_code"`
 	VariationClassification string          `json:"variation_classification"`
 	LinkedVariationID       *uuid.UUID      `json:"linked_variation_id,omitempty"`

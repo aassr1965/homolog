@@ -258,7 +258,7 @@ async function loadEQMSDeviations() {
                             <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><strong>${eqmsEscapeHtml(d.deviation_code)}</strong></td>
                             <td style="padding:8px 10px; vertical-align:middle;">
                                 <div style="font-weight:600;">${eqmsEscapeHtml(d.title)}</div>
-                                <div style="font-size:11px; color:var(--text-dim);">${eqmsEscapeHtml(d.medicine_name || 'Transverse')} ${d.batch_number ? '· Lot ' + eqmsEscapeHtml(d.batch_number) : ''}</div>
+                                <div style="font-size:11px; color:var(--text-dim);">${d.medicine_name ? '💊 ' + eqmsEscapeHtml(d.medicine_name) : d.medical_device_name ? '💉 ' + eqmsEscapeHtml(d.medical_device_name) : 'Transverse'} ${d.batch_number ? '· Lot ' + eqmsEscapeHtml(d.batch_number) : ''}</div>
                             </td>
                             <td style="padding:8px 10px; vertical-align:middle;">${eqmsEscapeHtml(d.category)}</td>
                             <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;">${eqmsSeverityBadge(d.severity)}</td>
@@ -354,7 +354,12 @@ async function loadEQMSCAPAs() {
                             <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><span class="badge-status ${c.status === 'cloturee' ? 'ok' : 'warn'}">${eqmsEscapeHtml(c.status)}</span></td>
                             <td style="padding:8px 10px; vertical-align:middle;">
                                 ${(c.actions || []).length} action(s)
-                                ${(c.actions || []).map(a => `<div style="font-size:11px;">• [${eqmsEscapeHtml(a.department)}] ${eqmsEscapeHtml(a.action_title)} (${eqmsEscapeHtml(a.status)})</div>`).join('')}
+                                ${(c.actions || []).map(a => `
+                                    <div style="font-size:11px; margin-top:3px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                        <span>• [${eqmsEscapeHtml(a.department)}] ${eqmsEscapeHtml(a.action_title)} (${a.status === 'terminee' ? '✅ terminée' : eqmsEscapeHtml(a.status)})</span>
+                                        ${a.status !== 'terminee' && c.status !== 'cloturee' ? `<button class="btn-pill" style="font-size:10px; padding:1px 6px;" onclick="completeEQMSCAPAAction('${c.id}', '${a.id}')">✅ Terminer</button>` : ''}
+                                    </div>
+                                `).join('')}
                             </td>
                             <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;">${c.voe_verified ? `<span class="badge-status ok">✅ VOE Validée</span>` : `<span class="badge-status req">🔒 VOE Requise</span>`}</td>
                             <td style="padding:8px 10px; vertical-align:middle;">
@@ -374,20 +379,65 @@ async function loadEQMSCAPAs() {
     `;
 }
 
-async function addEQMSCAPAAction(capaId) {
-    const title = await showPromptModal('Nouvelle Action CAPA', 'Intitulé de l\'action corrective/préventive (Département AQ/CQ/Production/AR) :', '', { placeholder: 'Ex: Requalifier la sonde de température et former l\'équipe CQ' });
-    if (!title) return;
+function addEQMSCAPAAction(capaId) {
+    const modal = document.getElementById('modal-eqms-form');
+    const titleEl = document.getElementById('eqms-form-title');
+    const bodyEl = document.getElementById('eqms-form-body');
+    if (!modal || !titleEl || !bodyEl) return;
+    titleEl.textContent = '➕ Nouvelle Action CAPA';
+    bodyEl.innerHTML = `
+        <div class="mf-grid-2">
+            <div><label>Intitulé de l'action *</label><input id="eqms-act-title" type="text" placeholder="Ex: Requalifier la sonde et former l'équipe" style="width:100%;"></div>
+            <div><label>Département responsable</label><select id="eqms-act-dept" style="width:100%;"><option value="AQ">AQ (Assurance Qualité)</option><option value="CQ">CQ (Contrôle Qualité)</option><option value="Production">Production</option><option value="Maintenance">Maintenance</option><option value="Affaires_Reglementaires">Affaires Réglementaires</option></select></div>
+            <div><label>Responsable / Assigné</label><input id="eqms-act-assignee" type="text" placeholder="Nom du responsable" style="width:100%;"></div>
+            <div><label>Échéance</label><input id="eqms-act-due" type="date" style="width:100%;"></div>
+        </div>
+        <div style="margin-top:14px; display:flex; justify-content:flex-end; gap:8px;">
+            <button class="btn-pill" onclick="closeModal('modal-eqms-form')">Annuler</button>
+            <button class="btn-pill btn-primary" onclick="submitEQMSCAPAAction('${capaId}')">Ajouter Action</button>
+        </div>
+    `;
+    openModal('modal-eqms-form');
+}
+
+async function submitEQMSCAPAAction(capaId) {
+    const title = document.getElementById('eqms-act-title')?.value?.trim();
+    if (!title) { showToast('Veuillez saisir l\'intitulé de l\'action', 'warning'); return; }
     const res = await fetch(`/api/v1/eqms/capas/${capaId}/actions`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action_title: title, department: 'AQ' })
+        body: JSON.stringify({
+            action_title: title,
+            department: document.getElementById('eqms-act-dept')?.value || 'AQ',
+            assignee_name: document.getElementById('eqms-act-assignee')?.value || '',
+            due_date: document.getElementById('eqms-act-due')?.value || ''
+        })
     });
     if (res.ok) {
+        closeModal('modal-eqms-form');
         showToast('Action ajoutée au plan CAPA', 'success');
         initEQMSDashboard();
     } else {
-        showToast('Erreur ajout action CAPA', 'error');
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Erreur ajout action CAPA', 'error');
+    }
+}
+
+async function completeEQMSCAPAAction(capaId, actionId) {
+    const note = await showPromptModal('Clôturer Action CAPA', 'Preuve / commentaire de réalisation de l\'action :', '', { placeholder: 'Ex: Certificat d\'étalonnage archivé en GED' });
+    if (note === null) return;
+    const res = await fetch(`/api/v1/eqms/capas/${capaId}/actions/${actionId}`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'terminee', evidence_note: note })
+    });
+    if (res.ok) {
+        showToast('Action CAPA marquée terminée', 'success');
+        initEQMSDashboard();
+    } else {
+        showToast('Erreur mise à jour action CAPA', 'error');
     }
 }
 
@@ -450,19 +500,32 @@ async function loadEQMSChangeControls() {
                     </tr>
                 </thead>
                 <tbody>
-                    ${list.map(cc => `
+                    ${list.map(cc => {
+                        const revObj = (cc.reviews && typeof cc.reviews === 'object') ? cc.reviews : {};
+                        const revBadges = Object.keys(revObj).map(dept => {
+                            const dec = revObj[dept]?.decision || 'approuve';
+                            const ic = dec === 'rejete' ? '❌' : dec === 'reserve' ? '⚠️' : '✅';
+                            return `<span style="font-size:10px; padding:1px 5px; border-radius:4px; background:var(--bg-surface); border:1px solid var(--border-color);">${eqmsEscapeHtml(dept)} ${ic}</span>`;
+                        }).join(' ');
+                        const targetProd = cc.target_medicine_name
+                            ? '· 💊 ' + eqmsEscapeHtml(cc.target_medicine_name)
+                            : cc.target_dm_name
+                                ? '· 💉 ' + eqmsEscapeHtml(cc.target_dm_name)
+                                : '';
+                        return `
                         <tr>
                             <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><strong>${eqmsEscapeHtml(cc.cc_code)}</strong></td>
                             <td style="padding:8px 10px; vertical-align:middle;">
                                 <div style="font-weight:600;">${eqmsEscapeHtml(cc.title)}</div>
-                                <div style="font-size:11px; color:var(--text-dim);">Domaine : ${eqmsEscapeHtml(cc.change_domain)} ${cc.target_medicine_name ? '· ' + eqmsEscapeHtml(cc.target_medicine_name) : ''}</div>
+                                <div style="font-size:11px; color:var(--text-dim);">Domaine : ${eqmsEscapeHtml(cc.change_domain)} ${targetProd}</div>
+                                ${revBadges ? `<div style="margin-top:4px; display:flex; gap:4px; flex-wrap:wrap;">${revBadges}</div>` : ''}
                             </td>
                             <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><span class="badge-status ${cc.ich_q9_risk_score === 'eleve' ? 'req' : cc.ich_q9_risk_score === 'modere' ? 'warn' : 'ok'}">${eqmsEscapeHtml(cc.ich_q9_risk_score)}</span></td>
                             <td style="padding:8px 10px; vertical-align:middle;">
                                 ${cc.regulatory_impact
                                     ? `<span class="badge-status warn">⚖️ ${eqmsEscapeHtml(cc.variation_classification || 'Variation ANPP')}</span>`
                                     : `<span class="badge-status ok">Interne seul</span>`}
-                                ${cc.linked_variation_id ? `<div style="font-size:10.5px; color:#059669; margin-top:2px;">🔗 Variation ANPP liée</div>` : ''}
+                                ${cc.linked_variation_id ? `<div style="margin-top:4px;"><button class="btn-pill" style="font-size:10px; padding:2px 6px; color:#059669;" onclick="switchDomainModule('variations')">🔗 Ouvrir Variation ANPP</button></div>` : ''}
                             </td>
                             <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><span class="badge-status ${cc.status === 'cloture' ? 'ok' : 'warn'}">${eqmsEscapeHtml(cc.status)}</span></td>
                             <td style="padding:8px 10px; vertical-align:middle;">
@@ -476,23 +539,49 @@ async function loadEQMSChangeControls() {
                                 </div>
                             </td>
                         </tr>
-                    `).join('')}
+                    `;
+                    }).join('')}
                 </tbody>
             </table>
         </div>
     `;
 }
 
-async function reviewEQMSCC(id, code) {
-    const comment = await showPromptModal(`Revue Multi-Pôles — ${code}`, 'Saisissez votre avis technique (AQ / CQ / Production / Affaires Réglementaires) :', '', { placeholder: 'Ex: Favorable sous réserve de qualification QI/QO et variation Mmod' });
-    if (!comment) return;
+function reviewEQMSCC(id, code) {
+    const modal = document.getElementById('modal-eqms-form');
+    const titleEl = document.getElementById('eqms-form-title');
+    const bodyEl = document.getElementById('eqms-form-body');
+    if (!modal || !titleEl || !bodyEl) return;
+    titleEl.textContent = `📋 Revue Multi-Pôles — ${code}`;
+    bodyEl.innerHTML = `
+        <div class="mf-grid-2">
+            <div><label>Pôle évaluateur</label><select id="eqms-rev-dept" style="width:100%;"><option value="AQ">AQ (Assurance Qualité)</option><option value="CQ">CQ (Contrôle Qualité)</option><option value="Production">Production</option><option value="AR">AR (Affaires Réglementaires)</option></select></div>
+            <div><label>Décision du pôle</label><select id="eqms-rev-dec" style="width:100%;"><option value="approuve">✅ Favorable / Approuvé</option><option value="reserve">⚠️ Favorable avec réserve</option><option value="rejete">❌ Rejeté</option></select></div>
+        </div>
+        <div style="margin-top:10px;"><label>Commentaire technique *</label><textarea id="eqms-rev-comment" rows="3" style="width:100%;" placeholder="Ex: Favorable sous réserve de qualification QI/QO et variation Mmod..."></textarea></div>
+        <div style="margin-top:14px; display:flex; justify-content:flex-end; gap:8px;">
+            <button class="btn-pill" onclick="closeModal('modal-eqms-form')">Annuler</button>
+            <button class="btn-pill btn-primary" onclick="submitEQMSCCReview('${id}', '${eqmsEscapeHtml(code)}')">Enregistrer Avis</button>
+        </div>
+    `;
+    openModal('modal-eqms-form');
+}
+
+async function submitEQMSCCReview(id, code) {
+    const comment = document.getElementById('eqms-rev-comment')?.value?.trim();
+    if (!comment) { showToast('Veuillez saisir un commentaire technique', 'warning'); return; }
     const res = await fetch(`/api/v1/eqms/change-controls/${id}/review`, {
         method: 'PUT',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ department: 'AQ', decision: 'approuve', comment })
+        body: JSON.stringify({
+            department: document.getElementById('eqms-rev-dept')?.value || 'AQ',
+            decision: document.getElementById('eqms-rev-dec')?.value || 'approuve',
+            comment
+        })
     });
     if (res.ok) {
+        closeModal('modal-eqms-form');
         showToast(`Avis enregistré sur ${code}`, 'success');
         initEQMSDashboard();
     } else {
@@ -588,7 +677,12 @@ async function loadEQMSAudits() {
                                 `).join('')}
                             </td>
                             <td style="padding:8px 10px; vertical-align:middle;">
-                                <button class="btn-pill" onclick="addEQMSAuditFinding('${a.id}', '${eqmsEscapeHtml(a.audit_code)}')">➕ Constat</button>
+                                <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                                ${a.status !== 'cloture' ? `
+                                    <button class="btn-pill" onclick="addEQMSAuditFinding('${a.id}', '${eqmsEscapeHtml(a.audit_code)}')">➕ Constat</button>
+                                    <button class="btn-pill btn-primary" onclick="closeEQMSAudit('${a.id}', '${eqmsEscapeHtml(a.audit_code)}')">✍️ Clôturer</button>
+                                ` : `<span class="badge-status ${a.overall_conclusion === 'non_conforme' ? 'req' : a.overall_conclusion === 'conforme_avec_reserves' ? 'warn' : 'ok'}">✅ ${eqmsEscapeHtml(a.overall_conclusion || 'conforme')}</span>`}
+                                </div>
                             </td>
                         </tr>
                     `).join('')}
@@ -623,6 +717,46 @@ async function openCAPAFromAuditFinding(auditId, findingId) {
         initEQMSDashboard();
     } else {
         showToast(data.error || 'Échec ouverture CAPA', 'error');
+    }
+}
+
+function closeEQMSAudit(auditId, code) {
+    const modal = document.getElementById('modal-eqms-form');
+    const titleEl = document.getElementById('eqms-form-title');
+    const bodyEl = document.getElementById('eqms-form-body');
+    if (!modal || !titleEl || !bodyEl) return;
+    titleEl.textContent = `✍️ Clôture Audit BPF — ${code}`;
+    bodyEl.innerHTML = `
+        <div>
+            <label>Conclusion globale de l'audit</label>
+            <select id="eqms-aud-concl" style="width:100%;">
+                <option value="conforme">✅ Conforme</option>
+                <option value="conforme_avec_reserves">⚠️ Conforme avec réserves (CAPA requises)</option>
+                <option value="non_conforme">🔴 Non conforme</option>
+            </select>
+        </div>
+        <div style="margin-top:14px; display:flex; justify-content:flex-end; gap:8px;">
+            <button class="btn-pill" onclick="closeModal('modal-eqms-form')">Annuler</button>
+            <button class="btn-pill btn-primary" onclick="submitEQMSAuditClose('${auditId}', '${eqmsEscapeHtml(code)}')">Clôturer Audit</button>
+        </div>
+    `;
+    openModal('modal-eqms-form');
+}
+
+async function submitEQMSAuditClose(auditId, code) {
+    const res = await fetch(`/api/v1/eqms/audits/${auditId}/close`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ overall_conclusion: document.getElementById('eqms-aud-concl')?.value || 'conforme' })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+        closeModal('modal-eqms-form');
+        showToast(`Audit ${code} clôturé (${data.overall_conclusion})`, 'success');
+        initEQMSDashboard();
+    } else {
+        showToast(data.error || 'Erreur clôture audit', 'error');
     }
 }
 
@@ -822,7 +956,9 @@ function renderEQMSComplaintsView() {
                                 ? `<button class="btn-pill" onclick="switchEQMSTab('capas')">↗️ Voir CAPA</button>`
                                 : c.escalation_type === 'pharmacovigilance'
                                     ? `<button class="btn-pill" onclick="switchDomainModule('pv')">↗️ Voir PV</button>`
-                                    : '';
+                                    : c.escalation_type === 'materiovigilance'
+                                        ? `<button class="btn-pill" onclick="switchDomainModule('dm')">↗️ Voir DM / MV</button>`
+                                        : '';
                         return `
                         <tr>
                             <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><strong>${eqmsEscapeHtml(c.complaint_code)}</strong></td>
@@ -845,6 +981,7 @@ function renderEQMSComplaintsView() {
                                     <button class="btn-pill" onclick="escalateEQMSComplaint('${c.id}', 'deviation')">⚠️ Déviation</button>
                                     <button class="btn-pill" onclick="escalateEQMSComplaint('${c.id}', 'capa')">🛠️ CAPA</button>
                                     <button class="btn-pill" onclick="escalateEQMSComplaint('${c.id}', 'pharmacovigilance')">🩺 Vigilance PV</button>
+                                    ${c.medical_device_id ? `<button class="btn-pill" onclick="escalateEQMSComplaint('${c.id}', 'materiovigilance')">💉 Matériovigilance</button>` : ''}
                                     <button class="btn-pill btn-primary" onclick="closeEQMSComplaint('${c.id}', '${eqmsEscapeHtml(c.complaint_code)}')">✍️ Clôturer</button>
                                 `}
                                 </div>
@@ -977,6 +1114,7 @@ function openEQMSCreateModal(kind) {
                 <div><label>Catégorie</label><select id="eqms-f-cat" style="width:100%;"><option value="production">Production</option><option value="controle_qualite">Contrôle Qualité</option><option value="chaine_froid">Chaîne du Froid</option><option value="distribution_bpdg">Distribution BPDG</option><option value="utilites_cvc">Utilités / CVC / Eau PPI</option></select></div>
                 <div><label>Criticité</label><select id="eqms-f-sev" style="width:100%;"><option value="mineure">Mineure</option><option value="majeure" selected>Majeure</option><option value="critique">Critique</option></select></div>
                 <div><label>Médicament concerné</label><select id="eqms-f-med" style="width:100%;">${medOptions}</select></div>
+                <div><label>Dispositif Médical (DM)</label><select id="eqms-f-dm" style="width:100%;">${dmOptions}</select></div>
                 <div><label>N° de Lot</label><input id="eqms-f-batch" type="text" placeholder="Ex: LOT-2026-084" style="width:100%;"></div>
                 <div style="display:flex; align-items:center; gap:8px; padding-top:18px;"><input id="eqms-f-quar" type="checkbox"><label for="eqms-f-quar">Mise en quarantaine appliquée</label></div>
             </div>
@@ -1009,6 +1147,7 @@ function openEQMSCreateModal(kind) {
                 <div><label>Domaine</label><select id="eqms-f-domain" style="width:100%;"><option value="procede">Procédé de fabrication</option><option value="fournisseur">Fournisseur / API</option><option value="methode_analytique">Méthode analytique</option><option value="equipement">Équipement</option><option value="SOP">SOP</option><option value="locaux_utilites">Locaux / Utilités</option></select></div>
                 <div><label>Risque ICH Q9</label><select id="eqms-f-risk" style="width:100%;"><option value="faible">Faible</option><option value="modere" selected>Modéré</option><option value="eleve">Élevé</option></select></div>
                 <div><label>Médicament cible</label><select id="eqms-f-med" style="width:100%;">${medOptions}</select></div>
+                <div><label>Dispositif Médical cible</label><select id="eqms-f-dm" style="width:100%;">${dmOptions}</select></div>
                 <div style="display:flex; align-items:center; gap:8px; padding-top:16px;"><input id="eqms-f-regimpact" type="checkbox"><label for="eqms-f-regimpact">Impact Réglementaire ANPP (LD-DEPP07)</label></div>
                 <div><label>Classification Variation</label><select id="eqms-f-classif" style="width:100%;"><option value="Mmin">Mmin (Mineure)</option><option value="Mmod" selected>Mmod (Modérée)</option><option value="Mmaj">Mmaj (Majeure)</option></select></div>
                 <div><label>Situation actuelle</label><input id="eqms-f-cur" type="text" placeholder="Situation approuvée actuelle..." style="width:100%;"></div>
@@ -1101,6 +1240,7 @@ async function submitEQMSCreate(kind) {
             change_domain: document.getElementById('eqms-f-domain')?.value,
             ich_q9_risk_score: document.getElementById('eqms-f-risk')?.value,
             target_medicine_id: document.getElementById('eqms-f-med')?.value,
+            target_dm_id: document.getElementById('eqms-f-dm')?.value,
             regulatory_impact: !!document.getElementById('eqms-f-regimpact')?.checked,
             variation_classification: document.getElementById('eqms-f-classif')?.value,
             current_state: document.getElementById('eqms-f-cur')?.value,
@@ -1165,14 +1305,19 @@ window.submitEQMSCreate = submitEQMSCreate;
 window.investigateEQMSDeviation = investigateEQMSDeviation;
 window.closeEQMSDeviation = closeEQMSDeviation;
 window.addEQMSCAPAAction = addEQMSCAPAAction;
+window.submitEQMSCAPAAction = submitEQMSCAPAAction;
+window.completeEQMSCAPAAction = completeEQMSCAPAAction;
 window.verifyEQMSCAPAVOE = verifyEQMSCAPAVOE;
 window.closeEQMSCAPA = closeEQMSCAPA;
 window.reviewEQMSCC = reviewEQMSCC;
+window.submitEQMSCCReview = submitEQMSCCReview;
 window.spawnVariationFromCC = spawnVariationFromCC;
 window.recordCCANPPApproval = recordCCANPPApproval;
 window.closeEQMSCC = closeEQMSCC;
 window.addEQMSAuditFinding = addEQMSAuditFinding;
 window.openCAPAFromAuditFinding = openCAPAFromAuditFinding;
+window.closeEQMSAudit = closeEQMSAudit;
+window.submitEQMSAuditClose = submitEQMSAuditClose;
 window.escalateEQMSComplaint = escalateEQMSComplaint;
 window.closeEQMSComplaint = closeEQMSComplaint;
 window.selectEQMSComplaintProductSummary = selectEQMSComplaintProductSummary;

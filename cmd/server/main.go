@@ -882,6 +882,7 @@ func main() {
 				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/eqms/audits", eqmsHandler.CreateAudit)
 				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/eqms/audits/{id}/findings", eqmsHandler.AddAuditFinding)
 				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/eqms/audits/{id}/findings/{findingId}/open-capa", eqmsHandler.OpenCAPAFromFinding)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/eqms/audits/{id}/close", eqmsHandler.CloseAudit)
 
 				// Réclamations Qualité BPF
 				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/eqms/complaints", eqmsHandler.ListComplaints)

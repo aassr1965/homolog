@@ -123,6 +123,7 @@ func TestEQMSAPI_FullWorkflow_SoD_VOE_VariationsBridge(t *testing.T) {
 		r.Post("/api/v1/eqms/audits", handler.CreateAudit)
 		r.Post("/api/v1/eqms/audits/{id}/findings", handler.AddAuditFinding)
 		r.Post("/api/v1/eqms/audits/{id}/findings/{findingId}/open-capa", handler.OpenCAPAFromFinding)
+		r.Post("/api/v1/eqms/audits/{id}/close", handler.CloseAudit)
 		r.Post("/api/v1/eqms/complaints", handler.CreateComplaint)
 		r.Post("/api/v1/eqms/complaints/{id}/escalate", handler.EscalateComplaint)
 		r.Get("/api/v1/eqms/trainings", handler.ListTrainings)
@@ -260,6 +261,12 @@ func TestEQMSAPI_FullWorkflow_SoD_VOE_VariationsBridge(t *testing.T) {
 	rAQ.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/audits/"+aud.ID.String()+"/findings/"+finding.ID.String()+"/open-capa", nil))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("OpenCAPAFromFinding attendu 201, obtenu %d: %s", rec.Code, rec.Body.String())
+	}
+
+	rec = httptest.NewRecorder()
+	rDT.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/audits/"+aud.ID.String()+"/close", bytes.NewReader([]byte(`{"overall_conclusion":"conforme_avec_reserves"}`))))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("CloseAudit attendu 200, obtenu %d: %s", rec.Code, rec.Body.String())
 	}
 
 	// 5. Réclamation -> Escalade Déviation

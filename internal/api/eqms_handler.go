@@ -107,12 +107,13 @@ func (h *EQMSHandler) ListDeviations(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := h.pool.Query(r.Context(), `
 		SELECT d.id, d.organization_id, d.deviation_code, d.title, d.category, d.severity, d.status,
-		       d.medicine_id, COALESCE(m.brand_name_fr, ''), d.medical_device_id, d.manufacturing_site_id,
+		       d.medicine_id, COALESCE(m.brand_name_fr, ''), d.medical_device_id, COALESCE(dm.commercial_name_fr, ''), d.manufacturing_site_id,
 		       d.batch_number, d.description, d.containment_action, d.quarantine_applied,
 		       d.root_cause_method, d.root_cause_data, d.impact_assessment, d.ged_document_id,
 		       d.reported_by, d.assigned_to, d.closed_by, d.closed_at, d.seal_hash, d.created_at, d.updated_at
 		FROM eqms_deviations d
 		LEFT JOIN medicines m ON m.id = d.medicine_id
+		LEFT JOIN medical_devices dm ON dm.id = d.medical_device_id
 		WHERE d.organization_id = $1
 		ORDER BY d.created_at DESC
 	`, user.OrganizationID)
@@ -127,7 +128,7 @@ func (h *EQMSHandler) ListDeviations(w http.ResponseWriter, r *http.Request) {
 		var item domain.EQMSDeviation
 		if err := rows.Scan(
 			&item.ID, &item.OrganizationID, &item.DeviationCode, &item.Title, &item.Category, &item.Severity, &item.Status,
-			&item.MedicineID, &item.MedicineName, &item.MedicalDeviceID, &item.ManufacturingSiteID,
+			&item.MedicineID, &item.MedicineName, &item.MedicalDeviceID, &item.MedicalDeviceName, &item.ManufacturingSiteID,
 			&item.BatchNumber, &item.Description, &item.ContainmentAction, &item.QuarantineApplied,
 			&item.RootCauseMethod, &item.RootCauseData, &item.ImpactAssessment, &item.GEDDocumentID,
 			&item.ReportedBy, &item.AssignedTo, &item.ClosedBy, &item.ClosedAt, &item.SealHash, &item.CreatedAt, &item.UpdatedAt,
@@ -676,12 +677,13 @@ func (h *EQMSHandler) ListChangeControls(w http.ResponseWriter, r *http.Request)
 		       cc.description, cc.current_state, cc.proposed_state, cc.justification,
 		       cc.ich_q9_risk_score, cc.ich_q9_assessment, cc.reviews,
 		       cc.regulatory_impact, cc.regulatory_pathway, cc.target_medicine_id, COALESCE(m.brand_name_fr, ''),
-		       cc.target_dm_id, cc.variation_rubrique_code, cc.variation_classification,
+		       cc.target_dm_id, COALESCE(dm.commercial_name_fr, ''), cc.variation_rubrique_code, cc.variation_classification,
 		       cc.linked_variation_id, cc.block_closure_until_anpp, cc.anpp_approved, cc.anpp_approval_ref,
 		       cc.created_by, cc.approved_by, cc.approved_at, cc.closed_by, cc.closed_at, cc.seal_hash,
 		       cc.created_at, cc.updated_at
 		FROM eqms_change_controls cc
 		LEFT JOIN medicines m ON m.id = cc.target_medicine_id
+		LEFT JOIN medical_devices dm ON dm.id = cc.target_dm_id
 		WHERE cc.organization_id = $1
 		ORDER BY cc.created_at DESC
 	`, user.OrganizationID)
@@ -699,7 +701,7 @@ func (h *EQMSHandler) ListChangeControls(w http.ResponseWriter, r *http.Request)
 			&cc.Description, &cc.CurrentState, &cc.ProposedState, &cc.Justification,
 			&cc.ICHQ9RiskScore, &cc.ICHQ9Assessment, &cc.Reviews,
 			&cc.RegulatoryImpact, &cc.RegulatoryPathway, &cc.TargetMedicineID, &cc.TargetMedicineName,
-			&cc.TargetDMID, &cc.VariationRubriqueCode, &cc.VariationClassification,
+			&cc.TargetDMID, &cc.TargetDMName, &cc.VariationRubriqueCode, &cc.VariationClassification,
 			&cc.LinkedVariationID, &cc.BlockClosureUntilANPP, &cc.ANPPApproved, &cc.ANPPApprovalRef,
 			&cc.CreatedBy, &cc.ApprovedBy, &cc.ApprovedAt, &cc.ClosedBy, &cc.ClosedAt, &cc.SealHash,
 			&cc.CreatedAt, &cc.UpdatedAt,
@@ -1296,6 +1298,57 @@ func (h *EQMSHandler) OpenCAPAFromFinding(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusCreated, map[string]any{"capa_id": capaID, "capa_code": capaCode})
 }
 
+func (h *EQMSHandler) CloseAudit(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if eqmsDenyInspector(w, user) {
+		return
+	}
+	auditID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant audit invalide")
+		return
+	}
+	var req struct {
+		OverallConclusion string `json:"overall_conclusion"` // conforme | conforme_avec_reserves | non_conforme
+	}
+	_ = json.NewDecoder(r.Body).Decode(&req)
+	switch req.OverallConclusion {
+	case "conforme", "conforme_avec_reserves", "non_conforme":
+	default:
+		req.OverallConclusion = "conforme"
+	}
+
+	var auditCode, curStatus string
+	err = h.pool.QueryRow(r.Context(), `
+		SELECT audit_code, status FROM eqms_audits WHERE id = $1 AND organization_id = $2
+	`, auditID, user.OrganizationID).Scan(&auditCode, &curStatus)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "Audit introuvable")
+		return
+	}
+	if curStatus == "cloture" {
+		writeJSONError(w, http.StatusConflict, "Cet audit est déjà clôturé")
+		return
+	}
+	_, err = h.pool.Exec(r.Context(), `
+		UPDATE eqms_audits
+		SET status = 'cloture',
+		    overall_conclusion = $1,
+		    conducted_date = COALESCE(conducted_date, CURRENT_DATE),
+		    updated_at = NOW()
+		WHERE id = $2 AND organization_id = $3
+	`, req.OverallConclusion, auditID, user.OrganizationID)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Erreur clôture audit: "+err.Error())
+		return
+	}
+	h.logAudit(r.Context(), user, "EQMS_AUDIT_CLOSED", "eqms_audits", auditID.String(), map[string]any{
+		"audit_code":         auditCode,
+		"overall_conclusion": req.OverallConclusion,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{"status": "cloture", "overall_conclusion": req.OverallConclusion})
+}
+
 // =============================================================================
 // 5. RÉCLAMATIONS QUALITÉ BPF
 // =============================================================================
@@ -1518,7 +1571,37 @@ func (h *EQMSHandler) EscalateComplaint(w http.ResponseWriter, r *http.Request) 
 		}
 		refID = &icsrID
 	case "materiovigilance":
-		// Escalade tracée vers le module Matériovigilance DM
+		if dmID == nil {
+			writeJSONError(w, http.StatusUnprocessableEntity, "Un Dispositif Médical (DM) doit être rattaché à la réclamation pour escalader en Matériovigilance")
+			return
+		}
+		now := time.Now().UTC()
+		mvSeverity := "autre_incident_30j"
+		mvDeadline := now.AddDate(0, 0, 30)
+		switch cSeverity {
+		case "critique":
+			mvSeverity = "menace_grave_48h"
+			mvDeadline = now.Add(48 * time.Hour)
+		case "majeure":
+			mvSeverity = "deces_deterioration_10j"
+			mvDeadline = now.AddDate(0, 0, 10)
+		}
+		var mvID uuid.UUID
+		err = tx.QueryRow(r.Context(), `
+			INSERT INTO dm_materiovigilance_incidents (
+				organization_id, medical_device_id, incident_code, lot_number,
+				reporter_name, reporter_facility, incident_date, severity,
+				legal_deadline_at, description, status, created_by
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'ouvert', $11)
+			RETURNING id
+		`, user.OrganizationID, *dmID, "MV-EQMS-"+cCode, cBatch,
+			cReporter, cChannel, now, mvSeverity,
+			mvDeadline, cDesc, user.UserID).Scan(&mvID)
+		if err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "Échec création incident Matériovigilance DM: "+err.Error())
+			return
+		}
+		refID = &mvID
 	default:
 		writeJSONError(w, http.StatusBadRequest, "Type d'escalade invalide (deviation, capa, pharmacovigilance, materiovigilance)")
 		return
