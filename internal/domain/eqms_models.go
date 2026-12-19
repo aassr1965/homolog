@@ -56,6 +56,8 @@ type EQMSDeviation struct {
 	RootCauseData       json.RawMessage `json:"root_cause_data"`
 	ImpactAssessment    string          `json:"impact_assessment"`
 	GEDDocumentID       *uuid.UUID      `json:"ged_document_id,omitempty"`
+	GEDDocumentCode     string          `json:"ged_document_code,omitempty"`
+	GEDDocumentTitle    string          `json:"ged_document_title,omitempty"`
 	ReportedBy          *uuid.UUID      `json:"reported_by,omitempty"`
 	AssignedTo          *uuid.UUID      `json:"assigned_to,omitempty"`
 	ClosedBy            *uuid.UUID      `json:"closed_by,omitempty"`
@@ -165,6 +167,8 @@ type EQMSAudit struct {
 	Status              string             `json:"status"`
 	OverallConclusion   string             `json:"overall_conclusion"`
 	GEDReportDocID      *uuid.UUID         `json:"ged_report_doc_id,omitempty"`
+	GEDReportDocCode    string             `json:"ged_report_doc_code,omitempty"`
+	GEDReportDocTitle   string             `json:"ged_report_doc_title,omitempty"`
 	Findings            []EQMSAuditFinding `json:"findings,omitempty"`
 	CreatedBy           *uuid.UUID         `json:"created_by,omitempty"`
 	CreatedAt           time.Time          `json:"created_at"`

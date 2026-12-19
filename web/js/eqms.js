@@ -10,6 +10,168 @@ let eqmsMedicinesCache = [];
 let eqmsDevicesCache = [];
 let eqmsComplaintsCache = [];
 let eqmsComplaintProductFilter = '';
+let eqmsSearchQuery = '';
+let eqmsStatusFilter = 'all'; // all | open | critical | overdue | closed
+
+function eqmsIsOverdue(dateStr, isClosed) {
+    if (!dateStr || isClosed) return 0;
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return 0;
+    const diff = Math.floor((Date.now() - d.getTime()) / 86400000);
+    return diff > 0 ? diff : 0;
+}
+
+function eqmsRenderFilterBar() {
+    return `
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:10px; padding:8px 10px; border-radius:8px; background:var(--bg-surface); border:1px solid var(--border-color);">
+            <input type="search" value="${eqmsEscapeHtml(eqmsSearchQuery)}" oninput="setEQMSSearch(this.value)" placeholder="🔍 Rechercher code, titre, lot, produit..." style="flex:1; min-width:180px; padding:6px 10px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-main); color:var(--text-main); font-size:12px;">
+            <button class="btn-pill ${eqmsStatusFilter === 'all' ? 'btn-primary' : ''}" onclick="setEQMSStatusFilter('all')">Tous</button>
+            <button class="btn-pill ${eqmsStatusFilter === 'open' ? 'btn-primary' : ''}" onclick="setEQMSStatusFilter('open')">Ouverts</button>
+            <button class="btn-pill ${eqmsStatusFilter === 'critical' ? 'btn-primary' : ''}" onclick="setEQMSStatusFilter('critical')">🔴 Critiques</button>
+            <button class="btn-pill ${eqmsStatusFilter === 'overdue' ? 'btn-primary' : ''}" onclick="setEQMSStatusFilter('overdue')">⏱️ En retard</button>
+            <button class="btn-pill ${eqmsStatusFilter === 'closed' ? 'btn-primary' : ''}" onclick="setEQMSStatusFilter('closed')">✅ Clôturés</button>
+        </div>
+    `;
+}
+
+function setEQMSSearch(val) {
+    eqmsSearchQuery = (val || '').trim();
+    switchEQMSTab(currentEQMSTab);
+}
+
+function setEQMSStatusFilter(val) {
+    eqmsStatusFilter = val || 'all';
+    switchEQMSTab(currentEQMSTab);
+}
+
+function eqmsMatchesFilters(textFields, isClosed, isCritical, overdueDays) {
+    if (eqmsStatusFilter === 'open' && isClosed) return false;
+    if (eqmsStatusFilter === 'closed' && !isClosed) return false;
+    if (eqmsStatusFilter === 'critical' && !isCritical) return false;
+    if (eqmsStatusFilter === 'overdue' && overdueDays <= 0) return false;
+    if (eqmsSearchQuery) {
+        const q = eqmsSearchQuery.toLowerCase();
+        const hay = textFields.filter(Boolean).join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+    }
+    return true;
+}
+
+// Modale Signature Électronique 21 CFR Part 11 (§11.200) pour clôtures Déviation / CAPA / Change Control
+function openEQMS21CFR11CloseModal(kind, id, code) {
+    const modal = document.getElementById('modal-eqms-form');
+    const titleEl = document.getElementById('eqms-form-title');
+    const bodyEl = document.getElementById('eqms-form-body');
+    if (!modal || !titleEl || !bodyEl) return;
+    const labelMap = { deviation: 'Déviation BPF', capa: 'CAPA (+VOE)', cc: 'Change Control BPF' };
+    titleEl.textContent = `✍️ Signature Électronique 21 CFR Part 11 — ${labelMap[kind] || kind} (${code})`;
+    bodyEl.innerHTML = `
+        <div style="padding:10px; border-radius:8px; background:rgba(29,78,216,0.08); border:1px solid rgba(29,78,216,0.25); font-size:12px; margin-bottom:12px; line-height:1.5;">
+            <strong>Déclaration solennelle (21 CFR Part 11 / Décret 22-247) :</strong><br>
+            Je certifie l'exactitude des investigations, la conformité aux Bonnes Pratiques de Fabrication et j'appose ma signature électronique scellée SHA-256 pour la clôture définitive de <strong>${eqmsEscapeHtml(code)}</strong>.
+        </div>
+        <div style="margin-bottom:10px;">
+            <label>Mot de passe de votre compte (Re-authentification obligatoire) *</label>
+            <input id="eqms-sign-pwd" type="password" autocomplete="current-password" placeholder="Saisissez votre mot de passe..." style="width:100%;">
+        </div>
+        <div>
+            <label>Commentaire / Déclaration complémentaire (optionnel)</label>
+            <input id="eqms-sign-decl" type="text" placeholder="Ex: Dossier vérifié et conforme BPF" style="width:100%;">
+        </div>
+        <div style="margin-top:14px; display:flex; justify-content:flex-end; gap:8px;">
+            <button class="btn-pill" onclick="closeModal('modal-eqms-form')">Annuler</button>
+            <button class="btn-pill btn-primary" onclick="submitEQMS21CFR11Close('${kind}', '${id}', '${eqmsEscapeHtml(code)}')">✍️ Signer &amp; Sceller SHA-256</button>
+        </div>
+    `;
+    openModal('modal-eqms-form');
+}
+
+async function submitEQMS21CFR11Close(kind, id, code) {
+    const password = document.getElementById('eqms-sign-pwd')?.value || '';
+    const declaration = document.getElementById('eqms-sign-decl')?.value || '';
+    if (!password.trim()) {
+        showToast('La re-saisie de votre mot de passe est obligatoire (21 CFR Part 11)', 'warning');
+        return;
+    }
+    const urlMap = {
+        deviation: `/api/v1/eqms/deviations/${id}/close`,
+        capa: `/api/v1/eqms/capas/${id}/close`,
+        cc: `/api/v1/eqms/change-controls/${id}/close`
+    };
+    const res = await fetch(urlMap[kind], {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password, declaration })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+        closeModal('modal-eqms-form');
+        showToast(`${code} clôturé(e) et scellé(e) 21 CFR Part 11 (SHA-256)`, 'success');
+        initEQMSDashboard();
+    } else {
+        showToast(data.error || 'Signature / clôture refusée', 'error');
+    }
+}
+
+// Sélecteur Coffre-Fort GED (Sanad Vault — Branche 02_ Assurance Qualité)
+async function openEQMSGEDPicker(targetKind, targetId, targetCode) {
+    const modal = document.getElementById('modal-eqms-form');
+    const titleEl = document.getElementById('eqms-form-title');
+    const bodyEl = document.getElementById('eqms-form-body');
+    if (!modal || !titleEl || !bodyEl) return;
+    titleEl.textContent = `📎 Rattacher une Preuve GED (Sanad Vault) — ${targetCode}`;
+    bodyEl.innerHTML = `<div style="padding:16px; text-align:center; color:var(--text-muted);">Chargement du coffre-fort GED...</div>`;
+    openModal('modal-eqms-form');
+
+    let docs = [];
+    try {
+        const res = await fetch('/api/v1/ged/documents', { credentials: 'include' });
+        if (res.ok) {
+            const d = await res.json();
+            docs = d.documents || d.items || (Array.isArray(d) ? d : []);
+        }
+    } catch (_) {}
+    const sorted = docs.sort((a, b) => ((b.taxonomy_path || '').startsWith('02_') ? 1 : 0) - ((a.taxonomy_path || '').startsWith('02_') ? 1 : 0));
+    if (sorted.length === 0) {
+        bodyEl.innerHTML = `<p style="color:var(--text-muted);">Aucun document disponible en GED. Déposez d'abord votre preuve dans <strong>📁 GED BPF</strong>.</p>`;
+        return;
+    }
+    bodyEl.innerHTML = `
+        <div style="margin-bottom:10px;">
+            <label>Sélectionner un document du coffre-fort GED (priorité branche 02_ Qualité) :</label>
+            <select id="eqms-ged-select" style="width:100%;">
+                ${sorted.map(doc => `<option value="${doc.id}">[${eqmsEscapeHtml(doc.document_code || 'GED')}] ${eqmsEscapeHtml(doc.title_fr || doc.title || '')} (${eqmsEscapeHtml(doc.taxonomy_path || '')})</option>`).join('')}
+            </select>
+        </div>
+        <div style="margin-top:14px; display:flex; justify-content:flex-end; gap:8px;">
+            <button class="btn-pill" onclick="closeModal('modal-eqms-form')">Annuler</button>
+            <button class="btn-pill btn-primary" onclick="submitEQMSGEDLink('${targetKind}', '${targetId}')">📎 Rattacher Preuve GED</button>
+        </div>
+    `;
+}
+
+async function submitEQMSGEDLink(targetKind, targetId) {
+    const gedID = document.getElementById('eqms-ged-select')?.value;
+    if (!gedID) return;
+    const url = targetKind === 'deviation'
+        ? `/api/v1/eqms/deviations/${targetId}/ged-document`
+        : `/api/v1/eqms/audits/${targetId}/ged-report`;
+    const res = await fetch(url, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ged_document_id: gedID })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+        closeModal('modal-eqms-form');
+        showToast(`Document GED (${data.ged_document_code || 'OK'}) rattaché`, 'success');
+        initEQMSDashboard();
+    } else {
+        showToast(data.error || 'Échec rattachement GED', 'error');
+    }
+}
 
 function eqmsEscapeHtml(str) {
     if (str === null || str === undefined) return '';
@@ -233,12 +395,13 @@ async function loadEQMSDeviations() {
     const res = await fetch('/api/v1/eqms/deviations', { credentials: 'include' });
     if (!res.ok) { el.innerHTML = `<p style="color:#dc2626;">Erreur chargement déviations.</p>`; return; }
     const data = await res.json();
-    const list = data.deviations || [];
-    if (list.length === 0) {
+    const rawList = data.deviations || [];
+    const list = rawList.filter(d => eqmsMatchesFilters([d.deviation_code, d.title, d.batch_number, d.medicine_name, d.medical_device_name, d.category], d.status === 'cloturee', d.severity === 'critique', 0));
+    if (rawList.length === 0) {
         el.innerHTML = `<div style="padding:24px; text-align:center; color:var(--text-muted);">Aucune déviation enregistrée. Cliquez sur <strong>➕ Déviation</strong> pour déclarer un écart BPF.</div>`;
         return;
     }
-    el.innerHTML = `
+    el.innerHTML = eqmsRenderFilterBar() + `
         <div class="table-scroll-x">
             <table class="explorer-table" style="width:100%; border-collapse:collapse; text-align:left;">
                 <thead>
@@ -247,13 +410,13 @@ async function loadEQMSDeviations() {
                         <th style="text-align:left; padding:8px 10px;">Intitulé &amp; Lot</th>
                         <th style="text-align:left; padding:8px 10px;">Catégorie</th>
                         <th style="text-align:left; padding:8px 10px;">Criticité</th>
-                        <th style="text-align:left; padding:8px 10px;">Statut</th>
+                        <th style="text-align:left; padding:8px 10px;">Statut &amp; GED</th>
                         <th style="text-align:left; padding:8px 10px;">Quarantaine</th>
                         <th style="text-align:left; padding:8px 10px;">Actions BPF</th>
                     </tr>
                 </thead>
                 <tbody>
-                    ${list.map(d => `
+                    ${list.length === 0 ? `<tr><td colspan="7" style="padding:18px; text-align:center; color:var(--text-muted);">Aucune déviation ne correspond à vos filtres.</td></tr>` : list.map(d => `
                         <tr>
                             <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><strong>${eqmsEscapeHtml(d.deviation_code)}</strong></td>
                             <td style="padding:8px 10px; vertical-align:middle;">
@@ -262,12 +425,19 @@ async function loadEQMSDeviations() {
                             </td>
                             <td style="padding:8px 10px; vertical-align:middle;">${eqmsEscapeHtml(d.category)}</td>
                             <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;">${eqmsSeverityBadge(d.severity)}</td>
-                            <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><span class="badge-status ${d.status === 'cloturee' ? 'ok' : 'warn'}">${eqmsEscapeHtml(d.status)}</span></td>
+                            <td style="padding:8px 10px; vertical-align:middle;">
+                                <span class="badge-status ${d.status === 'cloturee' ? 'ok' : 'warn'}">${eqmsEscapeHtml(d.status)}</span>
+                                ${d.ged_document_id ? `<div style="font-size:10.5px; margin-top:3px;"><a href="/api/v1/ged/documents/${d.ged_document_id}/download" target="_blank" style="color:var(--accent-blue); text-decoration:none;">📎 ${eqmsEscapeHtml(d.ged_document_code || 'Preuve GED')}</a></div>` : ''}
+                            </td>
                             <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;">${d.quarantine_applied ? '🔒 Oui' : 'Non'}</td>
                             <td style="padding:8px 10px; vertical-align:middle;">
                                 <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                                <button class="btn-pill" onclick="window.open('/api/v1/eqms/deviations/${d.id}/report','_blank')" title="Imprimer Fiche Déviation BPF (A4 PDF)">🖨️ PDF</button>
                                 ${d.status !== 'cloturee' ? `
-                                    <button class="btn-pill" onclick="investigateEQMSDeviation('${d.id}')">🔍 5 Pourquoi</button>
+                                    <button class="btn-pill" onclick="investigateEQMSDeviation('${d.id}', '${eqmsEscapeHtml(d.deviation_code)}')">🔍 5 Pourquoi / 6M</button>
+                                    <button class="btn-pill" onclick="openEQMSGEDPicker('deviation', '${d.id}', '${eqmsEscapeHtml(d.deviation_code)}')">📎 GED</button>
+                                    <button class="btn-pill" onclick="openCAPAFromEQMSDeviation('${d.id}', '${eqmsEscapeHtml(d.deviation_code)}')">🛠️ CAPA</button>
+                                    <button class="btn-pill" onclick="openCCFromEQMSDeviation('${d.id}', '${eqmsEscapeHtml(d.deviation_code)}')">🔀 CC</button>
                                     <button class="btn-pill btn-primary" onclick="closeEQMSDeviation('${d.id}', '${eqmsEscapeHtml(d.deviation_code)}')">✍️ Clôturer</button>
                                 ` : `<span style="font-size:11px; color:#059669;" title="${eqmsEscapeHtml(d.seal_hash)}">✅ Scellée SHA-256</span>`}
                                 </div>
@@ -280,22 +450,86 @@ async function loadEQMSDeviations() {
     `;
 }
 
-async function investigateEQMSDeviation(id) {
-    const why = await showPromptModal('Investigation Causes Racines (5 Pourquoi / 6M)', 'Saisissez la synthèse d\'analyse des causes racines et l\'évaluation d\'impact BPF :', '', { placeholder: 'Ex: Cause racine = dérive sonde HVAC zone B ; Impact lot = aucun...' });
-    if (!why) return;
+// Atelier Structuré 5 Pourquoi & Ishikawa 6M
+function investigateEQMSDeviation(id, code) {
+    const modal = document.getElementById('modal-eqms-form');
+    const titleEl = document.getElementById('eqms-form-title');
+    const bodyEl = document.getElementById('eqms-form-body');
+    if (!modal || !titleEl || !bodyEl) return;
+    titleEl.textContent = `🔍 Atelier Causes Racines (5 Pourquoi / Ishikawa 6M) — ${code || ''}`;
+    bodyEl.innerHTML = `
+        <div style="margin-bottom:10px;">
+            <label>Méthode d'analyse</label>
+            <select id="eqms-rc-method" onchange="toggleEQMSRCMethodFields(this.value)" style="width:100%;">
+                <option value="5_whys">5 Pourquoi (5 Whys)</option>
+                <option value="ishikawa_6m">Diagramme d'Ishikawa (6M)</option>
+            </select>
+        </div>
+        <div id="eqms-rc-5whys" style="display:flex; flex-direction:column; gap:6px;">
+            <input id="eqms-w1" type="text" placeholder="Pourquoi 1 (symptôme initial)..." style="width:100%;">
+            <input id="eqms-w2" type="text" placeholder="Pourquoi 2..." style="width:100%;">
+            <input id="eqms-w3" type="text" placeholder="Pourquoi 3..." style="width:100%;">
+            <input id="eqms-w4" type="text" placeholder="Pourquoi 4..." style="width:100%;">
+            <input id="eqms-w5" type="text" placeholder="Pourquoi 5 (cause racine fondamentale)..." style="width:100%;">
+        </div>
+        <div id="eqms-rc-6m" class="mf-grid-2" style="display:none; gap:8px;">
+            <div><label>Matière</label><input id="eqms-6m-matiere" type="text" style="width:100%;"></div>
+            <div><label>Méthode / SOP</label><input id="eqms-6m-methode" type="text" style="width:100%;"></div>
+            <div><label>Matériel / Équipement</label><input id="eqms-6m-materiel" type="text" style="width:100%;"></div>
+            <div><label>Milieu / HVAC</label><input id="eqms-6m-milieu" type="text" style="width:100%;"></div>
+            <div><label>Main-d'œuvre / Formation</label><input id="eqms-6m-mo" type="text" style="width:100%;"></div>
+            <div><label>Mesure / Contrôle</label><input id="eqms-6m-mesure" type="text" style="width:100%;"></div>
+        </div>
+        <div style="margin-top:10px;">
+            <label>Évaluation d'impact Qualité / Lots / Réglementaire *</label>
+            <textarea id="eqms-rc-impact" rows="2" style="width:100%;" placeholder="Synthèse d'impact sur les lots, la stabilité et la sécurité patient..."></textarea>
+        </div>
+        <div style="margin-top:14px; display:flex; justify-content:flex-end; gap:8px;">
+            <button class="btn-pill" onclick="closeModal('modal-eqms-form')">Annuler</button>
+            <button class="btn-pill btn-primary" onclick="submitEQMSInvestigation('${id}')">Enregistrer Investigation</button>
+        </div>
+    `;
+    openModal('modal-eqms-form');
+}
+
+function toggleEQMSRCMethodFields(method) {
+    const wEl = document.getElementById('eqms-rc-5whys');
+    const mEl = document.getElementById('eqms-rc-6m');
+    if (wEl) wEl.style.display = method === '5_whys' ? 'flex' : 'none';
+    if (mEl) mEl.style.display = method === 'ishikawa_6m' ? 'grid' : 'none';
+}
+
+async function submitEQMSInvestigation(id) {
+    const method = document.getElementById('eqms-rc-method')?.value || '5_whys';
+    const impact = document.getElementById('eqms-rc-impact')?.value?.trim() || '';
+    let rcData = {};
+    if (method === 'ishikawa_6m') {
+        rcData = {
+            Matiere: document.getElementById('eqms-6m-matiere')?.value?.trim() || '',
+            Methode: document.getElementById('eqms-6m-methode')?.value?.trim() || '',
+            Materiel: document.getElementById('eqms-6m-materiel')?.value?.trim() || '',
+            Milieu: document.getElementById('eqms-6m-milieu')?.value?.trim() || '',
+            Main_Oeuvre: document.getElementById('eqms-6m-mo')?.value?.trim() || '',
+            Mesure: document.getElementById('eqms-6m-mesure')?.value?.trim() || ''
+        };
+    } else {
+        rcData = {
+            Pourquoi_1: document.getElementById('eqms-w1')?.value?.trim() || '',
+            Pourquoi_2: document.getElementById('eqms-w2')?.value?.trim() || '',
+            Pourquoi_3: document.getElementById('eqms-w3')?.value?.trim() || '',
+            Pourquoi_4: document.getElementById('eqms-w4')?.value?.trim() || '',
+            Pourquoi_5: document.getElementById('eqms-w5')?.value?.trim() || ''
+        };
+    }
     const res = await fetch(`/api/v1/eqms/deviations/${id}/investigation`, {
         method: 'PUT',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            status: 'investigation',
-            root_cause_method: '5_whys',
-            root_cause_data: { summary: why },
-            impact_assessment: why
-        })
+        body: JSON.stringify({ status: 'investigation', root_cause_method: method, root_cause_data: rcData, impact_assessment: impact })
     });
     if (res.ok) {
-        showToast('Investigation enregistrée dans la piste d\'audit ALCOA+', 'success');
+        closeModal('modal-eqms-form');
+        showToast('Analyse causes racines enregistrée dans l\'Audit Trail ALCOA+', 'success');
         initEQMSDashboard();
     } else {
         const err = await res.json().catch(() => ({}));
@@ -303,17 +537,34 @@ async function investigateEQMSDeviation(id) {
     }
 }
 
-async function closeEQMSDeviation(id, code) {
-    const ok = await showConfirmModal('Clôture & Scellement BPF (21 CFR Part 11)', `Confirmer la clôture définitive et le scellement cryptographique SHA-256 de la déviation ${code} ? (Règle SoD : le déclarant ne peut pas s'auto-clôturer).`);
+async function openCAPAFromEQMSDeviation(id, code) {
+    const ok = await showConfirmModal('Ouvrir une CAPA depuis la Déviation', `Créer un plan CAPA lié directement à la déviation ${code} ?`);
     if (!ok) return;
-    const res = await fetch(`/api/v1/eqms/deviations/${id}/close`, { method: 'POST', credentials: 'include' });
+    const res = await fetch(`/api/v1/eqms/deviations/${id}/open-capa`, { method: 'POST', credentials: 'include' });
     const data = await res.json().catch(() => ({}));
     if (res.ok) {
-        showToast(`Déviation ${code} clôturée et scellée SHA-256`, 'success');
+        showToast(`CAPA ${data.capa_code} ouverte depuis ${code}`, 'success');
         initEQMSDashboard();
     } else {
-        showToast(data.error || 'Clôture refusée', 'error');
+        showToast(data.error || 'Erreur ouverture CAPA', 'error');
     }
+}
+
+async function openCCFromEQMSDeviation(id, code) {
+    const ok = await showConfirmModal('Initier un Change Control BPF', `Créer un Change Control pré-rempli depuis la déviation ${code} ?`);
+    if (!ok) return;
+    const res = await fetch(`/api/v1/eqms/deviations/${id}/open-change-control`, { method: 'POST', credentials: 'include' });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+        showToast(`Change Control ${data.cc_code} initié depuis ${code}`, 'success');
+        initEQMSDashboard();
+    } else {
+        showToast(data.error || 'Erreur ouverture Change Control', 'error');
+    }
+}
+
+function closeEQMSDeviation(id, code) {
+    openEQMS21CFR11CloseModal('deviation', id, code);
 }
 
 // ----------------------------------------------------------------------------
@@ -325,45 +576,55 @@ async function loadEQMSCAPAs() {
     const res = await fetch('/api/v1/eqms/capas', { credentials: 'include' });
     if (!res.ok) { el.innerHTML = `<p style="color:#dc2626;">Erreur chargement CAPA.</p>`; return; }
     const data = await res.json();
-    const list = data.capas || [];
-    if (list.length === 0) {
+    const rawList = data.capas || [];
+    const list = rawList.filter(c => eqmsMatchesFilters([c.capa_code, c.title, c.source_type, c.capa_type], c.status === 'cloturee', false, eqmsIsOverdue(c.target_due_date, c.status === 'cloturee')));
+    if (rawList.length === 0) {
         el.innerHTML = `<div style="padding:24px; text-align:center; color:var(--text-muted);">Aucune CAPA enregistrée. Cliquez sur <strong>🛠️ CAPA</strong> pour initier un plan d'action.</div>`;
         return;
     }
-    el.innerHTML = `
+    el.innerHTML = eqmsRenderFilterBar() + `
         <div class="table-scroll-x">
             <table class="explorer-table" style="width:100%; border-collapse:collapse; text-align:left;">
                 <thead>
                     <tr>
                         <th style="text-align:left; padding:8px 10px;">Code</th>
                         <th style="text-align:left; padding:8px 10px;">Intitulé &amp; Source</th>
-                        <th style="text-align:left; padding:8px 10px;">Statut</th>
+                        <th style="text-align:left; padding:8px 10px;">Statut &amp; SLA</th>
                         <th style="text-align:left; padding:8px 10px;">Actions Dépt.</th>
                         <th style="text-align:left; padding:8px 10px;">VOE (Bloquante)</th>
                         <th style="text-align:left; padding:8px 10px;">Actions BPF</th>
                     </tr>
                 </thead>
                 <tbody>
-                    ${list.map(c => `
+                    ${list.length === 0 ? `<tr><td colspan="6" style="padding:18px; text-align:center; color:var(--text-muted);">Aucune CAPA ne correspond à vos filtres.</td></tr>` : list.map(c => {
+                        const ovDays = eqmsIsOverdue(c.target_due_date, c.status === 'cloturee');
+                        return `
                         <tr>
                             <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><strong>${eqmsEscapeHtml(c.capa_code)}</strong></td>
                             <td style="padding:8px 10px; vertical-align:middle;">
                                 <div style="font-weight:600;">${eqmsEscapeHtml(c.title)}</div>
                                 <div style="font-size:11px; color:var(--text-dim);">Type : ${eqmsEscapeHtml(c.capa_type)} · Origine : ${eqmsEscapeHtml(c.source_type)}</div>
                             </td>
-                            <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><span class="badge-status ${c.status === 'cloturee' ? 'ok' : 'warn'}">${eqmsEscapeHtml(c.status)}</span></td>
+                            <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;">
+                                <span class="badge-status ${c.status === 'cloturee' ? 'ok' : 'warn'}">${eqmsEscapeHtml(c.status)}</span>
+                                ${ovDays > 0 ? `<div style="margin-top:3px;"><span class="badge-status req">🔴 Retard +${ovDays}j</span></div>` : ''}
+                            </td>
                             <td style="padding:8px 10px; vertical-align:middle;">
                                 ${(c.actions || []).length} action(s)
-                                ${(c.actions || []).map(a => `
+                                ${(c.actions || []).map(a => {
+                                    const aOv = eqmsIsOverdue(a.due_date, a.status === 'terminee');
+                                    return `
                                     <div style="font-size:11px; margin-top:3px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                                        <span>• [${eqmsEscapeHtml(a.department)}] ${eqmsEscapeHtml(a.action_title)} (${a.status === 'terminee' ? '✅ terminée' : eqmsEscapeHtml(a.status)})</span>
+                                        <span>• [${eqmsEscapeHtml(a.department)}] ${eqmsEscapeHtml(a.action_title)} (${a.status === 'terminee' ? '✅ terminée' : eqmsEscapeHtml(a.status)})${aOv > 0 ? ' <strong style="color:#dc2626;">🔴 +' + aOv + 'j</strong>' : ''}</span>
                                         ${a.status !== 'terminee' && c.status !== 'cloturee' ? `<button class="btn-pill" style="font-size:10px; padding:1px 6px;" onclick="completeEQMSCAPAAction('${c.id}', '${a.id}')">✅ Terminer</button>` : ''}
                                     </div>
-                                `).join('')}
+                                `;
+                                }).join('')}
                             </td>
                             <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;">${c.voe_verified ? `<span class="badge-status ok">✅ VOE Validée</span>` : `<span class="badge-status req">🔒 VOE Requise</span>`}</td>
                             <td style="padding:8px 10px; vertical-align:middle;">
                                 <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                                <button class="btn-pill" onclick="window.open('/api/v1/eqms/capas/${c.id}/report','_blank')" title="Imprimer Fiche CAPA + VOE (A4 PDF)">🖨️ PDF</button>
                                 ${c.status !== 'cloturee' ? `
                                     <button class="btn-pill" onclick="addEQMSCAPAAction('${c.id}')">➕ Action</button>
                                     <button class="btn-pill" onclick="verifyEQMSCAPAVOE('${c.id}', '${eqmsEscapeHtml(c.capa_code)}')">✅ Valider VOE</button>
@@ -372,7 +633,8 @@ async function loadEQMSCAPAs() {
                                 </div>
                             </td>
                         </tr>
-                    `).join('')}
+                    `;
+                    }).join('')}
                 </tbody>
             </table>
         </div>
@@ -459,17 +721,8 @@ async function verifyEQMSCAPAVOE(capaId, code) {
     }
 }
 
-async function closeEQMSCAPA(capaId, code) {
-    const ok = await showConfirmModal('Clôture CAPA (21 CFR Part 11)', `Clôturer et sceller définitivement la CAPA ${code} ?`);
-    if (!ok) return;
-    const res = await fetch(`/api/v1/eqms/capas/${capaId}/close`, { method: 'POST', credentials: 'include' });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok) {
-        showToast(`CAPA ${code} clôturée et scellée SHA-256`, 'success');
-        initEQMSDashboard();
-    } else {
-        showToast(data.error || 'Clôture bloquée', 'error');
-    }
+function closeEQMSCAPA(capaId, code) {
+    openEQMS21CFR11CloseModal('capa', capaId, code);
 }
 
 // ----------------------------------------------------------------------------
@@ -530,6 +783,7 @@ async function loadEQMSChangeControls() {
                             <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><span class="badge-status ${cc.status === 'cloture' ? 'ok' : 'warn'}">${eqmsEscapeHtml(cc.status)}</span></td>
                             <td style="padding:8px 10px; vertical-align:middle;">
                                 <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                                <button class="btn-pill" onclick="window.open('/api/v1/eqms/change-controls/${cc.id}/report','_blank')" title="Imprimer Fiche EI-CHG-01 (A4 PDF)">🖨️ EI-CHG-01</button>
                                 ${cc.status !== 'cloture' ? `
                                     <button class="btn-pill" onclick="reviewEQMSCC('${cc.id}', '${eqmsEscapeHtml(cc.cc_code)}')">📋 Avis Pôle</button>
                                     ${cc.regulatory_impact && !cc.linked_variation_id ? `<button class="btn-pill" style="background:#7c3aed; color:#fff; border:none;" onclick="spawnVariationFromCC('${cc.id}', '${eqmsEscapeHtml(cc.cc_code)}')">🔄 Générer Variation ANPP</button>` : ''}
@@ -620,17 +874,8 @@ async function recordCCANPPApproval(id, code) {
     }
 }
 
-async function closeEQMSCC(id, code) {
-    const ok = await showConfirmModal('Clôture Change Control BPF', `Clôturer et sceller définitivement ${code} ?`);
-    if (!ok) return;
-    const res = await fetch(`/api/v1/eqms/change-controls/${id}/close`, { method: 'POST', credentials: 'include' });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok) {
-        showToast(`Change Control ${code} clôturé et scellé SHA-256`, 'success');
-        initEQMSDashboard();
-    } else {
-        showToast(data.error || 'Clôture bloquée', 'error');
-    }
+function closeEQMSCC(id, code) {
+    openEQMS21CFR11CloseModal('cc', id, code);
 }
 
 // ----------------------------------------------------------------------------
@@ -678,6 +923,8 @@ async function loadEQMSAudits() {
                             </td>
                             <td style="padding:8px 10px; vertical-align:middle;">
                                 <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                                <button class="btn-pill" onclick="window.open('/api/v1/eqms/audits/${a.id}/report','_blank')" title="Imprimer Rapport d'Audit BPF (A4 PDF)">🖨️ PDF</button>
+                                ${a.ged_report_doc_id ? `<a class="btn-pill" href="/api/v1/ged/documents/${a.ged_report_doc_id}/download" target="_blank" style="text-decoration:none;">📎 ${eqmsEscapeHtml(a.ged_report_doc_code || 'GED')}</a>` : `<button class="btn-pill" onclick="openEQMSGEDPicker('audit', '${a.id}', '${eqmsEscapeHtml(a.audit_code)}')">📎 GED</button>`}
                                 ${a.status !== 'cloture' ? `
                                     <button class="btn-pill" onclick="addEQMSAuditFinding('${a.id}', '${eqmsEscapeHtml(a.audit_code)}')">➕ Constat</button>
                                     <button class="btn-pill btn-primary" onclick="closeEQMSAudit('${a.id}', '${eqmsEscapeHtml(a.audit_code)}')">✍️ Clôturer</button>
@@ -1044,7 +1291,10 @@ async function loadEQMSTrainings() {
         el.innerHTML = `<div style="padding:24px; text-align:center; color:var(--text-muted);">Aucune tâche de formation SOP active. Les tâches sont créées automatiquement lorsqu'une SOP (<code>02_</code>) est signée en vigueur en GED, ou manuellement via <strong>🎓 Diffuser SOP</strong>.</div>`;
         return;
     }
-    el.innerHTML = `
+    el.innerHTML = eqmsRenderFilterBar() + `
+        <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+            <button class="btn-pill" onclick="window.open('/api/v1/eqms/trainings/matrix-report','_blank')">🖨️ Imprimer Matrice Habilitations SOP (PDF)</button>
+        </div>
         <div class="table-scroll-x">
             <table class="explorer-table" style="width:100%; border-collapse:collapse; text-align:left;">
                 <thead>
@@ -1052,24 +1302,30 @@ async function loadEQMSTrainings() {
                         <th style="text-align:left; padding:8px 10px;">SOP &amp; Version</th>
                         <th style="text-align:left; padding:8px 10px;">Collaborateur</th>
                         <th style="text-align:left; padding:8px 10px;">Département</th>
-                        <th style="text-align:left; padding:8px 10px;">Statut</th>
+                        <th style="text-align:left; padding:8px 10px;">Statut &amp; SLA</th>
                         <th style="text-align:left; padding:8px 10px;">Attestation 21 CFR Part 11</th>
                     </tr>
                 </thead>
                 <tbody>
-                    ${list.map(t => `
+                    ${list.filter(t => eqmsMatchesFilters([t.document_code, t.document_title, t.user_name, t.department], t.status === 'lu_atteste', false, eqmsIsOverdue(t.due_date, t.status === 'lu_atteste'))).map(t => {
+                        const ovDays = eqmsIsOverdue(t.due_date, t.status === 'lu_atteste');
+                        return `
                         <tr>
                             <td style="padding:8px 10px; vertical-align:middle;"><strong>${eqmsEscapeHtml(t.document_code || 'SOP')}</strong> — ${eqmsEscapeHtml(t.document_title)} <span style="font-size:11px; color:var(--text-dim);">(${eqmsEscapeHtml(t.document_version)})</span></td>
                             <td style="padding:8px 10px; vertical-align:middle;">${eqmsEscapeHtml(t.user_name)}</td>
                             <td style="padding:8px 10px; vertical-align:middle;">${eqmsEscapeHtml(t.department)}</td>
-                            <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;"><span class="badge-status ${t.status === 'lu_atteste' ? 'ok' : 'warn'}">${t.status === 'lu_atteste' ? '✅ Lu & Attesté' : '📖 À lire'}</span></td>
+                            <td style="padding:8px 10px; vertical-align:middle; white-space:nowrap;">
+                                <span class="badge-status ${t.status === 'lu_atteste' ? 'ok' : 'warn'}">${t.status === 'lu_atteste' ? '✅ Lu & Attesté' : '📖 À lire'}</span>
+                                ${ovDays > 0 ? `<div style="margin-top:3px;"><span class="badge-status req">🔴 Retard +${ovDays}j</span></div>` : ''}
+                            </td>
                             <td style="padding:8px 10px; vertical-align:middle;">
                                 ${t.status !== 'lu_atteste' && (!curUserID || curUserID === t.user_id)
                                     ? `<button class="btn-pill btn-primary" onclick="attestEQMSTraining('${t.id}', '${eqmsEscapeHtml(t.document_title)}')">✍️ Attester lecture SOP</button>`
                                     : (t.attestation_hash ? `<span style="font-size:11px; color:#059669;" title="${eqmsEscapeHtml(t.attestation_hash)}">✅ SHA-256 scellé</span>` : '—')}
                             </td>
                         </tr>
-                    `).join('')}
+                    `;
+                    }).join('')}
                 </tbody>
             </table>
         </div>
@@ -1303,7 +1559,17 @@ window.switchEQMSTab = switchEQMSTab;
 window.openEQMSCreateModal = openEQMSCreateModal;
 window.submitEQMSCreate = submitEQMSCreate;
 window.investigateEQMSDeviation = investigateEQMSDeviation;
+window.toggleEQMSRCMethodFields = toggleEQMSRCMethodFields;
+window.submitEQMSInvestigation = submitEQMSInvestigation;
+window.openCAPAFromEQMSDeviation = openCAPAFromEQMSDeviation;
+window.openCCFromEQMSDeviation = openCCFromEQMSDeviation;
 window.closeEQMSDeviation = closeEQMSDeviation;
+window.openEQMS21CFR11CloseModal = openEQMS21CFR11CloseModal;
+window.submitEQMS21CFR11Close = submitEQMS21CFR11Close;
+window.openEQMSGEDPicker = openEQMSGEDPicker;
+window.submitEQMSGEDLink = submitEQMSGEDLink;
+window.setEQMSSearch = setEQMSSearch;
+window.setEQMSStatusFilter = setEQMSStatusFilter;
 window.addEQMSCAPAAction = addEQMSCAPAAction;
 window.submitEQMSCAPAAction = submitEQMSCAPAAction;
 window.completeEQMSCAPAAction = completeEQMSCAPAAction;

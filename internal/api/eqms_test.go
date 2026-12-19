@@ -76,13 +76,17 @@ func TestEQMSAPI_FullWorkflow_SoD_VOE_VariationsBridge(t *testing.T) {
 		t.Fatalf("échec org: %v", err)
 	}
 
+	dtPassHash, err := auth.HashPassword("Sanad2026!Eqms", nil)
+	if err != nil {
+		t.Fatalf("échec HashPassword: %v", err)
+	}
 	_, err = db.Pool.Exec(ctx, `
 		INSERT INTO users (id, organization_id, email, password_hash, first_name, last_name, role, is_active)
 		VALUES
 		  ($1, $2, $3, 'hash', 'Sonia', 'AQ', $4, TRUE),
-		  ($5, $2, $6, 'hash', 'Karim', 'DT', $7, TRUE)
+		  ($5, $2, $6, $7, 'Karim', 'DT', $8, TRUE)
 	`, aqUserID, testOrgID, "aq."+orgSlug+"@pharma.dz", string(domain.RoleContributeurQualiteBPF),
-		dtUserID, "dt."+orgSlug+"@pharma.dz", string(domain.RoleDirecteurTechnique))
+		dtUserID, "dt."+orgSlug+"@pharma.dz", dtPassHash, string(domain.RoleDirecteurTechnique))
 	if err != nil {
 		t.Fatalf("échec users: %v", err)
 	}
@@ -112,23 +116,31 @@ func TestEQMSAPI_FullWorkflow_SoD_VOE_VariationsBridge(t *testing.T) {
 		r.Get("/api/v1/eqms/deviations", handler.ListDeviations)
 		r.Post("/api/v1/eqms/deviations", handler.CreateDeviation)
 		r.Put("/api/v1/eqms/deviations/{id}/investigation", handler.UpdateDeviationInvestigation)
+		r.Put("/api/v1/eqms/deviations/{id}/ged-document", handler.AttachGEDToDeviation)
+		r.Post("/api/v1/eqms/deviations/{id}/open-capa", handler.OpenCAPAFromDeviation)
+		r.Post("/api/v1/eqms/deviations/{id}/open-change-control", handler.OpenChangeControlFromDeviation)
 		r.Post("/api/v1/eqms/deviations/{id}/close", handler.CloseDeviation)
+		r.Get("/api/v1/eqms/deviations/{id}/report", handler.RenderDeviationReportHTML)
 		r.Post("/api/v1/eqms/capas", handler.CreateCAPA)
 		r.Post("/api/v1/eqms/capas/{id}/actions", handler.AddCAPAAction)
 		r.Put("/api/v1/eqms/capas/{id}/verify-voe", handler.VerifyCAPAVOE)
 		r.Post("/api/v1/eqms/capas/{id}/close", handler.CloseCAPA)
+		r.Get("/api/v1/eqms/capas/{id}/report", handler.RenderCAPAReportHTML)
 		r.Post("/api/v1/eqms/change-controls", handler.CreateChangeControl)
 		r.Put("/api/v1/eqms/change-controls/{id}/review", handler.ReviewChangeControl)
 		r.Post("/api/v1/eqms/change-controls/{id}/spawn-variation", handler.SpawnVariationFromChangeControl)
 		r.Put("/api/v1/eqms/change-controls/{id}/anpp-approval", handler.RecordANPPApproval)
 		r.Post("/api/v1/eqms/change-controls/{id}/close", handler.CloseChangeControl)
+		r.Get("/api/v1/eqms/change-controls/{id}/report", handler.RenderChangeControlReportHTML)
 		r.Post("/api/v1/eqms/audits", handler.CreateAudit)
 		r.Post("/api/v1/eqms/audits/{id}/findings", handler.AddAuditFinding)
 		r.Post("/api/v1/eqms/audits/{id}/findings/{findingId}/open-capa", handler.OpenCAPAFromFinding)
 		r.Post("/api/v1/eqms/audits/{id}/close", handler.CloseAudit)
+		r.Get("/api/v1/eqms/audits/{id}/report", handler.RenderAuditReportHTML)
 		r.Post("/api/v1/eqms/complaints", handler.CreateComplaint)
 		r.Post("/api/v1/eqms/complaints/{id}/escalate", handler.EscalateComplaint)
 		r.Get("/api/v1/eqms/trainings", handler.ListTrainings)
+		r.Get("/api/v1/eqms/trainings/matrix-report", handler.RenderTrainingMatrixReportHTML)
 		r.Post("/api/v1/eqms/trainings/assign-sop", handler.AssignSOPTraining)
 		r.Post("/api/v1/eqms/trainings/{id}/attest", handler.AttestTraining)
 		return r
@@ -156,9 +168,29 @@ func TestEQMSAPI_FullWorkflow_SoD_VOE_VariationsBridge(t *testing.T) {
 		t.Fatalf("SoD auto-clôture déviation attendu 403, obtenu %d", rec.Code)
 	}
 
-	// Clôture indépendante par DT
+	// Passerelles 1-clic Déviation -> CAPA & Change Control
+	rec = httptest.NewRecorder()
+	rAQ.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/deviations/"+dev.ID.String()+"/open-capa", nil))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("OpenCAPAFromDeviation attendu 201, obtenu %d", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	rAQ.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/deviations/"+dev.ID.String()+"/open-change-control", nil))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("OpenChangeControlFromDeviation attendu 201, obtenu %d", rec.Code)
+	}
+
+	// 21 CFR Part 11 : clôture DT sans mot de passe bloquée (401)
 	rec = httptest.NewRecorder()
 	rDT.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/deviations/"+dev.ID.String()+"/close", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("Clôture DT sans mot de passe attendu 401 (21 CFR Part 11), obtenu %d", rec.Code)
+	}
+
+	// Clôture indépendante par DT avec re-authentification 21 CFR Part 11
+	dtSignBody := `{"password":"Sanad2026!Eqms","declaration":"Conforme BPF 21 CFR Part 11"}`
+	rec = httptest.NewRecorder()
+	rDT.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/deviations/"+dev.ID.String()+"/close", bytes.NewReader([]byte(dtSignBody))))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("Clôture DT déviation attendu 200, obtenu %d: %s", rec.Code, rec.Body.String())
 	}
@@ -187,7 +219,7 @@ func TestEQMSAPI_FullWorkflow_SoD_VOE_VariationsBridge(t *testing.T) {
 	}
 
 	rec = httptest.NewRecorder()
-	rDT.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/capas/"+capa.ID.String()+"/close", nil))
+	rDT.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/capas/"+capa.ID.String()+"/close", bytes.NewReader([]byte(dtSignBody))))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("CloseCAPA après VOE attendu 200, obtenu %d: %s", rec.Code, rec.Body.String())
 	}
@@ -235,9 +267,23 @@ func TestEQMSAPI_FullWorkflow_SoD_VOE_VariationsBridge(t *testing.T) {
 		t.Fatalf("RecordANPPApproval attendu 200, obtenu %d", rec.Code)
 	}
 	rec = httptest.NewRecorder()
-	rDT.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/change-controls/"+cc.ID.String()+"/close", nil))
+	rDT.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/eqms/change-controls/"+cc.ID.String()+"/close", bytes.NewReader([]byte(dtSignBody))))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("CloseChangeControl après approbation ANPP attendu 200, obtenu %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Vérification des 5 Rapports BPF imprimables (dont EI-CHG-01)
+	for _, repURL := range []string{
+		"/api/v1/eqms/deviations/" + dev.ID.String() + "/report",
+		"/api/v1/eqms/capas/" + capa.ID.String() + "/report",
+		"/api/v1/eqms/change-controls/" + cc.ID.String() + "/report",
+		"/api/v1/eqms/trainings/matrix-report",
+	} {
+		rec = httptest.NewRecorder()
+		rDT.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, repURL, nil))
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "SANAD PHARMA") {
+			t.Fatalf("Rapport %s attendu 200 HTML, obtenu %d", repURL, rec.Code)
+		}
 	}
 
 	// 4. Audit -> Constat -> CAPA 1-Clic

@@ -62,6 +62,39 @@ func eqmsDenyInspector(w http.ResponseWriter, user *auth.SessionUser) bool {
 	return false
 }
 
+// verifyEQMSReauth21CFR11 impose la re-saisie du mot de passe (FDA 21 CFR Part 11 §11.200) avant toute clôture scellée.
+func (h *EQMSHandler) verifyEQMSReauth21CFR11(w http.ResponseWriter, r *http.Request, user *auth.SessionUser, entityType, entityID string) (string, bool) {
+	var req struct {
+		Password    string `json:"password"`
+		Declaration string `json:"declaration"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&req)
+	}
+	if strings.TrimSpace(req.Password) == "" {
+		writeJSONError(w, http.StatusUnauthorized, "Signature électronique 21 CFR Part 11 : la re-saisie de votre mot de passe est obligatoire pour clôturer et sceller cet enregistrement")
+		return "", false
+	}
+	var passwordHash string
+	if err := h.pool.QueryRow(r.Context(), `SELECT password_hash FROM users WHERE id = $1`, user.UserID).Scan(&passwordHash); err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Erreur vérification des accréditations 21 CFR Part 11")
+		return "", false
+	}
+	valid, err := auth.VerifyPassword(req.Password, passwordHash)
+	if err != nil || !valid {
+		h.logAudit(r.Context(), user, "EQMS_SIGNATURE_AUTH_FAILED", entityType, entityID, map[string]any{
+			"reason": "Mot de passe invalide lors de la re-authentification 21 CFR Part 11",
+		})
+		writeJSONError(w, http.StatusUnauthorized, "Mot de passe incorrect : signature électronique 21 CFR Part 11 rejetée")
+		return "", false
+	}
+	decl := strings.TrimSpace(req.Declaration)
+	if decl == "" {
+		decl = "Je certifie la conformité BPF (Décret 22-247) et l'exactitude des données clôturées conformément au 21 CFR Part 11."
+	}
+	return decl, true
+}
+
 // GetOverview retourne les KPIs consolidés du cockpit Sanad eQMS.
 func (h *EQMSHandler) GetOverview(w http.ResponseWriter, r *http.Request) {
 	user := GetSessionUser(r.Context())
@@ -109,11 +142,13 @@ func (h *EQMSHandler) ListDeviations(w http.ResponseWriter, r *http.Request) {
 		SELECT d.id, d.organization_id, d.deviation_code, d.title, d.category, d.severity, d.status,
 		       d.medicine_id, COALESCE(m.brand_name_fr, ''), d.medical_device_id, COALESCE(dm.commercial_name_fr, ''), d.manufacturing_site_id,
 		       d.batch_number, d.description, d.containment_action, d.quarantine_applied,
-		       d.root_cause_method, d.root_cause_data, d.impact_assessment, d.ged_document_id,
+		       d.root_cause_method, d.root_cause_data, d.impact_assessment,
+		       d.ged_document_id, COALESCE(gd.document_code, ''), COALESCE(gd.title_fr, ''),
 		       d.reported_by, d.assigned_to, d.closed_by, d.closed_at, d.seal_hash, d.created_at, d.updated_at
 		FROM eqms_deviations d
 		LEFT JOIN medicines m ON m.id = d.medicine_id
 		LEFT JOIN medical_devices dm ON dm.id = d.medical_device_id
+		LEFT JOIN ged_documents gd ON gd.id = d.ged_document_id
 		WHERE d.organization_id = $1
 		ORDER BY d.created_at DESC
 	`, user.OrganizationID)
@@ -130,7 +165,8 @@ func (h *EQMSHandler) ListDeviations(w http.ResponseWriter, r *http.Request) {
 			&item.ID, &item.OrganizationID, &item.DeviationCode, &item.Title, &item.Category, &item.Severity, &item.Status,
 			&item.MedicineID, &item.MedicineName, &item.MedicalDeviceID, &item.MedicalDeviceName, &item.ManufacturingSiteID,
 			&item.BatchNumber, &item.Description, &item.ContainmentAction, &item.QuarantineApplied,
-			&item.RootCauseMethod, &item.RootCauseData, &item.ImpactAssessment, &item.GEDDocumentID,
+			&item.RootCauseMethod, &item.RootCauseData, &item.ImpactAssessment,
+			&item.GEDDocumentID, &item.GEDDocumentCode, &item.GEDDocumentTitle,
 			&item.ReportedBy, &item.AssignedTo, &item.ClosedBy, &item.ClosedAt, &item.SealHash, &item.CreatedAt, &item.UpdatedAt,
 		); err != nil {
 			continue
@@ -313,8 +349,12 @@ func (h *EQMSHandler) CloseDeviation(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusForbidden, "Ségrégation des tâches (SoD BPF) : le déclarant de la déviation ne peut pas en prononcer la clôture finale")
 		return
 	}
+	decl, ok := h.verifyEQMSReauth21CFR11(w, r, user, "eqms_deviations", id.String())
+	if !ok {
+		return
+	}
 	now := time.Now().UTC()
-	seal := domain.ComputeEQMSSealHash("DEVIATION_CLOSE", devCode, impact, user.UserID.String(), now)
+	seal := domain.ComputeEQMSSealHash("DEVIATION_CLOSE", devCode, impact+"|"+decl, user.UserID.String(), now)
 	_, err = h.pool.Exec(r.Context(), `
 		UPDATE eqms_deviations
 		SET status = 'cloturee', closed_by = $1, closed_at = $2, seal_hash = $3, updated_at = NOW()
@@ -327,8 +367,136 @@ func (h *EQMSHandler) CloseDeviation(w http.ResponseWriter, r *http.Request) {
 	h.logAudit(r.Context(), user, "EQMS_DEVIATION_CLOSED", "eqms_deviations", id.String(), map[string]any{
 		"deviation_code": devCode,
 		"seal_hash":      seal,
+		"declaration":    decl,
+		"standard":       "21 CFR Part 11",
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"status": "cloturee", "seal_hash": seal})
+}
+
+func (h *EQMSHandler) AttachGEDToDeviation(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if eqmsDenyInspector(w, user) {
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant déviation invalide")
+		return
+	}
+	var req struct {
+		GEDDocumentID string `json:"ged_document_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Payload JSON invalide")
+		return
+	}
+	gedID, err := uuid.Parse(strings.TrimSpace(req.GEDDocumentID))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant document GED invalide")
+		return
+	}
+	var docCode string
+	if err := h.pool.QueryRow(r.Context(), `SELECT document_code FROM ged_documents WHERE id = $1 AND organization_id = $2`, gedID, user.OrganizationID).Scan(&docCode); err != nil {
+		writeJSONError(w, http.StatusNotFound, "Document GED introuvable dans cette organisation")
+		return
+	}
+	tag, err := h.pool.Exec(r.Context(), `UPDATE eqms_deviations SET ged_document_id = $1, updated_at = NOW() WHERE id = $2 AND organization_id = $3`, gedID, id, user.OrganizationID)
+	if err != nil || tag.RowsAffected() == 0 {
+		writeJSONError(w, http.StatusNotFound, "Déviation introuvable")
+		return
+	}
+	h.logAudit(r.Context(), user, "EQMS_DEVIATION_GED_ATTACHED", "eqms_deviations", id.String(), map[string]any{
+		"ged_document_id":   gedID.String(),
+		"ged_document_code": docCode,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{"attached": true, "ged_document_id": gedID, "ged_document_code": docCode})
+}
+
+func (h *EQMSHandler) OpenCAPAFromDeviation(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if eqmsDenyInspector(w, user) {
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant déviation invalide")
+		return
+	}
+	var devCode, devTitle, devDesc, devImpact string
+	err = h.pool.QueryRow(r.Context(), `
+		SELECT deviation_code, title, description, impact_assessment
+		FROM eqms_deviations WHERE id = $1 AND organization_id = $2
+	`, id, user.OrganizationID).Scan(&devCode, &devTitle, &devDesc, &devImpact)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "Déviation introuvable")
+		return
+	}
+	capaCode := fmt.Sprintf("CAPA-%s-%s", devCode, strings.ToUpper(uuid.New().String()[:4]))
+	var capaID uuid.UUID
+	err = h.pool.QueryRow(r.Context(), `
+		INSERT INTO eqms_capas (organization_id, capa_code, title, capa_type, source_type, source_id, status, description, root_cause_summary, voe_period_days, created_by)
+		VALUES ($1, $2, $3, 'corrective', 'deviation', $4, 'ouverte', $5, $6, 90, $7)
+		RETURNING id
+	`, user.OrganizationID, capaCode, "CAPA — "+devTitle, id, devDesc, devImpact, user.UserID).Scan(&capaID)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Erreur création CAPA depuis déviation: "+err.Error())
+		return
+	}
+	_, _ = h.pool.Exec(r.Context(), `UPDATE eqms_deviations SET status = 'plan_action', updated_at = NOW() WHERE id = $1 AND organization_id = $2 AND status <> 'cloturee'`, id, user.OrganizationID)
+	h.logAudit(r.Context(), user, "EQMS_DEVIATION_OPENED_CAPA", "eqms_deviations", id.String(), map[string]any{
+		"capa_id":   capaID.String(),
+		"capa_code": capaCode,
+	})
+	writeJSON(w, http.StatusCreated, map[string]any{"capa_id": capaID, "capa_code": capaCode})
+}
+
+func (h *EQMSHandler) OpenChangeControlFromDeviation(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if eqmsDenyInspector(w, user) {
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant déviation invalide")
+		return
+	}
+	var devCode, devTitle, devDesc, devSeverity string
+	var medID, dmID *uuid.UUID
+	err = h.pool.QueryRow(r.Context(), `
+		SELECT deviation_code, title, description, severity, medicine_id, medical_device_id
+		FROM eqms_deviations WHERE id = $1 AND organization_id = $2
+	`, id, user.OrganizationID).Scan(&devCode, &devTitle, &devDesc, &devSeverity, &medID, &dmID)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "Déviation introuvable")
+		return
+	}
+	ccCode := fmt.Sprintf("CC-%s-%s", devCode, strings.ToUpper(uuid.New().String()[:4]))
+	priority := "majeur"
+	risk := "modere"
+	if devSeverity == "critique" {
+		priority = "critique"
+		risk = "eleve"
+	} else if devSeverity == "mineure" {
+		priority = "mineur"
+		risk = "faible"
+	}
+	var ccID uuid.UUID
+	err = h.pool.QueryRow(r.Context(), `
+		INSERT INTO eqms_change_controls (
+			organization_id, cc_code, title, change_domain, priority, status,
+			description, justification, ich_q9_risk_score, target_medicine_id, target_dm_id, created_by
+		) VALUES ($1, $2, $3, 'procede', $4, 'evaluation_risque', $5, $6, $7, $8, $9, $10)
+		RETURNING id
+	`, user.OrganizationID, ccCode, "Change Control — "+devTitle, priority, devDesc, "Initié suite à la déviation BPF "+devCode, risk, medID, dmID, user.UserID).Scan(&ccID)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Erreur création Change Control depuis déviation: "+err.Error())
+		return
+	}
+	h.logAudit(r.Context(), user, "EQMS_DEVIATION_OPENED_CC", "eqms_deviations", id.String(), map[string]any{
+		"cc_id":   ccID.String(),
+		"cc_code": ccCode,
+	})
+	writeJSON(w, http.StatusCreated, map[string]any{"cc_id": ccID, "cc_code": ccCode})
 }
 
 // =============================================================================
@@ -644,8 +812,12 @@ func (h *EQMSHandler) CloseCAPA(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusForbidden, "Ségrégation des tâches (SoD BPF) : l'initiateur de la CAPA ne peut pas en prononcer la clôture finale")
 		return
 	}
+	decl, ok := h.verifyEQMSReauth21CFR11(w, r, user, "eqms_capas", id.String())
+	if !ok {
+		return
+	}
 	now := time.Now().UTC()
-	seal := domain.ComputeEQMSSealHash("CAPA_CLOSE", capaCode, voeResult, user.UserID.String(), now)
+	seal := domain.ComputeEQMSSealHash("CAPA_CLOSE", capaCode, voeResult+"|"+decl, user.UserID.String(), now)
 	_, err = h.pool.Exec(r.Context(), `
 		UPDATE eqms_capas
 		SET status = 'cloturee', closed_by = $1, closed_at = $2, seal_hash = $3, updated_at = NOW()
@@ -656,8 +828,10 @@ func (h *EQMSHandler) CloseCAPA(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.logAudit(r.Context(), user, "EQMS_CAPA_CLOSED", "eqms_capas", id.String(), map[string]any{
-		"capa_code": capaCode,
-		"seal_hash": seal,
+		"capa_code":   capaCode,
+		"seal_hash":   seal,
+		"declaration": decl,
+		"standard":    "21 CFR Part 11",
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"status": "cloturee", "seal_hash": seal})
 }
@@ -1070,8 +1244,12 @@ func (h *EQMSHandler) CloseChangeControl(w http.ResponseWriter, r *http.Request)
 		writeJSONError(w, http.StatusForbidden, "Ségrégation des tâches (SoD BPF) : l'initiateur du Change Control ne peut pas en prononcer la clôture")
 		return
 	}
+	decl, ok := h.verifyEQMSReauth21CFR11(w, r, user, "eqms_change_controls", id.String())
+	if !ok {
+		return
+	}
 	now := time.Now().UTC()
-	seal := domain.ComputeEQMSSealHash("CC_CLOSE", ccCode, classif, user.UserID.String(), now)
+	seal := domain.ComputeEQMSSealHash("CC_CLOSE", ccCode, classif+"|"+decl, user.UserID.String(), now)
 	_, err = h.pool.Exec(r.Context(), `
 		UPDATE eqms_change_controls
 		SET status = 'cloture', closed_by = $1, closed_at = $2, seal_hash = $3, updated_at = NOW()
@@ -1082,8 +1260,10 @@ func (h *EQMSHandler) CloseChangeControl(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	h.logAudit(r.Context(), user, "EQMS_CC_CLOSED", "eqms_change_controls", id.String(), map[string]any{
-		"cc_code":   ccCode,
-		"seal_hash": seal,
+		"cc_code":     ccCode,
+		"seal_hash":   seal,
+		"declaration": decl,
+		"standard":    "21 CFR Part 11",
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"status": "cloture", "seal_hash": seal})
 }
@@ -1101,9 +1281,12 @@ func (h *EQMSHandler) ListAudits(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.pool.Query(r.Context(), `
 		SELECT a.id, a.organization_id, a.audit_code, a.title, a.audit_type, a.manufacturing_site_id,
 		       COALESCE(s.site_name_fr, ''), a.scope_description, a.planned_date, a.conducted_date,
-		       a.lead_auditor, a.status, a.overall_conclusion, a.ged_report_doc_id, a.created_by, a.created_at, a.updated_at
+		       a.lead_auditor, a.status, a.overall_conclusion,
+		       a.ged_report_doc_id, COALESCE(gd.document_code, ''), COALESCE(gd.title_fr, ''),
+		       a.created_by, a.created_at, a.updated_at
 		FROM eqms_audits a
 		LEFT JOIN manufacturing_sites s ON s.id = a.manufacturing_site_id
+		LEFT JOIN ged_documents gd ON gd.id = a.ged_report_doc_id
 		WHERE a.organization_id = $1
 		ORDER BY a.created_at DESC
 	`, user.OrganizationID)
@@ -1120,7 +1303,9 @@ func (h *EQMSHandler) ListAudits(w http.ResponseWriter, r *http.Request) {
 		if err := rows.Scan(
 			&a.ID, &a.OrganizationID, &a.AuditCode, &a.Title, &a.AuditType, &a.ManufacturingSiteID,
 			&a.SiteName, &a.ScopeDescription, &a.PlannedDate, &a.ConductedDate,
-			&a.LeadAuditor, &a.Status, &a.OverallConclusion, &a.GEDReportDocID, &a.CreatedBy, &a.CreatedAt, &a.UpdatedAt,
+			&a.LeadAuditor, &a.Status, &a.OverallConclusion,
+			&a.GEDReportDocID, &a.GEDReportDocCode, &a.GEDReportDocTitle,
+			&a.CreatedBy, &a.CreatedAt, &a.UpdatedAt,
 		); err != nil {
 			continue
 		}
@@ -1347,6 +1532,45 @@ func (h *EQMSHandler) CloseAudit(w http.ResponseWriter, r *http.Request) {
 		"overall_conclusion": req.OverallConclusion,
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"status": "cloture", "overall_conclusion": req.OverallConclusion})
+}
+
+func (h *EQMSHandler) AttachGEDReportToAudit(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if eqmsDenyInspector(w, user) {
+		return
+	}
+	auditID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant audit invalide")
+		return
+	}
+	var req struct {
+		GEDDocumentID string `json:"ged_document_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Payload JSON invalide")
+		return
+	}
+	gedID, err := uuid.Parse(strings.TrimSpace(req.GEDDocumentID))
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Identifiant document GED invalide")
+		return
+	}
+	var docCode string
+	if err := h.pool.QueryRow(r.Context(), `SELECT document_code FROM ged_documents WHERE id = $1 AND organization_id = $2`, gedID, user.OrganizationID).Scan(&docCode); err != nil {
+		writeJSONError(w, http.StatusNotFound, "Document GED introuvable dans cette organisation")
+		return
+	}
+	tag, err := h.pool.Exec(r.Context(), `UPDATE eqms_audits SET ged_report_doc_id = $1, updated_at = NOW() WHERE id = $2 AND organization_id = $3`, gedID, auditID, user.OrganizationID)
+	if err != nil || tag.RowsAffected() == 0 {
+		writeJSONError(w, http.StatusNotFound, "Audit introuvable")
+		return
+	}
+	h.logAudit(r.Context(), user, "EQMS_AUDIT_GED_ATTACHED", "eqms_audits", auditID.String(), map[string]any{
+		"ged_document_id":   gedID.String(),
+		"ged_document_code": docCode,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{"attached": true, "ged_document_id": gedID, "ged_document_code": docCode})
 }
 
 // =============================================================================

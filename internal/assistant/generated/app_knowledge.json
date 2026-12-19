@@ -354,6 +354,39 @@
       "content": "Procédure pas-à-pas « Sanad eQMS — Audits → CAPA, Réclamations, Formations SOP 21 CFR Part 11 \u0026 Gating `eqms_enabled` (Jalon 3.7) » (OQ-EQMS-03).\nÉtapes :\n1. Planifier un audit BPF, enregistrer un constat (`➕ Constat`) et cliquer sur `⚡ Ouvrir CAPA` : vérifier la création et liaison automatique de la CAPA.\n2. Enregistrer plusieurs réclamations sur un même médicament ou DM et vérifier le bandeau **« 📊 Synthèse \u0026 Tendances par Produit / DM »** (badge `⚠️ Récurrence`, compteurs critiques/ouvertes/escaladées/lots, filtre + fiche de synthèse dans le volet droit au clic), puis tester l'escalade (`⚠️ Déviation`) et la clôture (`✍️ Clôturer`).\n3. Diffuser une SOP en formation (`🎓 Diffuser SOP` ou signature `en_vigueur` d'une SOP `02_` en GED) : vérifier qu'un collaborateur ne peut pas attester la tâche d'un tiers (`HTTP 403`), puis attester sa propre lecture (`✍️ Attester lecture SOP`) et vérifier l'empreinte `SHA-256`.\n4. Sur un tenant avec `eqms_enabled = false`, vérifier le masquage de l'onglet `Sanad eQMS` et le retour `HTTP 403` sur [appel API interne]."
     },
     {
+      "key": "app:oq:oq-eqms-04",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Sanad eQMS — Atelier Causes Racines (5 Pourquoi / Ishikawa 6M), Passerelles Déviation → CAPA/CC \u0026 Filtres SLA (Jalon 3.7bis) (OQ-EQMS-04)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Sanad eQMS — Atelier Causes Racines (5 Pourquoi / Ishikawa 6M), Passerelles Déviation → CAPA/CC \u0026 Filtres SLA (Jalon 3.7bis) » (OQ-EQMS-04).\nÉtapes :\n1. Sur une déviation ouverte, cliquer sur `🔍 5 Pourquoi / 6M`, basculer entre **5 Pourquoi** et **Ishikawa 6M**, renseigner les causes racines et l'impact puis sauvegarder.\n2. Cliquer sur `🛠️ CAPA` et `🔀 CC` depuis la déviation : vérifier la création automatique de la CAPA et du Change Control pré-remplis.\n3. Utiliser la barre de recherche et les filtres (`Ouverts`, `🔴 Critiques`, `⏱️ En retard`, `✅ Clôturés`) sur Déviations, CAPA et Formations SOP."
+    },
+    {
+      "key": "app:oq:oq-eqms-05",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Sanad eQMS — Liaison Coffre-Fort GED (`Sanad Vault`) \u0026 Re-Authentification 21 CFR Part 11 sur Clôtures (Jalon 3.7bis) (OQ-EQMS-05)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Sanad eQMS — Liaison Coffre-Fort GED (`Sanad Vault`) \u0026 Re-Authentification 21 CFR Part 11 sur Clôtures (Jalon 3.7bis) » (OQ-EQMS-05).\nÉtapes :\n1. Sur une déviation ou un audit, cliquer sur `📎 GED`, sélectionner un document `02_` et vérifier l'affichage du lien `📎 \u003cCODE\u003e` + l'entrée Audit Trail.\n2. Sur une déviation, CAPA (après VOE) ou Change Control (après approbation ANPP), cliquer sur `✍️ Clôturer` : vérifier l'ouverture de la modale de signature 21 CFR Part 11, le rejet `HTTP 401` en cas de mot de passe vide ou erroné (`EQMS_SIGNATURE_AUTH_FAILED`) et le scellement `SHA-256` avec mot de passe valide."
+    },
+    {
+      "key": "app:oq:oq-eqms-06",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Sanad eQMS — 5 Rapports BPF Imprimables A4 / PDF Opposables dont `EI-CHG-01` (Jalon 3.7bis) (OQ-EQMS-06)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Sanad eQMS — 5 Rapports BPF Imprimables A4 / PDF Opposables dont `EI-CHG-01` (Jalon 3.7bis) » (OQ-EQMS-06).\nÉtapes :\n1. Cliquer sur `🖨️ PDF` sur une Déviation, une CAPA, un Audit, `🖨️ EI-CHG-01` sur un Change Control et `🖨️ Imprimer Matrice Habilitations SOP (PDF)` dans Formations SOP.\n2. Vérifier l'affichage de l'en-tête MIPH, du filigrane (`BROUILLON` vs `OFFICIEL — CLÔTURÉ`), de l'empreinte `SHA-256` et du bouton `🖨️ Imprimer / Enregistrer en PDF (A4)`."
+    },
+    {
       "key": "app:oq:oq-ext-01",
       "source_type": "app_procedure_oq",
       "title": "Procédure pas-à-pas : Cloisonnement Étanche des Consultants Externes \u0026 Expiration Automatique (Jalon 2.5) (OQ-EXT-01)",

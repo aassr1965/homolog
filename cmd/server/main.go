@@ -859,7 +859,11 @@ func main() {
 				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/eqms/deviations", eqmsHandler.ListDeviations)
 				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker, domain.PermDocCheckReview)).Post("/api/v1/eqms/deviations", eqmsHandler.CreateDeviation)
 				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker, domain.PermDocCheckReview)).Put("/api/v1/eqms/deviations/{id}/investigation", eqmsHandler.UpdateDeviationInvestigation)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker, domain.PermDocCheckReview)).Put("/api/v1/eqms/deviations/{id}/ged-document", eqmsHandler.AttachGEDToDeviation)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker, domain.PermDocCheckReview)).Post("/api/v1/eqms/deviations/{id}/open-capa", eqmsHandler.OpenCAPAFromDeviation)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker, domain.PermDocCheckReview)).Post("/api/v1/eqms/deviations/{id}/open-change-control", eqmsHandler.OpenChangeControlFromDeviation)
 				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/eqms/deviations/{id}/close", eqmsHandler.CloseDeviation)
+				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/eqms/deviations/{id}/report", eqmsHandler.RenderDeviationReportHTML)
 
 				// CAPA & Vérification d'Efficacité (VOE)
 				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/eqms/capas", eqmsHandler.ListCAPAs)
@@ -868,6 +872,7 @@ func main() {
 				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocDraftMaker, domain.PermDocCheckReview)).Put("/api/v1/eqms/capas/{id}/actions/{actionId}", eqmsHandler.UpdateCAPAAction)
 				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Put("/api/v1/eqms/capas/{id}/verify-voe", eqmsHandler.VerifyCAPAVOE)
 				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/eqms/capas/{id}/close", eqmsHandler.CloseCAPA)
+				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/eqms/capas/{id}/report", eqmsHandler.RenderCAPAReportHTML)
 
 				// Change Control Interne BPF & Passerelle 1-Clic Sanad Variations
 				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/eqms/change-controls", eqmsHandler.ListChangeControls)
@@ -876,13 +881,16 @@ func main() {
 				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermDossierCreate, domain.PermDocDraftMaker, domain.PermDocApprovePDT)).Post("/api/v1/eqms/change-controls/{id}/spawn-variation", eqmsHandler.SpawnVariationFromChangeControl)
 				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermDossierCreate, domain.PermDocApprovePDT)).Put("/api/v1/eqms/change-controls/{id}/anpp-approval", eqmsHandler.RecordANPPApproval)
 				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/eqms/change-controls/{id}/close", eqmsHandler.CloseChangeControl)
+				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/eqms/change-controls/{id}/report", eqmsHandler.RenderChangeControlReportHTML)
 
 				// Audits Internes & Fournisseurs (BPF / BPDG / ISO 13485)
 				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/eqms/audits", eqmsHandler.ListAudits)
 				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/eqms/audits", eqmsHandler.CreateAudit)
 				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/eqms/audits/{id}/findings", eqmsHandler.AddAuditFinding)
 				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/eqms/audits/{id}/findings/{findingId}/open-capa", eqmsHandler.OpenCAPAFromFinding)
+				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Put("/api/v1/eqms/audits/{id}/ged-report", eqmsHandler.AttachGEDReportToAudit)
 				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/eqms/audits/{id}/close", eqmsHandler.CloseAudit)
+				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/eqms/audits/{id}/report", eqmsHandler.RenderAuditReportHTML)
 
 				// Réclamations Qualité BPF
 				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/eqms/complaints", eqmsHandler.ListComplaints)
@@ -892,6 +900,7 @@ func main() {
 
 				// Habilitations & Formations SOP (Training Management)
 				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/eqms/trainings", eqmsHandler.ListTrainings)
+				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Get("/api/v1/eqms/trainings/matrix-report", eqmsHandler.RenderTrainingMatrixReportHTML)
 				protected.With(eqmsFlag, api.RequireAnyPermission(auditService, domain.PermDocCheckReview, domain.PermDocApprovePDT, domain.PermRefEdit)).Post("/api/v1/eqms/trainings/assign-sop", eqmsHandler.AssignSOPTraining)
 				protected.With(eqmsFlag, api.RequirePermission(auditService, domain.PermRefView)).Post("/api/v1/eqms/trainings/{id}/attest", eqmsHandler.AttestTraining)
 			}
