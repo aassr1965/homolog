@@ -145,4 +145,21 @@ Dans SANAD, ouvrez « 🔄 Variations » sur le produit concerné pour sélectio
 2. Créez un dossier de lot en indiquant le produit enregistré (DE valide), le numéro de lot, la date de fabrication, la date de péremption, la quantité importée et le certificat d'analyse (CoA) du fabricant.
 3. SANAD génère la checklist de complétude du dossier de contrôle qualité (échantillons, substances de référence, protocole d'analyse, facture, certificat de libération du pays d'origine) et suit la décision finale de libération.`,
 	},
+	{
+		Key:            "guide:sanad_eqms_capa_bpf",
+		SourceType:     "guide_sanad",
+		Title:          "Sanad eQMS — Déviations, CAPA (+VOE), Change Control BPF (EI-CHG-01), Audits, Réclamations & Formations SOP",
+		LegalReference: "Guide SANAD — Module Sanad eQMS (Décret exécutif n° 22-247 BPF · ISO 13485 · FDA 21 CFR Part 11)",
+		SectionLabel:   "Sanad eQMS · Qualité BPF & Glossaire CAPA / VOE",
+		Content: `Définitions officielles & fonctionnement du module « ✅ Sanad eQMS » (Décret exécutif n° 22-247 BPF & ISO 13485:2016) :
+
+• Qu'est-ce qu'un CAPA ? CAPA signifie « Corrective and Preventive Action » (Action Corrective et Action Préventive).
+  - Une Action Corrective (CA) vise à éliminer la cause racine d'une déviation, d'une non-conformité, d'un constat d'audit ou d'une réclamation déjà survenue afin d'empêcher toute récurrence.
+  - Une Action Préventive (PA) vise à éliminer la cause d'un risque potentiel avant qu'un écart qualité ne survienne.
+• Qu'est-ce que la VOE (Verification of Effectiveness / Vérification d'Efficacité) ? C'est l'étape bloquante obligatoire en fin de CAPA qui démontre objectivement (ex. sur 90 jours ou 3 lots consécutifs) que le problème ne s'est pas reproduit. Dans SANAD, la clôture d'une CAPA est techniquement bloquée (HTTP 422 VOE_REQUIRED) tant que la VOE n'est pas validée.
+• Déviations & Analyse Causes Racines : déclaration par criticité (Mineure, Majeure, Critique), mise en quarantaine produit/lot, atelier structuré 5 Pourquoi (5 niveaux) ou Diagramme d'Ishikawa 6M (Matière, Méthode, Matériel, Milieu, Main-d'œuvre, Mesure), rattachement de preuves GED (02_04_CAPA_Deviations) et passerelles 1-clic vers CAPA ou Change Control.
+• Change Control Interne BPF & Fiche EI-CHG-01 : maîtrise de tout changement planifié (SOP, équipement, procédé, méthode analytique, fournisseur API) avec évaluation de risque ICH Q9, revue multi-pôles (AQ, CQ, Production, Affaires Réglementaires) et passerelle 1-clic vers « 🔄 Sanad Variations » (LD-DEPP07/V01). Pour les variations Mmod/Mmaj, la clôture est conditionnée à l'approbation ANPP.
+• Audits BPF / Fournisseurs, Réclamations & Tendances : constats d'audit ouvrant une CAPA en 1 clic, clôture d'audit avec conclusion globale, réclamations qualité avec synthèse & tendances par produit/DM (détection des récurrences) et escalade atomique vers Déviation, CAPA, Pharmacovigilance (création automatique d'un cas ICSR brouillon DZ-EQMS-*) ou Matériovigilance DM (MV-EQMS-*).
+• Formations SOP & Signature 21 CFR Part 11 : toute SOP (02_) signée en vigueur en GED génère automatiquement les tâches de lecture nominatives attestées en SHA-256. La clôture définitive d'une Déviation, CAPA ou Change Control impose la ségrégation des tâches (SoD : le déclarant ne peut pas s'auto-clôturer) et la re-saisie obligatoire du mot de passe (21 CFR Part 11 §11.200). Chaque fiche est imprimable en PDF A4 dans une modale dédiée.`,
+	},
 }
