@@ -132,7 +132,9 @@ func TestDMQMSAPI_ISO13485Workflow(t *testing.T) {
 	var mdf domain.DMMedicalDeviceFile
 	_ = json.Unmarshal(rec.Body.Bytes(), &mdf)
 
+	sigPwd := ensureTestSignaturePassword(t, db.Pool, dtUserID)
 	req = httptest.NewRequest(http.MethodPost, "/api/v1/dm/qms/mdf/"+mdf.ID.String()+"/seal", nil)
+	req.Header.Set("X-Signature-Password", sigPwd)
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -202,6 +204,7 @@ func TestDMQMSAPI_ISO13485Workflow(t *testing.T) {
 
 	// Tentative de clôture sans VOE -> doit retourner 422 Unprocessable Entity
 	req = httptest.NewRequest(http.MethodPost, "/api/v1/dm/qms/capas/"+capa.ID.String()+"/close", nil)
+	req.Header.Set("X-Signature-Password", sigPwd)
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnprocessableEntity {
@@ -222,6 +225,7 @@ func TestDMQMSAPI_ISO13485Workflow(t *testing.T) {
 
 	// Clôture définitive -> 200 OK
 	req = httptest.NewRequest(http.MethodPost, "/api/v1/dm/qms/capas/"+capa.ID.String()+"/close", nil)
+	req.Header.Set("X-Signature-Password", sigPwd)
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {

@@ -292,6 +292,8 @@ func (h *DMHandler) SealRecevabiliteEvaluation(w http.ResponseWriter, r *http.Re
 	var req struct {
 		SolemnDeclaration bool   `json:"solemn_declaration"`
 		DecisionMIPH      string `json:"decision_miph"`
+		Password          string `json:"password"`
+		TOTPCode          string `json:"totp_code"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Corps de requête invalide: "+err.Error())
@@ -300,6 +302,10 @@ func (h *DMHandler) SealRecevabiliteEvaluation(w http.ResponseWriter, r *http.Re
 
 	if !req.SolemnDeclaration {
 		writeJSONError(w, http.StatusUnprocessableEntity, "L'engagement solennel du Pharmacien Directeur Technique est obligatoire selon l'Arrêté du 10 mai 2021")
+		return
+	}
+
+	if !verifyElectronicSignatureCredentials(w, r, nil, h.auditSvc, user, req.Password, req.TOTPCode, "dm_recevabilite", dossierID.String()) {
 		return
 	}
 

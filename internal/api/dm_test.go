@@ -225,8 +225,10 @@ func TestDMAPI_FullWorkflow(t *testing.T) {
 		}
 
 		// Scellement officiel 21 CFR Part 11 par le Pharmacien DT
+		sigPwd := ensureTestSignaturePassword(t, db.Pool, dtUserID)
 		sealBody := []byte(`{"solemn_declaration": true, "decision_miph": "DEC-MIPH-2022-7714"}`)
 		sealReq := httptest.NewRequest("POST", "/api/v1/dossiers/"+dossierID.String()+"/dm-recevabilite/seal", bytes.NewReader(sealBody))
+		sealReq.Header.Set("X-Signature-Password", sigPwd)
 		sealReq = withAuth(sealReq, dtUserID, "dt-dm@test.dz", "directeur_technique")
 		sealRec := httptest.NewRecorder()
 		r.ServeHTTP(sealRec, sealReq)

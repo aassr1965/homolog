@@ -568,8 +568,10 @@ func TestLotRecall24hWorkflowAndGEDClose(t *testing.T) {
 		t.Fatalf("notify-anpp échoué: code=%d body=%s", wN.Code, wN.Body.String())
 	}
 
+	sigPwd := ensureTestSignaturePassword(t, db.Pool, userID)
 	reqC := httptest.NewRequest("POST", "/api/v1/recalls/"+recallID+"/close", bytes.NewBufferString(`{"resolution_notes":"100% récupéré"}`))
 	reqC.Header.Set("Content-Type", "application/json")
+	reqC.Header.Set("X-Signature-Password", sigPwd)
 	wC := httptest.NewRecorder()
 	r.ServeHTTP(wC, reqC)
 	if wC.Code != http.StatusOK || !strings.Contains(wC.Body.String(), `"ged_pv_doc_code":"PV-RCL-`) {
@@ -649,7 +651,9 @@ func TestInspectionCAPAAndProductStatusLotGating(t *testing.T) {
 		t.Fatalf("POST capa attendu 200, reçu %d", wCAPA.Code)
 	}
 
+	sigPwdInsp := ensureTestSignaturePassword(t, db.Pool, pdtID)
 	reqCl := httptest.NewRequest("POST", "/api/v1/inspections/findings/"+fid+"/close", nil)
+	reqCl.Header.Set("X-Signature-Password", sigPwdInsp)
 	wCl := httptest.NewRecorder()
 	r.ServeHTTP(wCl, reqCl)
 	if wCl.Code != http.StatusOK || !strings.Contains(wCl.Body.String(), `"ged_report_code":"CAPA-INSP-`) {

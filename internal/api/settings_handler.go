@@ -193,7 +193,7 @@ func (h *SettingsHandler) ApproveTenantRegulatorySetting(w http.ResponseWriter, 
 	}
 
 	normRole := strings.ToLower(user.Role)
-	if normRole != "directeur_technique" && normRole != "pharmacien_responsable" && normRole != "pharmacien_assistant" && normRole != "admin" {
+	if normRole != "directeur_technique" && normRole != "pharmacien_responsable" && normRole != "pharmacien_assistant" && !user.HasPermission(string(domain.PermDocApprovePDT)) {
 		writeJSONError(w, http.StatusForbidden, "Seul le Pharmacien Directeur Technique ou son suppléant est habilité à approuver les modifications institutionnelles")
 		return
 	}
@@ -204,11 +204,21 @@ func (h *SettingsHandler) ApproveTenantRegulatorySetting(w http.ResponseWriter, 
 		return
 	}
 
-	var req domain.ApproveTenantSettingRequest
-	_ = json.NewDecoder(r.Body).Decode(&req)
+	var req struct {
+		SolemnCheck bool   `json:"solemn_check"`
+		Password    string `json:"password"`
+		TOTPCode    string `json:"totp_code"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&req)
+	}
 
 	if !req.SolemnCheck {
 		writeJSONError(w, http.StatusUnprocessableEntity, "L'engagement solennel de conformité réglementaire est obligatoire (21 CFR Part 11)")
+		return
+	}
+
+	if !verifyElectronicSignatureCredentials(w, r, nil, h.auditService, user, req.Password, req.TOTPCode, "tenant_regulatory_setting", key) {
 		return
 	}
 

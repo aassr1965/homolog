@@ -259,9 +259,11 @@ func TestDeficiencyAPI_Workflow(t *testing.T) {
 
 	// Test 5: Visa Pharmacien Directeur Technique - Succès avec compte Directeur Technique (1.A.7)
 	t.Run("POST /api/v1/deficiencies/tasks/{taskId}/validate-dt [Succès PDT]", func(t *testing.T) {
+		sigPwd := ensureTestSignaturePassword(t, db.Pool, dtUser.UserID)
 		reqBody := domain.ValidateDeficiencyTaskRequest{Comment: "Approuvé par le Directeur Technique conformément au Guide CTD 2025"}
 		bodyBytes, _ := json.Marshal(reqBody)
 		req := httptest.NewRequest("POST", "/api/v1/deficiencies/tasks/"+createdTaskID+"/validate-dt", bytes.NewReader(bodyBytes))
+		req.Header.Set("X-Signature-Password", sigPwd)
 		req = req.WithContext(context.WithValue(req.Context(), UserContextKey, dtUser))
 		w := httptest.NewRecorder()
 

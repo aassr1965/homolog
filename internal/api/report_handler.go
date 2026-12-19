@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/csv"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
@@ -340,7 +341,7 @@ func (h *ReportHandler) SealDossierReport(w http.ResponseWriter, r *http.Request
 	}
 
 	normRole := strings.ToLower(user.Role)
-	if normRole != "pharmacien_responsable" && normRole != "directeur_technique" && normRole != "admin" {
+	if normRole != "pharmacien_responsable" && normRole != "directeur_technique" && !user.HasPermission(string(domain.PermDocApprovePDT)) {
 		writeJSONError(w, http.StatusForbidden, "Seul le Pharmacien Directeur Technique est habilité à sceller officiellement un état de sortie")
 		return
 	}
@@ -353,6 +354,17 @@ func (h *ReportHandler) SealDossierReport(w http.ResponseWriter, r *http.Request
 	}
 
 	reportCode := strings.ToUpper(strings.TrimSpace(chi.URLParam(r, "code")))
+
+	var sigReq struct {
+		Password string `json:"password"`
+		TOTPCode string `json:"totp_code"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&sigReq)
+	}
+	if !verifyElectronicSignatureCredentials(w, r, nil, h.auditService, user, sigReq.Password, sigReq.TOTPCode, "dossier_report", dossierID.String()+":"+reportCode) {
+		return
+	}
 
 	rep, err := h.workflowRepo.GetGeneratedReport(r.Context(), user.OrganizationID, dossierID, reportCode)
 	if err != nil {

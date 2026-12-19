@@ -360,12 +360,14 @@ func TestVariationAPI_FullLifecycle_EscalationAndGrouping(t *testing.T) {
 	}
 
 	// F.2 : Succès avec engagement solennel du Pharmacien DT
+	sigPwd := ensureTestSignaturePassword(t, db.Pool, dtUserID)
 	sealPayloadOK := map[string]interface{}{
 		"solemn_declaration": true,
 		"notes":              "Dossier de variation vérifié et scellé pour soumission ANPP.",
 	}
 	bodyF2, _ := json.Marshal(sealPayloadOK)
 	reqF2 := httptest.NewRequest("POST", "/api/v1/variations/"+variationID.String()+"/seal", bytes.NewReader(bodyF2))
+	reqF2.Header.Set("X-Signature-Password", sigPwd)
 	recF2 := httptest.NewRecorder()
 	r.ServeHTTP(recF2, reqF2)
 

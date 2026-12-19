@@ -2,6 +2,7 @@ package api
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/rand"
@@ -22,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"homolog/internal/audit"
 	"homolog/internal/auth"
+	"homolog/internal/config"
 )
 
 var validIdentifierRegex = regexp.MustCompile(`^[a-zA-Z0-9_]+$`)
@@ -303,23 +305,31 @@ func (h *SystemHandler) RestoreHomologArchive(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	// Vérification de l'empreinte de scellement ArchiveSeal si présente
-	if strings.TrimSpace(manifest.ArchiveSeal) != "" {
+	// Contrôle de cloisonnement strict multi-tenant EN PREMIER (SEC-10)
+	isSuperOrSys := user.HasPermission("SYS_MAINT") || user.Role == "super_admin_editeur"
+	if !isSuperOrSys {
+		if h.cfg != nil && h.cfg.DeploymentMode == config.ModeSaaS {
+			writeJSONError(w, http.StatusForbidden, "Accès refusé : En mode Cloud SaaS, la restauration d'archive .sanad est réservée à l'administrateur système (SYS_MAINT / Super-Admin)")
+			return
+		}
+		if strings.TrimSpace(manifest.OrganizationID) == "" || manifest.OrganizationID != user.OrganizationID.String() {
+			writeJSONError(w, http.StatusForbidden, "Accès refusé : Tentative de restauration trans-tenant ou sans identifiant d'organisation non autorisée")
+			return
+		}
+	}
+
+	// Vérification OBLIGATOIRE de l'empreinte de scellement ArchiveSeal (LOG-01)
+	if strings.TrimSpace(manifest.ArchiveSeal) == "" {
+		writeJSONError(w, http.StatusUnprocessableEntity, "Échec d'intégrité BPF : le sceau ArchiveSeal du manifeste est obligatoire")
+		return
+	}
+	{
 		sealCopy := manifest
 		sealCopy.ArchiveSeal = ""
 		rawForSeal, _ := json.MarshalIndent(sealCopy, "", "  ")
 		calcSeal := sha256.Sum256(rawForSeal)
 		if !strings.EqualFold(manifest.ArchiveSeal, hex.EncodeToString(calcSeal[:])) {
 			writeJSONError(w, http.StatusUnprocessableEntity, "Échec d'intégrité BPF : le sceau ArchiveSeal du manifeste est invalide ou altéré")
-			return
-		}
-	}
-
-	// Contrôle de cloisonnement strict multi-tenant : un laboratoire ne peut réinjecter que son archive propre (OrganizationID obligatoire)
-	isSuperOrSys := user.HasPermission("SYS_MAINT") || user.Role == "super_admin_editeur"
-	if !isSuperOrSys {
-		if strings.TrimSpace(manifest.OrganizationID) == "" || manifest.OrganizationID != user.OrganizationID.String() {
-			writeJSONError(w, http.StatusForbidden, "Accès refusé : Tentative de restauration trans-tenant ou sans identifiant d'organisation non autorisée")
 			return
 		}
 	}
@@ -336,20 +346,29 @@ func (h *SystemHandler) RestoreHomologArchive(w http.ResponseWriter, r *http.Req
 		verifiedBlobsCount++
 	}
 
-	// 4. Écriture des blobs dans le stockage physique CAS
-	storagePath := "./data/storage"
-	if h.cfg != nil && h.cfg.StoragePath != "" {
-		storagePath = h.cfg.StoragePath
+	// 4. Écriture des blobs dans le stockage physique CAS (chiffré AES-256-GCM + sharding tenant conforme)
+	targetOrgID := user.OrganizationID
+	if parsedOrg, parseErr := uuid.Parse(strings.TrimSpace(manifest.OrganizationID)); parseErr == nil && isSuperOrSys {
+		targetOrgID = parsedOrg
 	}
-	_ = os.MkdirAll(storagePath, 0750)
-
-	for sha, blobData := range extractedBlobs {
-		// Sous-dossier sharding à 2 caractères
-		shardDir := filepath.Join(storagePath, sha[:2])
-		_ = os.MkdirAll(shardDir, 0750)
-		targetPath := filepath.Join(shardDir, sha)
-		if err := os.WriteFile(targetPath, blobData, 0640); err != nil {
-			log.Printf("[AVERTISSEMENT RESTORE] Impossible d'écrire le blob %s: %v", targetPath, err)
+	if h.storageProvider != nil {
+		for sha, blobData := range extractedBlobs {
+			if _, _, _, saveErr := h.storageProvider.SaveForTenant(ctx, targetOrgID.String(), bytes.NewReader(blobData)); saveErr != nil {
+				log.Printf("[AVERTISSEMENT RESTORE] Impossible de restaurer le blob %s via StorageProvider: %v", sha, saveErr)
+			}
+		}
+	} else {
+		storagePath := "./data/storage"
+		if h.cfg != nil && h.cfg.StoragePath != "" {
+			storagePath = h.cfg.StoragePath
+		}
+		for sha, blobData := range extractedBlobs {
+			shardDir := filepath.Join(storagePath, "tenants", targetOrgID.String(), sha[:2], sha[2:4])
+			_ = os.MkdirAll(shardDir, 0750)
+			targetPath := filepath.Join(shardDir, sha)
+			if err := os.WriteFile(targetPath, blobData, 0440); err != nil {
+				log.Printf("[AVERTISSEMENT RESTORE] Impossible d'écrire le blob %s: %v", targetPath, err)
+			}
 		}
 	}
 
@@ -361,7 +380,7 @@ func (h *SystemHandler) RestoreHomologArchive(w http.ResponseWriter, r *http.Req
 	restoredTables, err := h.restoreTablesData(ctx, databaseFiles, enforceOrgID, isSuperOrSys)
 	if err != nil {
 		log.Printf("[ERREUR RESTORE] Tables: %v", err)
-		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("Erreur lors de la réinjection des tables : %v", err))
+		writeJSONError(w, http.StatusForbidden, "Restauration refusée : violation d'intégrité ou d'isolation multi-tenant")
 		return
 	}
 
@@ -623,6 +642,21 @@ func (h *SystemHandler) collectCASFiles(ctx context.Context, orgID uuid.UUID, st
 	return checksums, files, totalSize, nil
 }
 
+type parentOwnershipRule struct {
+	fkCol       string
+	parentTable string
+}
+
+// childTableParentOwnership définit la table parente à vérifier pour les tables enfants sans colonne organization_id.
+var childTableParentOwnership = map[string]parentOwnershipRule{
+	"ged_versions":                 {fkCol: "document_id", parentTable: "ged_documents"},
+	"dossier_checklist_items":      {fkCol: "dossier_id", parentTable: "dossiers"},
+	"anpp_deficiency_tasks":        {fkCol: "deficiency_letter_id", parentTable: "anpp_deficiency_letters"},
+	"eqms_capa_actions":            {fkCol: "capa_id", parentTable: "eqms_capas"},
+	"eqms_audit_findings":          {fkCol: "audit_id", parentTable: "eqms_audits"},
+	"medicine_manufacturing_sites": {fkCol: "medicine_id", parentTable: "medicines"},
+}
+
 // restoreTablesData réinjecte réellement les données de l'archive dans la base PostgreSQL dans l'ordre des contraintes d'intégrité
 func (h *SystemHandler) restoreTablesData(ctx context.Context, dataFiles map[string][]byte, enforceOrgID string, allowPrivileged bool) ([]string, error) {
 	// Ordre strict des dépendances de clés étrangères
@@ -688,31 +722,51 @@ func (h *SystemHandler) restoreTablesData(ctx context.Context, dataFiles map[str
 				continue
 			}
 
-			// Contrôle de cloisonnement ligne-par-ligne pour les restaurations non Super-Admin/SYS_MAINT
+			// Contrôle de cloisonnement ligne-par-ligne strict pour les restaurations non Super-Admin/SYS_MAINT (SEC-10)
 			if enforceOrgID != "" {
-				if tblName == "audit_logs" {
-					// Un tenant ne peut pas injecter arbitrairement des lignes dans la piste d'audit immuable
+				// Tables globales / immuables strictement interdites à une restauration tenant
+				if tblName == "audit_logs" || tblName == "anpp_fee_schedules" || tblName == "regulatory_watch_items" {
 					continue
 				}
-				if rowOrg, ok := row["organization_id"].(string); ok && rowOrg != "" && rowOrg != enforceOrgID {
-					return nil, fmt.Errorf("violation d'isolation multi-tenant détectée dans %s (organization_id étranger)", tblName)
-				}
 				if tblName == "organizations" {
-					if rowID, ok := row["id"].(string); ok && rowID != "" && rowID != enforceOrgID {
+					rowID, ok := row["id"].(string)
+					if !ok || strings.TrimSpace(rowID) != enforceOrgID {
 						return nil, fmt.Errorf("violation d'isolation multi-tenant détectée dans organizations")
+					}
+				} else if parentCheck, isChild := childTableParentOwnership[tblName]; isChild {
+					parentID, ok := row[parentCheck.fkCol].(string)
+					if !ok || strings.TrimSpace(parentID) == "" {
+						return nil, fmt.Errorf("violation d'isolation multi-tenant : clé parente %s manquante dans %s", parentCheck.fkCol, tblName)
+					}
+					var owned bool
+					checkSQL := fmt.Sprintf("SELECT EXISTS(SELECT 1 FROM %s WHERE id = $1 AND organization_id = $2)", pgx.Identifier{parentCheck.parentTable}.Sanitize())
+					if err := tx.QueryRow(ctx, checkSQL, parentID, enforceOrgID).Scan(&owned); err != nil || !owned {
+						return nil, fmt.Errorf("violation d'isolation multi-tenant : parent étranger %s dans %s", parentID, tblName)
+					}
+				} else {
+					// Table tenantisée : organization_id obligatoire et strictement égal à enforceOrgID (bloque null / omis)
+					rowOrg, ok := row["organization_id"].(string)
+					if !ok || strings.TrimSpace(rowOrg) != enforceOrgID {
+						return nil, fmt.Errorf("violation d'isolation multi-tenant détectée dans %s (organization_id manquant, nul ou étranger)", tblName)
 					}
 				}
 			}
 
-			// Traitement de sécurité pour la table users
+			// Traitement de sécurité pour la table users (anti-backdoor PDT / Admin)
 			if tblName == "users" {
 				if !allowPrivileged {
-					if roleVal, ok := row["role"].(string); ok && (roleVal == "super_admin_editeur" || roleVal == "admin_systeme_local") {
-						return nil, fmt.Errorf("escalade de privilèges bloquée : impossible de restaurer un compte %s sans droit SYS_MAINT/Super-Admin", roleVal)
+					if roleVal, ok := row["role"].(string); ok {
+						switch roleVal {
+						case "super_admin_editeur", "admin_systeme_local", "directeur_technique", "admin_laboratoire":
+							return nil, fmt.Errorf("escalade de privilèges bloquée : impossible de restaurer un compte privilégié (%s) sans droit SYS_MAINT/Super-Admin", roleVal)
+						}
 					}
-				}
-				if pwd, ok := row["password_hash"].(string); ok && pwd == "[REDACTED]" {
-					// Générer un mot de passe aléatoire unique (CSPRNG) — jamais de mot de passe codé en dur
+					// Ne jamais accepter un password_hash arbitraire depuis une archive non privilégiée
+					rnd := make([]byte, 24)
+					_, _ = rand.Read(rnd)
+					tempHash, _ := auth.HashPassword("Rst!"+hex.EncodeToString(rnd), nil)
+					row["password_hash"] = tempHash
+				} else if pwd, ok := row["password_hash"].(string); ok && pwd == "[REDACTED]" {
 					rnd := make([]byte, 24)
 					_, _ = rand.Read(rnd)
 					tempHash, _ := auth.HashPassword("Rst!"+hex.EncodeToString(rnd), nil)
@@ -768,11 +822,21 @@ func (h *SystemHandler) restoreTablesData(ctx context.Context, dataFiles map[str
 				conflictClause,
 			)
 
-			tag, err := tx.Exec(ctx, query, args...)
+			// Sous-transaction SAVEPOINT par ligne afin qu'une erreur SQL isolée n'avorte jamais toute la transaction (LOG-01)
+			sp, spErr := tx.Begin(ctx)
+			if spErr != nil {
+				return nil, fmt.Errorf("impossible de créer SAVEPOINT pour %s : %w", tblName, spErr)
+			}
+			tag, err := sp.Exec(ctx, query, args...)
 			if err != nil {
-				log.Printf("[RESTORE INSERT ERROR] Table %s: %v (Query: %s)", tblName, err, query)
+				_ = sp.Rollback(ctx)
+				log.Printf("[RESTORE INSERT ERROR] Table %s: %v", tblName, err)
 			} else {
-				insertedCount += int(tag.RowsAffected())
+				if commitErr := sp.Commit(ctx); commitErr != nil {
+					log.Printf("[RESTORE SAVEPOINT COMMIT ERROR] Table %s: %v", tblName, commitErr)
+				} else {
+					insertedCount += int(tag.RowsAffected())
+				}
 			}
 		}
 

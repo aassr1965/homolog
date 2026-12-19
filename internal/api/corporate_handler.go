@@ -343,6 +343,17 @@ func (h *CorporateHandler) SignPDT(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var sigReq struct {
+		Password string `json:"password"`
+		TOTPCode string `json:"totp_code"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&sigReq)
+	}
+	if !verifyElectronicSignatureCredentials(w, r, nil, h.auditSvc, user, sigReq.Password, sigReq.TOTPCode, "corporate_applications", appID.String()) {
+		return
+	}
+
 	rawSeal := fmt.Sprintf("MIPH-PDT-VISA|ORG:%s|APP:%s|PDT:%s|DATE:%s",
 		user.OrganizationID, appID, user.UserID, time.Now().UTC().Format(time.RFC3339),
 	)

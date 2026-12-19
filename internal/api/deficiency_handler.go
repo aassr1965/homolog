@@ -377,7 +377,7 @@ func (h *DeficiencyHandler) ValidateDeficiencyTaskDT(w http.ResponseWriter, r *h
 	}
 
 	// Vérification stricte du rôle Pharmacien Directeur Technique ou de la permission d'approbation DT
-	if user.Role != string(domain.RoleDirecteurTechnique) && user.Role != string(domain.RoleAdminLaboratoire) && !user.HasPermission(string(domain.PermDocApprovePDT)) {
+	if user.Role != string(domain.RoleDirecteurTechnique) && !user.HasPermission(string(domain.PermDocApprovePDT)) {
 		writeJSONError(w, http.StatusForbidden, "Le visa réglementaire d'une réponse de complément est réservé exclusivement au Pharmacien Directeur Technique (Mandat Légal 1.A.7)")
 		return
 	}
@@ -388,8 +388,17 @@ func (h *DeficiencyHandler) ValidateDeficiencyTaskDT(w http.ResponseWriter, r *h
 		return
 	}
 
-	var req domain.ValidateDeficiencyTaskRequest
-	_ = json.NewDecoder(r.Body).Decode(&req)
+	var req struct {
+		Comment  string `json:"comment"`
+		Password string `json:"password"`
+		TOTPCode string `json:"totp_code"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&req)
+	}
+	if !verifyElectronicSignatureCredentials(w, r, nil, h.auditService, user, req.Password, req.TOTPCode, "anpp_deficiency_task", taskIDStr) {
+		return
+	}
 
 	if err := h.deficiencyRepo.ValidateTaskDT(r.Context(), user.OrganizationID.String(), taskIDStr, user.UserID.String(), strings.TrimSpace(req.Comment)); err != nil {
 		if errors.Is(err, repository.ErrTaskNotFound) {
