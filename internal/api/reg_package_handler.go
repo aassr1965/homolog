@@ -62,8 +62,8 @@ func NewRegPackageHandler(pool *pgxpool.Pool, auditService *audit.Service, jwtSe
 			}
 		}
 	}
-	// 2. Repli déterministe pour environnement local / démonstration hors-ligne
-	if len(pub) == 0 {
+	// 2. Repli déterministe pour environnement local / démonstration hors-ligne uniquement (interdit en production SEC-06)
+	if len(pub) == 0 && !strings.EqualFold(strings.TrimSpace(os.Getenv("APP_ENV")), "production") {
 		seedInput := "SANAD_PHARMA_REG_PKG_AUTHORITY_V1|" + jwtSecret
 		seed := sha256.Sum256([]byte(seedInput))
 		priv = ed25519.NewKeyFromSeed(seed[:])
@@ -84,6 +84,14 @@ func NewRegPackageHandler(pool *pgxpool.Pool, auditService *audit.Service, jwtSe
 }
 
 func isRegPackageAdmin(role string) bool {
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("DEPLOYMENT_MODE")), "saas") {
+		switch domain.UserRole(role) {
+		case domain.RoleSuperAdminEditeur, domain.RoleAdminSystemeLocal:
+			return true
+		default:
+			return false
+		}
+	}
 	switch domain.UserRole(role) {
 	case domain.RoleSuperAdminEditeur,
 		domain.RoleAdminSystemeLocal,

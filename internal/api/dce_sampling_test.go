@@ -132,11 +132,8 @@ func TestJalon211DCECompletionEndpoints(t *testing.T) {
 
 	var orgID, userID uuid.UUID
 	var userEmail string
-	if err := db.Pool.QueryRow(ctx, `SELECT id FROM organizations LIMIT 1`).Scan(&orgID); err != nil {
-		t.Fatalf("organisation introuvable: %v", err)
-	}
-	if err := db.Pool.QueryRow(ctx, `SELECT id, email FROM users WHERE organization_id = $1 LIMIT 1`, orgID).Scan(&userID, &userEmail); err != nil {
-		t.Fatalf("utilisateur introuvable: %v", err)
+	if err := db.Pool.QueryRow(ctx, `SELECT organization_id, id, email FROM users WHERE organization_id IS NOT NULL LIMIT 1`).Scan(&orgID, &userID, &userEmail); err != nil {
+		t.Fatalf("utilisateur/organisation introuvable: %v", err)
 	}
 
 	// Sauvegarder et restaurer les champs LCQ initiaux de l'organisation

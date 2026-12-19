@@ -41,6 +41,7 @@ type PublicLeadRequest struct {
 func (h *PublicLeadHandler) SubmitLead(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
+	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
 	var req PublicLeadRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Corps de requête JSON invalide")

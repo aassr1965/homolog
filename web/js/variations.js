@@ -59,7 +59,7 @@ async function renderVariationsTable(filter) {
     if (typeof resetStandardTableContainer === 'function') {
         resetStandardTableContainer();
     }
-    if (window.innerWidth < 768 && typeof toggleMobileTree === 'function') {
+    if ((window.SanadUI ? window.SanadUI.isMobile() : window.innerWidth < 768) && typeof toggleMobileTree === 'function') {
         toggleMobileTree(false);
     }
     let thead = document.getElementById("table-head");
@@ -135,7 +135,7 @@ async function renderVariationsTable(filter) {
                 document.querySelectorAll('#doc-tbody tr').forEach(row => row.classList.remove('selected'));
                 tr.classList.add('selected');
                 renderVariationPreview(v.id);
-                if (window.innerWidth < 1400 && typeof togglePreviewPane === 'function') togglePreviewPane(true);
+                if ((window.SanadUI ? !window.SanadUI.isWideDesktop() : window.innerWidth < 1400) && typeof togglePreviewPane === 'function') togglePreviewPane(true);
             };
 
             // Badge de classification

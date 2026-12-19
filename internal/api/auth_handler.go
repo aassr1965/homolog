@@ -135,18 +135,22 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 3. Vérification du mot de passe Argon2id (aucun mot de passe maître de repli toléré)
+	// 3. Vérification du mot de passe Argon2id (incrément SQL atomique anti-TOCTOU CONC-01)
 	validPassword, err := auth.VerifyPassword(req.Password, passwordHash)
 	if err != nil || !validPassword {
-		newFailed := failedAttempts + 1
-		var lockTime *time.Time
-		if newFailed >= 5 {
-			t := now.Add(15 * time.Minute)
-			lockTime = &t
-		}
-
-		if _, errExec := h.pool.Exec(r.Context(), "UPDATE users SET failed_login_attempts = $1, locked_until = $2 WHERE id = $3", newFailed, lockTime, userID); errExec != nil {
+		var newFailed int
+		if errExec := h.pool.QueryRow(r.Context(), `
+			UPDATE users
+			SET failed_login_attempts = COALESCE(failed_login_attempts, 0) + 1,
+			    locked_until = CASE
+			        WHEN COALESCE(failed_login_attempts, 0) + 1 >= 5 THEN NOW() + INTERVAL '15 minutes'
+			        ELSE locked_until
+			    END
+			WHERE id = $1
+			RETURNING failed_login_attempts
+		`, userID).Scan(&newFailed); errExec != nil {
 			log.Printf("[ALERTE SÉCURITÉ] Échec de mise à jour du verrouillage pour %s : %v", email, errExec)
+			newFailed = failedAttempts + 1
 		}
 
 		_ = h.logAuthEvent(r.Context(), orgID, &userID, email, role, audit.ActionAuthLoginFailed, ip, userAgent, map[string]any{
@@ -616,6 +620,26 @@ func getClientIP(r *http.Request) string {
 	}
 
 	return remoteHost
+}
+
+// VerifyAuditChain contrôle l'intégrité cryptographique SHA-256 de la piste d'audit de l'organisation (21 CFR Part 11 / GXP-03).
+func (h *AuthHandler) VerifyAuditChain(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if user == nil {
+		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
+		return
+	}
+	if h.auditService == nil {
+		writeJSONError(w, http.StatusServiceUnavailable, "Service Audit Trail indisponible")
+		return
+	}
+	res, err := h.auditService.VerifyChain(r.Context(), user.OrganizationID)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Erreur lors de la vérification de la chaîne SHA-256")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(res)
 }
 
 func writeJSONError(w http.ResponseWriter, status int, message string) {

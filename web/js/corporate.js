@@ -199,7 +199,7 @@ async function renderCorporateView(filter) {
     }
     if (!tbody || !thead) return;
 
-    if (window.innerWidth < 768 && typeof toggleMobileTree === 'function') {
+    if ((window.SanadUI ? window.SanadUI.isMobile() : window.innerWidth < 768) && typeof toggleMobileTree === 'function') {
         toggleMobileTree(false);
     }
 

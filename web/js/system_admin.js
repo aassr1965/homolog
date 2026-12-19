@@ -49,7 +49,7 @@ async function loadSystemSection(section) {
     currentSystemSection = section || 'status';
     renderSystemTree();
 
-    if (window.innerWidth < 768) {
+    if (window.SanadUI ? window.SanadUI.isMobile() : window.innerWidth < 768) {
         toggleMobileTree(false);
     }
 
@@ -188,7 +188,7 @@ function renderSystemDashboard(data) {
             document.querySelectorAll("#doc-tbody tr").forEach(row => row.classList.remove("selected"));
             tr.classList.add("selected");
             renderSystemDetailPane(r.detailKey, data);
-            if (window.innerWidth < 1400) togglePreviewPane(true);
+            if (window.SanadUI ? !window.SanadUI.isWideDesktop() : window.innerWidth < 1400) togglePreviewPane(true);
         };
 
         tr.innerHTML = `

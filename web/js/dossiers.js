@@ -794,7 +794,7 @@
             // Mise à jour visuelle instantanée de la sélection dans la barre latérale sans repeindre tout le DOM
             updateTreeSelection(id);
 
-            if (window.innerWidth < 768) {
+            if (window.SanadUI ? window.SanadUI.isMobile() : window.innerWidth < 768) {
                 toggleMobileTree(false);
             }
 
@@ -1535,11 +1535,11 @@
             document.querySelectorAll('#doc-tbody tr').forEach(tr => tr.classList.remove('selected'));
             if (typeof event !== 'undefined' && event && event.currentTarget) {
                 event.currentTarget.classList.add('selected');
-                if (window.innerWidth < 1400) togglePreviewPane(true);
+                if (window.SanadUI ? !window.SanadUI.isWideDesktop() : window.innerWidth < 1400) togglePreviewPane(true);
             } else {
                 const tr = document.querySelector(`#doc-tbody tr[data-item-id="${itemId}"]`);
                 if (tr) tr.classList.add('selected');
-                if (window.innerWidth < 1400) togglePreviewPane(true);
+                if (window.SanadUI ? !window.SanadUI.isWideDesktop() : window.innerWidth < 1400) togglePreviewPane(true);
             }
 
             if (!currentDossierDetail) return;

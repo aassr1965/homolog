@@ -376,7 +376,11 @@ func (h *ReportHandler) SealDossierReport(w http.ResponseWriter, r *http.Request
 	rep.WatermarkStatus = domain.WatermarkOfficial
 	rep.SignedByPDTID = &user.UserID
 	rep.SignedAt = &now
-	_ = h.workflowRepo.SaveGeneratedReport(r.Context(), rep)
+	if err := h.workflowRepo.SaveGeneratedReport(r.Context(), rep); err != nil {
+		log.Printf("[ERREUR] SaveGeneratedReport: %v", err)
+		writeJSONError(w, http.StatusInternalServerError, "Impossible d'enregistrer le scellement officiel du rapport")
+		return
+	}
 
 	if h.auditService != nil {
 		_, _ = h.auditService.Log(r.Context(), &audit.Entry{
@@ -387,6 +391,8 @@ func (h *ReportHandler) SealDossierReport(w http.ResponseWriter, r *http.Request
 			Action:         "REPORT_SEALED",
 			EntityType:     "generated_reports",
 			EntityID:       rep.ID.String(),
+			IPAddress:      getClientIP(r),
+			UserAgent:      r.UserAgent(),
 			Details: map[string]any{
 				"report_code": reportCode,
 				"watermark":   "OFFICIEL",

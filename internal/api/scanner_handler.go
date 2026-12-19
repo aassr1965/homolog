@@ -459,6 +459,9 @@ func (h *ScannerHandler) ProbeESCLScanner(w http.ResponseWriter, r *http.Request
 
 	client := &http.Client{
 		Timeout: 4 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
 		Transport: &http.Transport{
 			TLSClientConfig: &tls.Config{InsecureSkipVerify: cfg.ESCLSkipTLSVerify}, // #nosec G402 - scanner LAN self-signed cert
 		},
@@ -485,10 +488,18 @@ func (h *ScannerHandler) ListHotFolderFiles(w http.ResponseWriter, r *http.Reque
 		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
 		return
 	}
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("DEPLOYMENT_MODE")), "saas") {
+		writeJSONError(w, http.StatusForbidden, "Le Hot Folder serveur est désactivé en mode SaaS mutualisé")
+		return
+	}
 	cfg := h.fetchConfig(r.Context(), user.OrganizationID)
 	dir := strings.TrimSpace(cfg.HotFolderPath)
 	if dir == "" {
 		writeJSON(w, http.StatusOK, map[string]any{"configured": false, "files": []any{}})
+		return
+	}
+	if err := validateHotFolderPath(dir); err != nil {
+		writeJSONError(w, http.StatusForbidden, err.Error())
 		return
 	}
 	entries, err := os.ReadDir(dir)
@@ -555,13 +566,25 @@ func (h *ScannerHandler) FetchHotFolderFile(w http.ResponseWriter, r *http.Reque
 		writeJSONError(w, http.StatusForbidden, "Chemin Hot Folder interdit")
 		return
 	}
-	if fi, lerr := os.Lstat(fullPath); lerr != nil || fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 {
+	fi, lerr := os.Lstat(fullPath)
+	if lerr != nil || fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 {
 		writeJSONError(w, http.StatusNotFound, "Fichier introuvable ou lien symbolique interdit dans le Hot Folder")
 		return
 	}
-	data, err := os.ReadFile(fullPath)
+	const maxHotFolderFileBytes = 50 * 1024 * 1024 // 50 Mo max anti-OOM (SEC-05)
+	if fi.Size() > maxHotFolderFileBytes {
+		writeJSONError(w, http.StatusRequestEntityTooLarge, "Fichier Hot Folder trop volumineux (limite 50 Mo)")
+		return
+	}
+	fHandle, err := os.Open(fullPath)
 	if err != nil {
 		writeJSONError(w, http.StatusNotFound, "Fichier introuvable dans le Hot Folder")
+		return
+	}
+	data, err := io.ReadAll(io.LimitReader(fHandle, maxHotFolderFileBytes+1))
+	_ = fHandle.Close()
+	if err != nil || int64(len(data)) > maxHotFolderFileBytes {
+		writeJSONError(w, http.StatusRequestEntityTooLarge, "Lecture fichier Hot Folder impossible ou taille dépassée")
 		return
 	}
 	mime := "application/pdf"

@@ -100,7 +100,7 @@ async function loadAdminSection(section) {
     }
     renderAdminTree();
 
-    if (window.innerWidth < 768) {
+    if (window.SanadUI ? window.SanadUI.isMobile() : window.innerWidth < 768) {
         toggleMobileTree(false);
     }
 
@@ -233,7 +233,7 @@ function renderAdminUsersTable() {
             document.querySelectorAll("#doc-tbody tr").forEach(r => r.classList.remove("selected"));
             tr.classList.add("selected");
             renderAdminUserPreview(u);
-            if (window.innerWidth < 992) togglePreviewPane(true);
+            if (window.SanadUI ? window.SanadUI.isTabletOrBelow() : window.innerWidth < 992) togglePreviewPane(true);
         };
 
         const permsCount = (u.permissions || []).length;
@@ -556,7 +556,7 @@ function renderAdminMatrixTable() {
 
         tr.onclick = () => {
             renderRolePreview(role, permsList);
-            if (window.innerWidth < 992) togglePreviewPane(true);
+            if (window.SanadUI ? window.SanadUI.isTabletOrBelow() : window.innerWidth < 992) togglePreviewPane(true);
         };
 
         tbody.appendChild(tr);
