@@ -627,27 +627,27 @@ func (h *CopilotHandler) SaveGenerationToGED(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	taxonomy := "03_Dossiers_CTD_AMM"
+	taxonomy := "01_Affaires_Reglementaires/01_04_Dossiers_CTD_Reference"
 	docType := "DRAFT_CTD_IA"
-	dept := "Affaires Réglementaires"
+	dept := "affaires_reglementaires"
 	codePrefix := "AI-CTD-"
 	switch genType {
 	case "sop_bpf":
-		taxonomy = "02_Systeme_Qualite_SOP"
+		taxonomy = "02_Assurance_Qualite_BPF/02_01_Manuel_Qualite_Procedures"
 		docType = "SOP"
-		dept = "Assurance Qualité"
+		dept = "assurance_qualite"
 		codePrefix = "SOP-AI-"
 	case "dm_draft":
-		taxonomy = "06_Dispositifs_Medicaux"
+		taxonomy = "03_Developpement_Production/03_05_Dossiers_Techniques_DM"
 		docType = "DRAFT_DM_IA"
 		codePrefix = "AI-DM-"
 	case "coherence_audit":
-		taxonomy = "08_Inspections_Audits"
+		taxonomy = "02_Assurance_Qualite_BPF/02_03_Rapports_Audit_Inspections"
 		docType = "AUDIT_IA"
-		dept = "Assurance Qualité"
+		dept = "assurance_qualite"
 		codePrefix = "AUD-AI-"
 	case "translation_fr_ar":
-		taxonomy = "03_Dossiers_CTD_AMM"
+		taxonomy = "01_Affaires_Reglementaires/01_05_Notices_Articles_Conditionnement"
 		docType = "TRADUCTION_FR_AR"
 		codePrefix = "TR-AI-"
 	}

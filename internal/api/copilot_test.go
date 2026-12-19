@@ -33,16 +33,36 @@ func TestCopilotJalon31EndToEnd(t *testing.T) {
 	}
 	defer db.Close()
 
-	// Créer une organisation dédiée et deux utilisateurs (PDT et Maker)
+	// Créer un compte SaaS, un abonnement (ai_assistant_enabled=false) et une organisation dédiée
+	acctID := uuid.New()
 	orgID := uuid.New()
 	pdtID := uuid.New()
 	makerID := uuid.New()
-	if _, err := db.Pool.Exec(ctx, `INSERT INTO organizations (id, name, type) VALUES ($1, $2, 'laboratoire_fabricant')`, orgID, "Labo Copilote Test "+orgID.String()[:6]); err != nil {
-		t.Fatalf("création org: %v", err)
+	slug := "labo-copilot-" + orgID.String()[:8]
+	if _, err := db.Pool.Exec(ctx, `
+		INSERT INTO saas_accounts (id, group_name, contract_ref, billing_email, plan_code, status)
+		VALUES ($1, 'Groupe Copilote Test', $2, $3, 'core_rim', 'active')
+	`, acctID, "CTR-AI-"+orgID.String()[:6], "billing-"+orgID.String()[:6]+"@test.dz"); err != nil {
+		t.Fatalf("création saas_account: %v", err)
 	}
 	defer func() {
 		_, _ = db.Pool.Exec(ctx, `DELETE FROM organizations WHERE id = $1`, orgID)
+		_, _ = db.Pool.Exec(ctx, `DELETE FROM saas_accounts WHERE id = $1`, acctID)
 	}()
+
+	if _, err := db.Pool.Exec(ctx, `
+		INSERT INTO subscriptions (saas_account_id, plan_code, status, eqms_enabled, ai_assistant_enabled, fts_enabled, expires_at)
+		VALUES ($1, 'core_rim', 'active', true, false, true, NOW() + INTERVAL '1 year')
+	`, acctID); err != nil {
+		t.Fatalf("création subscription: %v", err)
+	}
+
+	if _, err := db.Pool.Exec(ctx, `
+		INSERT INTO organizations (id, slug, legal_name, miph_license_number, technical_director_name, saas_account_id)
+		VALUES ($1, $2, 'Labo Copilote IA Test', 'MIPH-AI-2026', 'Dr. PDT Copilote', $3)
+	`, orgID, slug, acctID); err != nil {
+		t.Fatalf("création org: %v", err)
+	}
 
 	passHash, _ := auth.HashPassword("TestCopilot2026!", nil)
 	_, err = db.Pool.Exec(ctx, `
@@ -92,29 +112,14 @@ func TestCopilotJalon31EndToEnd(t *testing.T) {
 	}
 
 	// 1. Gating commercial : lorsque ai_assistant_enabled = false, HTTP 403 obligatoire
-	acctID := uuid.New()
-	_, err = db.Pool.Exec(ctx, `
-		INSERT INTO saas_accounts (id, company_name, billing_email)
-		VALUES ($1, 'Compte Copilote Test', $2)
-	`, acctID, "billing-"+orgID.String()[:6]+"@test.dz")
-	if err == nil {
-		defer func() { _, _ = db.Pool.Exec(ctx, `DELETE FROM saas_accounts WHERE id = $1`, acctID) }()
-		_, _ = db.Pool.Exec(ctx, `
-			INSERT INTO saas_subscriptions (account_id, plan_code, status, eqms_enabled, ai_assistant_enabled, fts_enabled)
-			VALUES ($1, 'pro', 'active', true, false, true)
-		`, acctID)
-		_, _ = db.Pool.Exec(ctx, `
-			INSERT INTO saas_account_units (account_id, organization_id, unit_name)
-			VALUES ($1, $2, 'Unité Test')
-		`, acctID, orgID)
+	rrBlocked := doReq(http.MethodGet, "/api/v1/copilot/settings", nil, pdtUser)
+	if rrBlocked.Code != http.StatusForbidden {
+		t.Fatalf("attendu HTTP 403 quand ai_assistant_enabled=false, obtenu %d (%s)", rrBlocked.Code, rrBlocked.Body.String())
+	}
 
-		rrBlocked := doReq(http.MethodGet, "/api/v1/copilot/settings", nil, pdtUser)
-		if rrBlocked.Code != http.StatusForbidden {
-			t.Fatalf("attendu HTTP 403 quand ai_assistant_enabled=false, obtenu %d (%s)", rrBlocked.Code, rrBlocked.Body.String())
-		}
-
-		// Activer l'option commerciale Copilote IA
-		_, _ = db.Pool.Exec(ctx, `UPDATE saas_subscriptions SET ai_assistant_enabled = true WHERE account_id = $1`, acctID)
+	// Activer l'option commerciale Copilote IA
+	if _, err := db.Pool.Exec(ctx, `UPDATE subscriptions SET ai_assistant_enabled = true WHERE saas_account_id = $1`, acctID); err != nil {
+		t.Fatalf("activation ai_assistant_enabled: %v", err)
 	}
 
 	// 2. Gouvernance Souveraineté : Maker interdit (403), PDT autorisé (200)
