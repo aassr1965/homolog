@@ -350,6 +350,7 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 		"ai_assistant_enabled":  true,
 		"fts_enabled":           true,
 		"multi_unit_dt_enabled": false,
+		"stock_enabled":         false,
 	}
 	subStatus := "active"
 	daysRemaining := 365
@@ -362,6 +363,7 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 			features["ai_assistant_enabled"] = f.AIAssistantEnabled
 			features["fts_enabled"] = f.FTSEnabled
 			features["multi_unit_dt_enabled"] = f.MultiUnitDTEnabled
+			features["stock_enabled"] = f.StockEnabled
 			if sub != nil {
 				daysRemaining = sub.DaysRemaining
 			}

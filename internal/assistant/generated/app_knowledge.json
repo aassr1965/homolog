@@ -783,6 +783,17 @@
       "content": "Procédure pas-à-pas « Consultation Hors-Ligne des Textes Officiels JORADP (A4 Mono-Colonne) \u0026 Notes ANPP 2026 » (OQ-WATCH-03).\nÉtapes :\n1. Ouvrir `📋 Dossiers CTD` → `⚙️ Dossier ▾` → `📜 Veille Juridique (JORADP)` (ou `🌐 SaaS Éditeur` → `📚 Base Juridique \u0026 Veille`).\n2. Repérer les textes JORADP majeurs (**Décrets 24-112, 24-196, 20-325, 21-82**, **Loi 25-11**, **Arrêtés 26/12/2020 Pré-soumission \u0026 CEIM**, **14/02/2021 Importation**, **10/05/2021 Renouvellement DE \u0026 DM**, **3 \u0026 4/10/2021 Variations \u0026 Bioéquivalence**, **4 Arrêtés Agréments 2025/2026**) ainsi que les **Notes ANPP 2026** (`28, 29, 30, 31, 36, 37, 39, 42, 43, 44, 60, 62, 63-2026` et `13/MIPP/2026`).\n3. Cliquer sur le bouton `📄 PDF` sur chacune de ces fiches et interroger **`🤖 Sanad Assistant`** sur la *Note 44-2026 (situation fiscale)* ou *Note 60-2026 (transferts analytiques)*."
     },
     {
+      "key": "app:oq:oq-wms-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Option Commerciale « Sanad WMS/ERP » — Socle SQL, Gating `stock_enabled`, 69 Wilayas \u0026 6 Zones Types BPF (Jalon 3.8.1) (OQ-WMS-01)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "super_admin",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Option Commerciale « Sanad WMS/ERP » — Socle SQL, Gating `stock_enabled`, 69 Wilayas \u0026 6 Zones Types BPF (Jalon 3.8.1) » (OQ-WMS-01).\nÉtapes :\n1. Sur un tenant avec `stock_enabled = false` (`ENABLE_STOCK_MODULE` désactivé), appeler [appel API interne] : vérifier le rejet strict **`HTTP 403 Forbidden`**.\n2. Activer l'option `stock_enabled = true` (Super-Admin ou `ENABLE_STOCK_MODULE=true`), vérifier [appel API interne] (**69 wilayas** `01` à `69` FR/AR) et exécuter [appel API interne] : vérifier la création idempotente de l'entrepôt principal et des **6 zones types BPF** (`15–25°C`, `2–8°C`, `Quarantaine`, `Rejets`, `Échantillothèque CQ`, `Coffre Psychotropes`).\n3. Créer un article `MP_API` psychotrope ([appel API interne]) : vérifier l'activation automatique de `requires_sscc = true`, le stockage exact du CUMP et le masquage strict de `cump_dzd` pour les rôles tiers externes (`consultant_externe`, `auditeur_inspecteur`)."
+    },
+    {
       "key": "app:oq:pq-conf-01",
       "source_type": "app_procedure_oq",
       "title": "Procédure pas-à-pas : Vérification de l'occultation des données confidentielles pour le profil Consultant Externe (Black-Box). (PQ-CONF-01)",

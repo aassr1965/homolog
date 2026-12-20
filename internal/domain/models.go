@@ -21,6 +21,8 @@ const (
 	RoleConsultantExterne        UserRole = "consultant_externe"
 	RoleAuditeurInspecteur       UserRole = "auditeur_inspecteur"
 	RolePartenaireFournisseurAPI UserRole = "partenaire_fournisseur_api"
+	RoleMagasinierGMP            UserRole = "magasinier_gmp"
+	RoleAnalysteCQ               UserRole = "analyste_cq"
 
 	// Alias de compatibilité
 	RoleContributeurTechnique UserRole = "contributeur_technique"

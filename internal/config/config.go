@@ -21,6 +21,7 @@ type Config struct {
 	Environment          string // "development", "staging", "production"
 	EnableDevSwitcher    bool   // Guard for development role switcher (disabled in production)
 	EnablePitchDeck      bool   // Guard for commercial pitch deck presentation (disabled in production)
+	EnableStockModule    bool   // Option commerciale Sanad WMS/ERP Pharmaceutique GxP (ENABLE_STOCK_MODULE=true)
 	EnablePortal         *bool  // Optional explicit override for public showcase portal at "/" (ENABLE_PORTAL=true|false)
 	CookieSecure         bool   // Enforce Secure attribute on session cookies
 	DeploymentMode       DeploymentMode
@@ -103,6 +104,7 @@ func Load() *Config {
 		Environment:          env,
 		EnableDevSwitcher:    enableDevSwitch,
 		EnablePitchDeck:      enablePitch,
+		EnableStockModule:    strings.EqualFold(getEnv("ENABLE_STOCK_MODULE", "false"), "true"),
 		EnablePortal:         enablePortal,
 		CookieSecure:         cookieSecure,
 		DeploymentMode:       mode,
