@@ -161,6 +161,11 @@ var PermissionLabels = map[domain.Permission]string{
 	domain.PermDocArchive:      "Archivage des documents",
 	domain.PermExportPackage:   "Export des paquets (ZIP CTD, archives)",
 	domain.PermAuditView:       "Consultation de l'Audit Trail",
+	domain.PermStockView:       "Consultation des stocks pharmaceutiques, lots, entrepôts, chaîne du froid et eBMR (Sanad WMS/ERP)",
+	domain.PermStockOperate:    "Opérations de stock BPF : réceptions en quarantaine, rangement, allocations FEFO et retours",
+	domain.PermStockCQ:         "Contrôle Qualité stock : prélèvements √n+1, saisie analytique et préparation des CoA",
+	domain.PermStockDispense:   "Atelier Fabrication eBMR : nomenclatures BOM, vide de ligne, pesée corrigée et clôture OF",
+	domain.PermStockReleasePDT: "Visa légal 21 CFR Part 11 PDT : libération CQ/CoA, levée d'excursion T°C et mouvements psychotropes (Décret 19-379)",
 }
 
 var (

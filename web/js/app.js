@@ -624,6 +624,14 @@ window.escapeHTML = escapeHtml;
                 if (typeof initEQMSDashboard === 'function') {
                     initEQMSDashboard();
                 }
+            } else if (domain === 'stock') {
+                document.getElementById("bc-root").innerText = "SANAD_WMS_ERP";
+                document.getElementById("bc-sec").innerText = "Stocks_FEFO_eBMR";
+                document.getElementById("bc-prod").innerText = "Décret_19-379_BPF";
+                document.getElementById("bc-mod").innerText = "21 CFR Part 11";
+                if (typeof initStockDashboard === 'function') {
+                    initStockDashboard();
+                }
             } else if (domain === 'ged') {
                 document.getElementById("bc-root").innerText = "COFFRE-FORT";
                 document.getElementById("bc-sec").innerText = "GED_BPF";

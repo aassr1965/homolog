@@ -816,6 +816,17 @@
       "content": "Procédure pas-à-pas « Contrôle Qualité ($\\sqrt{n}+1$, CoA 21 CFR Part 11) \u0026 Atelier eBMR (BOM, Vide de Ligne, Centrale de Pesée \u0026 Généalogie) (Jalon 3.8.3) » (OQ-WMS-03).\nÉtapes :\n1. Sur un lot MP en quarantaine composé de `9` fûts SSCC, créer un prélèvement CQ ([appel API interne]) : vérifier le calcul automatique **`ceil(sqrt(9)) + 1 = 4`** fûts à prélever et la déduction immédiate vers la zone Échantillothèque CQ (`PRELEVEMENT_CQ`).\n2. En `analyste_cq`, enregistrer les résultats analytiques ([appel API interne]) avec titre `95%` et humidité `5%`, puis tenter la libération avec le même compte : vérifier le rejet strict **`HTTP 403`** (SoD).\n3. En Pharmacien DT (`STOCK_RELEASE_PDT`), libérer le lot avec signature 21 CFR Part 11 ([appel API interne]) : vérifier la génération du CoA numéroté et scellé `SHA-256` ([appel API interne]) et le passage du lot à `LIBERE`.\n4. Créer une BOM versionnée avec correction de charge active ([appel API interne]) et un Ordre de Fabrication ([appel API interne]), puis tenter une pesée avant Vide de Ligne : vérifier le blocage **`HTTP 412`**.\n5. Signer la checklist de Vide de Ligne ([appel API interne]), tenter une pesée hors tolérance (`HTTP 422`), puis enregistrer la pesée corrigée (`11.0803 kg` pour `10 kg` théorique) et clôturer l'OF ([appel API interne]) : vérifier la création du lot Produit Fini en **`QUARANTAINE`**, le calcul exact du rendement/coût de revient et l'arbre de généalogie ([appel API interne])."
     },
     {
+      "key": "app:oq:oq-wms-04",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Intégrations SANAD (DCE, Rappel 24h \u0026 Mock Recall, MIPH), Étiquettes Zebra `.zpl`, États FR/AR \u0026 UI 3 Volets Mobile-First (Jalon 3.8.4) (OQ-WMS-04)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "super_admin",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Intégrations SANAD (DCE, Rappel 24h \u0026 Mock Recall, MIPH), Étiquettes Zebra `.zpl`, États FR/AR \u0026 UI 3 Volets Mobile-First (Jalon 3.8.4) » (OQ-WMS-04).\nÉtapes :\n1. Dans la Console Super-Admin, cocher `Sanad WMS/ERP (Stocks \u0026 eBMR)` (`stock_enabled = true`) et vérifier l'apparition du bouton `🏭 Stocks \u0026 eBMR` dans la barre d'outils desktop et mobile (masqué si `stock_enabled = false`).\n2. Synchroniser un dossier `import_lot_releases` signé PDT via [appel API interne] : vérifier l'entrée directe du lot au statut `LIBERE` avec recalcul CUMP.\n3. Générer l'étiquette Zebra ZPL II ([appel API interne]) : vérifier la présence des commandes `^XA`/`^XZ`, du statut BPF et du DataMatrix GS1.\n4. Lancer une Simulation de Rappel ([appel API interne]) puis un gel réel depuis `lot_recalls` ([appel API interne]) : vérifier le chronométrage `\u003c 24h`, la traversée complète de `lot_genealogy` et le passage immédiat des lots en **`BLOQUE_RAPPEL`**.\n5. Ouvrir les états FR/AR `ES-WMS-01`, `ES-WMS-02`, `EI-WMS-01`, `EI-WMS-03` dans la modale d'aperçu imprimable et exporter [appel API interne] : vérifier l'absence totale de mention TAP, la protection anti-injection CSV et le rejet **`HTTP 403`** pour les rôles tiers externes (`consultant_externe`).\n6. Vérifier l'interface 3 volets `web/js/stock.js` en viewport `360px` / `390px` : zéro débordement horizontal, zéro boîte native (`alert`/`confirm`/`prompt`), modale `#modal-stock-form` déplaçable et redimensionnable."
+    },
+    {
       "key": "app:oq:pq-conf-01",
       "source_type": "app_procedure_oq",
       "title": "Procédure pas-à-pas : Vérification de l'occultation des données confidentielles pour le profil Consultant Externe (Black-Box). (PQ-CONF-01)",
@@ -1066,7 +1077,7 @@
       "domain_module": "",
       "visibility_scope": "all",
       "required_permissions": [],
-      "content": "Permissions (habilitations) qui conditionnent l'affichage des modules et des boutons :\n- AUDIT_VIEW : Consultation de l'Audit Trail.\n- DOC_APPROVE_PDT : Approbation et signature électronique du Pharmacien Directeur Technique (PDT).\n- DOC_ARCHIVE : Archivage des documents.\n- DOC_CHECK_REVIEW : Revue et vérification qualité (rôle Checker).\n- DOC_DRAFT_MAKER : Rédaction et dépôt de pièces (rôle Maker).\n- DOC_LOCK_CHECKOUT : Verrouillage en édition (Check-out / Check-in).\n- DOC_READ : Lecture des documents de la GED.\n- DOSSIER_CREATE : Création de dossiers réglementaires.\n- DOSSIER_VIEW : Consultation des dossiers réglementaires.\n- EXPORT_PACKAGE : Export des paquets (ZIP CTD, archives).\n- REF_EDIT : Modification du référentiel pharmaceutique.\n- REF_VIEW : Consultation du référentiel pharmaceutique (établissements, sites, produits, pharmacovigilance).\n- SYS_MAINT : Maintenance système (cockpit infrastructure, sauvegardes, sécurité serveur).\n- USER_MANAGE : Gestion des utilisateurs et des rôles du laboratoire.\nUn bouton absent ou grisé signifie en général que votre rôle ne possède pas la permission correspondante, ou que le workflow impose une étape préalable."
+      "content": "Permissions (habilitations) qui conditionnent l'affichage des modules et des boutons :\n- AUDIT_VIEW : Consultation de l'Audit Trail.\n- DOC_APPROVE_PDT : Approbation et signature électronique du Pharmacien Directeur Technique (PDT).\n- DOC_ARCHIVE : Archivage des documents.\n- DOC_CHECK_REVIEW : Revue et vérification qualité (rôle Checker).\n- DOC_DRAFT_MAKER : Rédaction et dépôt de pièces (rôle Maker).\n- DOC_LOCK_CHECKOUT : Verrouillage en édition (Check-out / Check-in).\n- DOC_READ : Lecture des documents de la GED.\n- DOSSIER_CREATE : Création de dossiers réglementaires.\n- DOSSIER_VIEW : Consultation des dossiers réglementaires.\n- EXPORT_PACKAGE : Export des paquets (ZIP CTD, archives).\n- REF_EDIT : Modification du référentiel pharmaceutique.\n- REF_VIEW : Consultation du référentiel pharmaceutique (établissements, sites, produits, pharmacovigilance).\n- STOCK_CQ : Contrôle Qualité stock : prélèvements √n+1, saisie analytique et préparation des CoA.\n- STOCK_DISPENSE : Atelier Fabrication eBMR : nomenclatures BOM, vide de ligne, pesée corrigée et clôture OF.\n- STOCK_OPERATE : Opérations de stock BPF : réceptions en quarantaine, rangement, allocations FEFO et retours.\n- STOCK_RELEASE_PDT : Visa légal 21 CFR Part 11 PDT : libération CQ/CoA, levée d'excursion T°C et mouvements psychotropes (Décret 19-379).\n- STOCK_VIEW : Consultation des stocks pharmaceutiques, lots, entrepôts, chaîne du froid et eBMR (Sanad WMS/ERP).\n- SYS_MAINT : Maintenance système (cockpit infrastructure, sauvegardes, sécurité serveur).\n- USER_MANAGE : Gestion des utilisateurs et des rôles du laboratoire.\nUn bouton absent ou grisé signifie en général que votre rôle ne possède pas la permission correspondante, ou que le workflow impose une étape préalable."
     },
     {
       "key": "app:rule:procedure_types",
@@ -1224,7 +1235,7 @@
       "domain_module": "",
       "visibility_scope": "all",
       "required_permissions": [],
-      "content": "Navigation SANAD PHARMA — la barre latérale gauche (ou la barre de navigation basse sur mobile) regroupe les modules suivants. Un module n'apparaît que si votre profil possède l'habilitation correspondante :\n- 🏢 Référentiel : Référentiel Pharmaceutique (MIPH, Sites, Produits).\n- 🏛️ Corporate : Module Sanad Corporate — Agréments MIPH \u0026 Passerelle Tabadol (Décret 21-82).\n- 📋 Dossiers CTD : Dossiers d'Enregistrement ANPP (Modules CTD 1 à 5).\n- ⏱️ Compléments : Studio de Compléments ANPP \u0026 Compte à Rebours Légal.\n- 🔄 Variations : Variations \u0026 Modifications Post-AMM (LD-DEPP07/V01).\n- 💉 Dispositifs DM : Homologation Dispositifs Médicaux (Décret 20-324 \u0026 Arrêté 10/05/2021).\n- 🩺 Vigilance PV : Pharmacovigilance Complète BPPV v2.0 (Arrêté 10/09/2025 · CNPM).\n- ✅ Sanad eQMS : Sanad eQMS — Déviations, CAPA VOE, Change Control BPF, Audits \u0026 Formations SOP (Décret 22-247).\n- 📁 GED BPF : GED BPF \u0026 Assurance Qualité (01_ à 05_).\n- ⚙️ Admin Lab : Console Dédiée Administration Labo, Paramètres \u0026 RBAC.\n- ⚖️ Parapheur DT : Cockpit de Supervision \u0026 Parapheur Électronique Pharmacien DT (21 CFR Part 11)."
+      "content": "Navigation SANAD PHARMA — la barre latérale gauche (ou la barre de navigation basse sur mobile) regroupe les modules suivants. Un module n'apparaît que si votre profil possède l'habilitation correspondante :\n- 🏢 Référentiel : Référentiel Pharmaceutique (MIPH, Sites, Produits).\n- 🏛️ Corporate : Module Sanad Corporate — Agréments MIPH \u0026 Passerelle Tabadol (Décret 21-82).\n- 📋 Dossiers CTD : Dossiers d'Enregistrement ANPP (Modules CTD 1 à 5).\n- ⏱️ Compléments : Studio de Compléments ANPP \u0026 Compte à Rebours Légal.\n- 🔄 Variations : Variations \u0026 Modifications Post-AMM (LD-DEPP07/V01).\n- 💉 Dispositifs DM : Homologation Dispositifs Médicaux (Décret 20-324 \u0026 Arrêté 10/05/2021).\n- 🩺 Vigilance PV : Pharmacovigilance Complète BPPV v2.0 (Arrêté 10/09/2025 · CNPM).\n- ✅ Sanad eQMS : Sanad eQMS — Déviations, CAPA VOE, Change Control BPF, Audits \u0026 Formations SOP (Décret 22-247).\n- 🏭 Stocks \u0026 eBMR : Sanad WMS/ERP Pharmaceutique GxP — Stocks, FEFO, Psychotropes 19-379, CQ \u0026 eBMR.\n- 📁 GED BPF : GED BPF \u0026 Assurance Qualité (01_ à 05_).\n- ⚙️ Admin Lab : Console Dédiée Administration Labo, Paramètres \u0026 RBAC.\n- ⚖️ Parapheur DT : Cockpit de Supervision \u0026 Parapheur Électronique Pharmacien DT (21 CFR Part 11)."
     },
     {
       "key": "app:ui:parapheur",
@@ -1264,6 +1275,19 @@
         "REF_VIEW"
       ],
       "content": "Module « Référentiel » 🏢 du menu latéral.\nRôle de l'écran : Référentiel Pharmaceutique (MIPH, Sites, Produits).\nAccès : visible uniquement si votre profil possède la permission REF_VIEW (Consultation du référentiel pharmaceutique (établissements, sites, produits, pharmacovigilance)).\nSi ce module n'apparaît pas dans votre menu, votre rôle ne possède pas cette habilitation : demandez à l'Administrateur Laboratoire de contrôler votre rôle ou vos délégations (Admin Lab)."
+    },
+    {
+      "key": "app:ui:stock",
+      "source_type": "app_ui_catalog",
+      "title": "Écran « Stocks \u0026 eBMR » — où le trouver et qui y a accès",
+      "legal_reference": "Guide SANAD — Catalogue des écrans",
+      "section_label": "Navigation \u0026 Écrans",
+      "domain_module": "stock",
+      "visibility_scope": "all",
+      "required_permissions": [
+        "STOCK_VIEW"
+      ],
+      "content": "Module « Stocks \u0026 eBMR » 🏭 du menu latéral.\nRôle de l'écran : Sanad WMS/ERP Pharmaceutique GxP — Stocks, FEFO, Psychotropes 19-379, CQ \u0026 eBMR.\nAccès : visible uniquement si votre profil possède la permission STOCK_VIEW (Consultation des stocks pharmaceutiques, lots, entrepôts, chaîne du froid et eBMR (Sanad WMS/ERP)).\nSi ce module n'apparaît pas dans votre menu, votre rôle ne possède pas cette habilitation : demandez à l'Administrateur Laboratoire de contrôler votre rôle ou vos délégations (Admin Lab)."
     },
     {
       "key": "app:ui:super-admin",
