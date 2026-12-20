@@ -432,6 +432,10 @@
                 <span class="act-icon">✅</span>
                 <span class="act-label" id="lbl-act-eqms">Sanad eQMS</span>
             </button>
+            <button class="act-btn" id="act-stock" data-perm="STOCK_VIEW" onclick="switchDomainModule('stock')" title="Sanad WMS/ERP Pharmaceutique GxP — Stocks, FEFO, Psychotropes 19-379, CQ &amp; eBMR" style="display:none;">
+                <span class="act-icon">🏭</span>
+                <span class="act-label" id="lbl-act-stock">Stocks &amp; eBMR</span>
+            </button>
             <button class="act-btn" id="act-ged" data-perm="DOC_READ" onclick="switchDomainModule('ged')" title="GED BPF & Assurance Qualité (01_ à 05_)">
                 <span class="act-icon">📁</span>
                 <span class="act-label" id="lbl-act-ged">GED BPF</span>
@@ -473,6 +477,7 @@
                 <button class="mob-dom-btn" id="mob-act-variations" data-perm="DOSSIER_VIEW" onclick="switchDomainModule('variations')" title="Variations Post-AMM">🔄 Variations</button>
                 <button class="mob-dom-btn" id="mob-act-dm" data-perm="DOSSIER_VIEW" onclick="switchDomainModule('dm')" title="Dispositifs Médicaux">💉 DM</button>
                 <button class="mob-dom-btn" id="mob-act-eqms" data-perm="REF_VIEW" onclick="switchDomainModule('eqms')" title="Sanad eQMS (BPF)">✅ eQMS</button>
+                <button class="mob-dom-btn" id="mob-act-stock" data-perm="STOCK_VIEW" onclick="switchDomainModule('stock')" title="Sanad WMS/ERP Stocks &amp; eBMR" style="display:none;">🏭 Stocks</button>
                 <button class="mob-dom-btn" id="mob-act-ged" data-perm="DOC_READ" onclick="switchDomainModule('ged')" title="GED BPF">📁 GED</button>
                 <button class="mob-dom-btn" id="mob-act-admin" data-perm-any="USER_MANAGE, DOC_APPROVE_PDT" onclick="switchDomainModule('admin')" title="Administration Labo">⚙️ Admin</button>
                 <button class="mob-dom-btn" id="mob-act-sys" data-perm="SYS_MAINT" onclick="switchDomainModule('sys')" title="Cockpit IT" style="display:none;">🖥️ IT</button>
@@ -605,6 +610,10 @@
         <button class="mob-nav-btn" id="mobnav-eqms" data-perm="REF_VIEW" onclick="switchDomainModule('eqms')" title="Sanad eQMS (BPF)">
             <span class="mob-nav-icon">✅</span>
             <span class="mob-nav-label">eQMS</span>
+        </button>
+        <button class="mob-nav-btn" id="mobnav-stock" data-perm="STOCK_VIEW" onclick="switchDomainModule('stock')" title="Sanad WMS/ERP Stocks &amp; eBMR" style="display:none;">
+            <span class="mob-nav-icon">🏭</span>
+            <span class="mob-nav-label">Stocks</span>
         </button>
         <button class="mob-nav-btn" id="mobnav-ged" data-perm="DOC_READ" onclick="switchDomainModule('ged')" title="GED BPF">
             <span class="mob-nav-icon">📁</span>
@@ -5786,7 +5795,19 @@
     <script src="/js/extranet_asmf.js?v=2026.12.17.1"></script>
     <script src="/js/inspection_room.js?v=2026.12.19.1"></script>
     <script src="/js/reg_packages.js?v=2026.12.17.1"></script>
+    <!-- Modal Jalon 3.8 : Formulaire Unifié Sanad WMS/ERP (Déplaçable & Redimensionnable) -->
+    <div class="modal-overlay" id="modal-stock-form" onclick="if(event.target === this) closeModal('modal-stock-form')">
+        <div class="modal" style="max-width:700px; width:94%; max-height:88dvh; display:flex; flex-direction:column;">
+            <div class="modal-header">
+                <span id="stock-form-title" style="font-weight:800;">🏭 Sanad WMS/ERP</span>
+                <button class="close-btn" onclick="closeModal('modal-stock-form')">✕</button>
+            </div>
+            <div class="modal-body" id="stock-form-body" style="padding:16px; overflow-y:auto;"></div>
+        </div>
+    </div>
+
     <script src="/js/eqms.js?v=2026.12.19.6"></script>
+    <script src="/js/stock.js?v=2026.12.20.1"></script>
     <script src="/js/copilot.js?v=2026.12.19.2"></script>
     <script src="/js/assistant.js?v=2026.12.15.4"></script>
 </body>

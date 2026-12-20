@@ -281,6 +281,7 @@ function inspectSuperAdminAccount(idx) {
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 <span class="btn-pill" style="font-size:10px;">eQMS: ${sub.eqms_enabled ? '✅' : '🔒'}</span>
+                <span class="btn-pill" style="font-size:10px;">WMS/ERP: ${sub.stock_enabled ? '✅' : '🔒'}</span>
                 <span class="btn-pill" style="font-size:10px;">IA: ${sub.ai_assistant_enabled ? '✅' : '🔒'}</span>
                 <span class="btn-pill" style="font-size:10px;">FTS FR/AR: ${sub.fts_enabled ? '✅' : '🔒'}</span>
                 <span class="btn-pill" style="font-size:10px;">DT Groupe: ${sub.multi_unit_dt_enabled ? '✅' : '🔒'}</span>
@@ -1037,6 +1038,7 @@ function openEditSubscriptionModal(idx) {
                 <label><input id="sa-sub-ai" type="checkbox" ${sub.ai_assistant_enabled ? 'checked' : ''}> Assistant IA</label>
                 <label><input id="sa-sub-fts" type="checkbox" ${sub.fts_enabled ? 'checked' : ''}> Recherche FTS FR/AR</label>
                 <label><input id="sa-sub-dt" type="checkbox" ${sub.multi_unit_dt_enabled ? 'checked' : ''}> Accès DT Groupe</label>
+                <label><input id="sa-sub-stock" type="checkbox" ${sub.stock_enabled ? 'checked' : ''}> Sanad WMS/ERP (Stocks &amp; eBMR)</label>
             </div>
         </div>`,
         `<button class="btn-pill" onclick="closeModal('modal-sa-edit-sub')">Annuler</button>
@@ -1060,7 +1062,8 @@ async function submitEditSubscriptionSA(accountId, cycle, storageQuota) {
             eqms_enabled: !!document.getElementById('sa-sub-eqms').checked,
             ai_assistant_enabled: !!document.getElementById('sa-sub-ai').checked,
             fts_enabled: !!document.getElementById('sa-sub-fts').checked,
-            multi_unit_dt_enabled: !!document.getElementById('sa-sub-dt').checked
+            multi_unit_dt_enabled: !!document.getElementById('sa-sub-dt').checked,
+            stock_enabled: !!document.getElementById('sa-sub-stock')?.checked
         })
     });
     if (res.ok) {

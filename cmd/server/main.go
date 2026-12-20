@@ -986,6 +986,14 @@ func main() {
 				protected.With(stockFlag, api.RequirePermission(auditService, domain.PermStockDispense)).Post("/api/v1/stock/production-orders/{id}/weigh", stockHandler.RecordWeighing)
 				protected.With(stockFlag, api.RequireAnyPermission(auditService, domain.PermStockDispense, domain.PermStockReleasePDT)).Post("/api/v1/stock/production-orders/{id}/complete", stockHandler.CompleteProductionOrder)
 				protected.With(stockFlag, api.RequirePermission(auditService, domain.PermStockView)).Get("/api/v1/stock/lots/{id}/genealogy", stockHandler.GetLotGenealogy)
+				// Lot 3.8.4 : Intégrations DCE / Rappel 24h / Mock Recall / MIPH, Étiquettes Zebra .zpl & États FR/AR
+				protected.With(stockFlag, api.RequireAnyPermission(auditService, domain.PermStockReleasePDT, domain.PermStockOperate, domain.PermUserManage)).Post("/api/v1/stock/integrations/dce-release", stockHandler.SyncDCELotRelease)
+				protected.With(stockFlag, api.RequireAnyPermission(auditService, domain.PermStockReleasePDT, domain.PermStockCQ, domain.PermUserManage)).Post("/api/v1/stock/integrations/recall-freeze", stockHandler.FreezeRecallLots)
+				protected.With(stockFlag, api.RequirePermission(auditService, domain.PermStockView)).Post("/api/v1/stock/mock-recall", stockHandler.RunMockRecall)
+				protected.With(stockFlag, api.RequirePermission(auditService, domain.PermStockView)).Get("/api/v1/stock/reports/miph-summary", stockHandler.GetMIPHConsumptionSummary)
+				protected.With(stockFlag, api.RequirePermission(auditService, domain.PermStockView)).Get("/api/v1/stock/lots/{id}/label.zpl", stockHandler.GenerateLotZPLLabel)
+				protected.With(stockFlag, api.RequirePermission(auditService, domain.PermStockView)).Get("/api/v1/stock/reports/valuation.csv", stockHandler.ExportStockValuationCSV)
+				protected.With(stockFlag, api.RequirePermission(auditService, domain.PermStockView)).Get("/api/v1/stock/reports/html/{type}", stockHandler.RenderStockReportHTML)
 			}
 
 			// Console Super-Admin Éditeur, Facturation DZD & DT Groupe (Jalon 2.9)
