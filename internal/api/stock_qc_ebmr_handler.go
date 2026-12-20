@@ -492,7 +492,7 @@ func (h *StockHandler) GetCoA(w http.ResponseWriter, r *http.Request) {
 		SELECT s.sample_code, s.status, s.cq_conclusion, s.cq_notes, s.coa_number, s.coa_sha256,
 		       s.total_containers, s.containers_to_sample, s.sample_qty, s.unit_of_measure,
 		       s.analytical_results, s.sampled_at, s.analyzed_at, s.released_at,
-		       l.lot_number, l.potency_pct, l.moisture_pct,
+		       l.lot_number, COALESCE(l.potency_pct, 100.0), COALESCE(l.moisture_pct, 0.0),
 		       i.item_code, i.name_fr, COALESCE(i.name_ar,''),
 		       COALESCE(TRIM(COALESCE(ua.first_name,'') || ' ' || COALESCE(ua.last_name,'')), ''),
 		       COALESCE(TRIM(COALESCE(ur.first_name,'') || ' ' || COALESCE(ur.last_name,'')), '')
@@ -1124,7 +1124,7 @@ func (h *StockHandler) RecordWeighing(w http.ResponseWriter, r *http.Request) {
 	)
 	err = tx.QueryRow(r.Context(), `
 		SELECT item_id, lot_number, status, quantity_on_hand, quantity_reserved,
-		       unit_cost_dzd, potency_pct, moisture_pct, location_id
+		       unit_cost_dzd, COALESCE(potency_pct, 100.0), COALESCE(moisture_pct, 0.0), location_id
 		FROM stock_lots
 		WHERE id = $1 AND organization_id = $2
 		FOR UPDATE
