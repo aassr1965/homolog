@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/google/uuid"
@@ -52,12 +53,34 @@ func (r *DBEnvelopeKeyResolver) MasterKeyFingerprint() string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// SplitCurrentMasterKey2Of3 génère 3 parts Shamir (seuil 2-sur-3) de la Master Key active.
+// SplitCurrentMasterKey2Of3 génère 3 parts (seuil 2-sur-3) de la Master Key active (rétrocompatibilité).
 func (r *DBEnvelopeKeyResolver) SplitCurrentMasterKey2Of3() ([]string, error) {
-	return SplitMasterKey2Of3(r.masterKey)
+	bundle, err := SplitMasterKeyVSS2Of3(r.masterKey)
+	if err != nil {
+		return nil, err
+	}
+	return bundle.Shares, nil
 }
 
-// VerifyShamirShares2Of3 vérifie si deux parts Shamir reconstruisent exactement la Master Key active.
+// SplitCurrentMasterKeyVSS2Of3 génère 3 parts vérifiables (Feldman VSS P-384) et leurs engagements publics (C0, C1).
+func (r *DBEnvelopeKeyResolver) SplitCurrentMasterKeyVSS2Of3() (*VSSSplitBundle, error) {
+	return SplitMasterKeyVSS2Of3(r.masterKey)
+}
+
+// VerifySingleVSSShare2Of3 vérifie cryptographiquement qu'une seule part est valide vis-à-vis des engagements
+// publics (C0, C1) ET que C0 correspond bien à la Master Key active de l'instance, sans exposer la clé.
+func (r *DBEnvelopeKeyResolver) VerifySingleVSSShare2Of3(share string, commitments VSSCommitments) (bool, error) {
+	expectedC0, err := ComputeMasterKeyCommitmentC0(r.masterKey)
+	if err != nil {
+		return false, err
+	}
+	if !strings.EqualFold(strings.TrimSpace(commitments.C0), expectedC0) {
+		return false, nil
+	}
+	return VerifyVSSShare2Of3(share, commitments)
+}
+
+// VerifyShamirShares2Of3 vérifie si deux parts (V2 vérifiable ou V1 rétrocompatible) reconstruisent exactement la Master Key active.
 func (r *DBEnvelopeKeyResolver) VerifyShamirShares2Of3(shareA, shareB string) (bool, error) {
 	rebuilt, err := CombineMasterKey2Of3(shareA, shareB)
 	if err != nil {

@@ -46,6 +46,7 @@ func (h *EncryptionHandler) GetEncryptionStatus(w http.ResponseWriter, r *http.R
 	var activeVer int
 	var keysCount int
 	var shamirAt *time.Time
+	var vssRaw []byte
 
 	if h.pool != nil {
 		_ = h.pool.QueryRow(r.Context(), `
@@ -55,8 +56,16 @@ func (h *EncryptionHandler) GetEncryptionStatus(w http.ResponseWriter, r *http.R
 		`, user.OrganizationID).Scan(&activeVer, &keysCount)
 
 		_ = h.pool.QueryRow(r.Context(), `
-			SELECT shamir_initialized_at FROM organizations WHERE id = $1
-		`, user.OrganizationID).Scan(&shamirAt)
+			SELECT shamir_initialized_at, vss_commitments FROM organizations WHERE id = $1
+		`, user.OrganizationID).Scan(&shamirAt, &vssRaw)
+	}
+
+	var vssCommitments *storage.VSSCommitments
+	if len(vssRaw) > 0 {
+		var c storage.VSSCommitments
+		if err := json.Unmarshal(vssRaw, &c); err == nil && c.C0 != "" && c.C1 != "" {
+			vssCommitments = &c
+		}
 	}
 
 	var diskStats storage.DiskEncryptionStats
@@ -80,6 +89,8 @@ func (h *EncryptionHandler) GetEncryptionStatus(w http.ResponseWriter, r *http.R
 		"active_key_version":    activeVer,
 		"keys_count":            keysCount,
 		"shamir_initialized_at": shamirAt,
+		"split_key_init_at":     shamirAt,
+		"vss_commitments":       vssCommitments,
 		"disk_stats":            diskStats,
 	})
 }
@@ -196,18 +207,19 @@ func (h *EncryptionHandler) GenerateShamirShares(w http.ResponseWriter, r *http.
 		return
 	}
 	if !isSaaS && user.Role != "super_admin_editeur" && user.Role != "admin_systeme_local" && user.Role != "directeur_technique" {
-		writeJSONError(w, http.StatusForbidden, "Seul le Pharmacien Directeur Technique, l'Administrateur Système ou le Super-Admin peut initialiser le séquestre Shamir")
+		writeJSONError(w, http.StatusForbidden, "Seul le Pharmacien Directeur Technique, l'Administrateur Système ou le Super-Admin peut initialiser la Clé Fragmentée Vérifiable 2-sur-3")
 		return
 	}
 
-	shares, err := h.resolver.SplitCurrentMasterKey2Of3()
+	bundle, err := h.resolver.SplitCurrentMasterKeyVSS2Of3()
 	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		writeJSONError(w, http.StatusInternalServerError, "Échec de génération de la Clé Fragmentée Vérifiable")
 		return
 	}
 
 	if h.pool != nil {
-		_, _ = h.pool.Exec(r.Context(), `UPDATE organizations SET shamir_initialized_at = NOW() WHERE id = $1`, user.OrganizationID)
+		commitJSON, _ := json.Marshal(bundle.Commitments)
+		_, _ = h.pool.Exec(r.Context(), `UPDATE organizations SET shamir_initialized_at = NOW(), vss_commitments = $2 WHERE id = $1`, user.OrganizationID, commitJSON)
 	}
 
 	if h.auditSvc != nil {
@@ -220,21 +232,90 @@ func (h *EncryptionHandler) GenerateShamirShares(w http.ResponseWriter, r *http.
 			EntityType:     "organization",
 			EntityID:       user.OrganizationID.String(),
 			Details: map[string]any{
-				"scheme":        "Shamir 2-of-3 GF(256)",
+				"scheme":        "Clé Fragmentée Vérifiable 2-sur-3 (Feldman VSS P-384)",
 				"master_key_fp": h.resolver.MasterKeyFingerprint(),
+				"commitment_c0": bundle.Commitments.C0,
+				"commitment_c1": bundle.Commitments.C1,
 			},
 			IPAddress: r.RemoteAddr,
 		})
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"scheme":        "Shamir 2-sur-3 (GF(256))",
+		"scheme":        "Clé Fragmentée Vérifiable 2-sur-3 (Feldman VSS P-384)",
 		"master_key_fp": h.resolver.MasterKeyFingerprint(),
+		"commitments":   bundle.Commitments,
 		"holders": []map[string]string{
-			{"index": "1", "role": "Pharmacien Directeur Technique (PDT)", "share": shares[0]},
-			{"index": "2", "role": "Direction Générale (DG)", "share": shares[1]},
-			{"index": "3", "role": "Séquestre Physique / RSSI / Tiers de Confiance", "share": shares[2]},
+			{"index": "1", "role": "Pharmacien Directeur Technique (PDT)", "share": bundle.Shares[0]},
+			{"index": "2", "role": "Direction Générale (DG)", "share": bundle.Shares[1]},
+			{"index": "3", "role": "Séquestre Physique / RSSI / Tiers de Confiance", "share": bundle.Shares[2]},
 		},
+	})
+}
+
+// VerifySingleShare permet à un détenteur unique de vérifier cryptographiquement sa propre part (V2)
+// vis-à-vis des engagements publics (C0, C1) et de la clé maîtresse active, sans réunir le quorum 2-sur-3.
+func (h *EncryptionHandler) VerifySingleShare(w http.ResponseWriter, r *http.Request) {
+	user := GetSessionUser(r.Context())
+	if user == nil {
+		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
+		return
+	}
+	if h.resolver == nil {
+		writeJSONError(w, http.StatusPreconditionFailed, "Chiffrement GED non actif sur cette instance")
+		return
+	}
+
+	var req struct {
+		Share string `json:"share"`
+		C0    string `json:"c0"`
+		C1    string `json:"c1"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Payload JSON invalide")
+		return
+	}
+	if strings.TrimSpace(req.Share) == "" {
+		writeJSONError(w, http.StatusBadRequest, "Veuillez saisir votre part individuelle (SANAD-KEY-V2-...)")
+		return
+	}
+
+	commitments := storage.VSSCommitments{
+		Curve: "P-384",
+		C0:    strings.TrimSpace(req.C0),
+		C1:    strings.TrimSpace(req.C1),
+	}
+	if (commitments.C0 == "" || commitments.C1 == "") && h.pool != nil {
+		var raw []byte
+		_ = h.pool.QueryRow(r.Context(), `SELECT vss_commitments FROM organizations WHERE id = $1`, user.OrganizationID).Scan(&raw)
+		if len(raw) > 0 {
+			var stored storage.VSSCommitments
+			if err := json.Unmarshal(raw, &stored); err == nil {
+				if commitments.C0 == "" {
+					commitments.C0 = stored.C0
+				}
+				if commitments.C1 == "" {
+					commitments.C1 = stored.C1
+				}
+			}
+		}
+	}
+	if commitments.C0 == "" || commitments.C1 == "" {
+		writeJSONError(w, http.StatusPreconditionFailed, "Aucun engagement public VSS enregistré. Lancez d'abord la cérémonie de Clé Fragmentée Vérifiable 2-sur-3 ou renseignez C0/C1.")
+		return
+	}
+
+	valid, err := h.resolver.VerifySingleVSSShare2Of3(req.Share, commitments)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"valid":         valid,
+		"curve":         "P-384",
+		"master_key_fp": h.resolver.MasterKeyFingerprint(),
+		"commitment_c0": commitments.C0,
 	})
 }
 

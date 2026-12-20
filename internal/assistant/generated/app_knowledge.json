@@ -750,6 +750,17 @@
       "content": "Procédure pas-à-pas « Ergonomie Mobile-First, Grilles Responsives \u0026 Accessibilité Tactile » (OQ-UI-MOBILE-01).\nObjectif : Vérifier que l'interface applicative s'adapte proprement aux écrans smartphones (`360×800`, `390×844`) et tablettes (`768×1024`) sans débordement horizontal, avec passage automatique des grilles en 1 colonne, cartes automatiques libellées (`data-label`) sur les tableaux secondaires, zones tactiles ≥ 38 px, champs `16px` anti-zoom iOS et modales *Bottom Sheet* respectant la barre gestuelle (`safe-area`).\nÉtapes :\n1. Ouvrir l'application en viewport `360×800` ➔ Vérifier l'affichage de `.mobile-bottom-nav` en bas sans masquer le contenu (`.workspace` en `100dvh`) et l'absence de défilement horizontal (`scrollWidth \u003c= innerWidth`).\n2. Ouvrir une modale contenant une grille `.mf-grid-2` (ex. **« + Nouveau Compte Groupe »**, **« 🏭 Provisionner une Unité »**, **« ✏️ Modifier Texte Privé »**, **« Nouvelle Réserve ANPP »**, **« Corporate MIPH »**) ➔ Vérifier que les champs s'empilent proprement en **1 colonne** sur `360×800`, puis passent en **2 colonnes** à `768×1024`.\n3. Ouvrir un tableau secondaire dans `#doc-table` (ex. **Super-Admin Unités/Factures**, **Veille Juridique**, **Audit Trail**) sur `360×800` ➔ Vérifier que `SanadUI.syncTableLabels` génère automatiquement les attributs `data-label` et `data-card-mode=\"labeled\"` et que chaque ligne s'affiche en carte avec `LIBELLÉ : valeur` + barre d'actions en pied de carte.\n4. Toucher un champ `\u003cinput\u003e` ou `\u003cselect\u003e` dans une modale ou le volet de prévisualisation ➔ Vérifier que la taille calculée est `16px` (pas de zoom automatique iOS) et que les boutons `.btn-pill` offrent une hauteur tactile ≥ `38px`.\n5. Vérifier l'ouverture du tiroir d'arborescence (`toggleMobileTree`), du volet `.pane-preview.slide-open` et des modales *Bottom Sheet* (`max-height: 88dvh`)."
     },
     {
+      "key": "app:oq:oq-vss-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Clé Fragmentée Vérifiable 2-sur-3 (Feldman VSS sur P-384) \u0026 Contrôle Individuel Autonome (OQ-VSS-01)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "sys_admin",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Clé Fragmentée Vérifiable 2-sur-3 (Feldman VSS sur P-384) \u0026 Contrôle Individuel Autonome » (OQ-VSS-01).\nÉtapes :\n1. Ouvrir `⚙️ Administration` → `🔐 Gérer Chiffrement \u0026 Clés` et lancer `🗝️ Générer Clé Fragmentée Vérifiable 2-sur-3` : vérifier la génération de 3 parts `SANAD-KEY-V2-...` (PDT, DG, Séquestre) et l'affichage/enregistrement des engagements publics `(C0, C1)` sur courbe `P-384`.\n2. Saisir **une seule part** dans la section *« Vérifier ma part individuellement »* et cliquer sur `🔍 Vérifier ma part` ([appel API interne]) : vérifier le retour `valid: true` sans réunir le quorum ni exposer la clé maîtresse.\n3. Altérer 1 caractère de la part et relancer la vérification : vérifier le rejet immédiat (`valid: false`).\n4. Tester la reconstruction 2-sur-3 (`Part 1 + Part 3`) via [appel API interne] : vérifier la validité `valid: true` ainsi que la rétrocompatibilité des anciennes parts `V1`."
+    },
+    {
       "key": "app:oq:oq-watch-02",
       "source_type": "app_procedure_oq",
       "title": "Procédure pas-à-pas : Veille Juridique Centralisée (Socle Global Sans Duplication), Textes Privés \u0026 Diffusion Silos / `.pkg` (OQ-WATCH-02)",

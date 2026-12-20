@@ -66,6 +66,9 @@ func TestGEDEncryptionGovernanceEndpoints(t *testing.T) {
 	r.Get("/api/v1/admin/security/encryption-status", handler.GetEncryptionStatus)
 	r.Post("/api/v1/admin/security/rotate-key", handler.RotateKey)
 	r.Post("/api/v1/admin/security/encrypt-existing", handler.EncryptExistingFiles)
+	r.Post("/api/v1/admin/security/split-key/generate", handler.GenerateShamirShares)
+	r.Post("/api/v1/admin/security/split-key/verify", handler.VerifyShamirShares)
+	r.Post("/api/v1/admin/security/split-key/verify-single", handler.VerifySingleShare)
 	r.Post("/api/v1/admin/security/shamir/generate", handler.GenerateShamirShares)
 	r.Post("/api/v1/admin/security/shamir/verify", handler.VerifyShamirShares)
 
@@ -134,28 +137,47 @@ func TestGEDEncryptionGovernanceEndpoints(t *testing.T) {
 		t.Fatalf("contenu legacy altéré après migration")
 	}
 
-	// 5. Cérémonie Shamir 2-sur-3 + vérification de 2 parts (Part 1 + Part 3)
+	// 5. Cérémonie Clé Fragmentée Vérifiable 2-sur-3 (Feldman VSS) + vérification individuelle et 2-sur-3
 	recShamir := httptest.NewRecorder()
-	r.ServeHTTP(recShamir, httptest.NewRequest(http.MethodPost, "/api/v1/admin/security/shamir/generate", nil))
+	r.ServeHTTP(recShamir, httptest.NewRequest(http.MethodPost, "/api/v1/admin/security/split-key/generate", nil))
 	if recShamir.Code != http.StatusOK {
 		t.Fatalf("GenerateShamirShares attendu 200, obtenu %d: %s", recShamir.Code, recShamir.Body.String())
 	}
 	var shamirResp struct {
+		Commitments struct {
+			Curve string `json:"curve"`
+			C0    string `json:"c0"`
+			C1    string `json:"c1"`
+		} `json:"commitments"`
 		Holders []struct {
 			Share string `json:"share"`
 		} `json:"holders"`
 	}
 	_ = json.Unmarshal(recShamir.Body.Bytes(), &shamirResp)
 	if len(shamirResp.Holders) != 3 {
-		t.Fatalf("attendu 3 détenteurs Shamir, obtenu %d", len(shamirResp.Holders))
+		t.Fatalf("attendu 3 détenteurs, obtenu %d", len(shamirResp.Holders))
+	}
+	if shamirResp.Commitments.C0 == "" || shamirResp.Commitments.C1 == "" {
+		t.Fatalf("engagements publics VSS (C0, C1) attendus")
 	}
 
+	// 5a. Vérification cryptographique individuelle d'une seule part (sans quorum)
+	singleBody, _ := json.Marshal(map[string]string{
+		"share": shamirResp.Holders[1].Share,
+	})
+	recSingle := httptest.NewRecorder()
+	r.ServeHTTP(recSingle, httptest.NewRequest(http.MethodPost, "/api/v1/admin/security/split-key/verify-single", bytes.NewReader(singleBody)))
+	if recSingle.Code != http.StatusOK || !bytes.Contains(recSingle.Body.Bytes(), []byte(`"valid":true`)) {
+		t.Fatalf("VerifySingleShare attendu valid=true, obtenu %d: %s", recSingle.Code, recSingle.Body.String())
+	}
+
+	// 5b. Vérification 2-sur-3 (Part 1 + Part 3)
 	verBody, _ := json.Marshal(map[string]string{
 		"share_a": shamirResp.Holders[0].Share,
 		"share_b": shamirResp.Holders[2].Share,
 	})
 	recVer := httptest.NewRecorder()
-	r.ServeHTTP(recVer, httptest.NewRequest(http.MethodPost, "/api/v1/admin/security/shamir/verify", bytes.NewReader(verBody)))
+	r.ServeHTTP(recVer, httptest.NewRequest(http.MethodPost, "/api/v1/admin/security/split-key/verify", bytes.NewReader(verBody)))
 	if recVer.Code != http.StatusOK || !bytes.Contains(recVer.Body.Bytes(), []byte(`"valid":true`)) {
 		t.Fatalf("VerifyShamirShares attendu valid=true, obtenu %d: %s", recVer.Code, recVer.Body.String())
 	}

@@ -769,14 +769,14 @@ function renderAdminPoliciesView() {
                         </div>
                     </div>
 
-                    <!-- Carte 5 : Chiffrement GED AES-256-GCM au Repos & Séquestre Shamir 2/3 (Jalon 2.12) -->
+                    <!-- Carte 5 : Chiffrement GED AES-256-GCM au Repos & Clé Fragmentée Vérifiable 2-sur-3 (Jalon 2.12) -->
                     <div style="background:var(--bg-surface); border:1px solid var(--border-color); border-radius:6px; padding:15px; display:flex; flex-direction:column; gap:8px; min-width:0; overflow:hidden; box-sizing:border-box;">
                         <div style="display:flex; align-items:center; gap:8px;">
                             <span style="font-size:20px;">🔐</span>
                             <span style="font-weight:700; font-size:13px; color:var(--text-main);">5. Chiffrement GED AES-256-GCM</span>
                         </div>
                         <div style="font-size:11px; color:var(--text-dim); line-height:1.5;">
-                            Chiffrement applicatif au repos (Enveloppe <strong>KEK/DEK</strong> par laboratoire) avec IV 96 bits et tag GCM 128 bits. Rétrocompatible à chaud et séquestre <strong>Shamir 2-sur-3</strong> (PDT / DG / Séquestre).
+                            Chiffrement applicatif au repos (Enveloppe <strong>KEK/DEK</strong> par laboratoire) avec IV 96 bits et tag GCM 128 bits. Rétrocompatible à chaud et <strong>Clé Fragmentée Vérifiable 2-sur-3</strong> (PDT / DG / Séquestre).
                         </div>
                         <div style="margin-top:auto; display:flex; gap:6px; flex-wrap:wrap;">
                             <button class="btn-pill btn-primary" onclick="openGEDEncryptionModal()">🔐 Gérer Chiffrement &amp; Clés</button>
@@ -813,7 +813,7 @@ function renderAdminPoliciesView() {
 }
 
 // ============================================================================
-// Jalon 2.12 : Gouvernance Chiffrement GED AES-256-GCM, Rotation DEK & Shamir 2/3
+// Jalon 2.12 : Gouvernance Chiffrement GED AES-256-GCM, Rotation DEK & Clé Fragmentée Vérifiable 2-sur-3
 // ============================================================================
 function ensureGEDEncryptionModalShell(title, bodyHtml, footerHtml) {
     let overlay = document.getElementById('modal-ged-encryption');
@@ -858,9 +858,13 @@ async function openGEDEncryptionModal() {
             return;
         }
         const ds = st.disk_stats || {};
-        const shamirLabel = st.shamir_initialized_at
-            ? `✅ Initialisé le ${new Date(st.shamir_initialized_at).toLocaleString('fr-FR')}`
-            : '⏳ Non encore initialisé';
+        const splitKeyAt = st.split_key_init_at;
+        const splitKeyLabel = splitKeyAt
+            ? `✅ Initialisée le ${new Date(splitKeyAt).toLocaleString('fr-FR')}`
+            : '⏳ Non encore initialisée';
+        const vssBadge = st.vss_commitments && st.vss_commitments.c0
+            ? `<div style="font-size:10.5px; color:var(--accent-emerald); margin-top:2px;">🛡️ Preuves publiques VSS (${escapeAdminHtml(st.vss_commitments.curve || 'P-384')}) enregistrées</div>`
+            : '';
 
         const bodyHtml = `
             <div style="display:flex; flex-direction:column; gap:12px; font-size:12px;">
@@ -873,7 +877,8 @@ async function openGEDEncryptionModal() {
                     <div style="padding:10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-surface);">
                         <div style="font-size:10px; color:var(--text-dim); text-transform:uppercase;">Clé DEK Laboratoire</div>
                         <div style="font-weight:700; margin-top:4px;">Version active : ${st.active_key_version > 0 ? 'v' + st.active_key_version : 'v0 (auto au 1er dépôt)'} (${st.keys_count || 0} version(s) en historique)</div>
-                        <div style="font-size:11px; color:var(--text-dim); margin-top:2px;">Séquestre Shamir 2/3 : <span id="ged-shamir-status-label">${shamirLabel}</span></div>
+                        <div style="font-size:11px; color:var(--text-dim); margin-top:2px;">Clé Fragmentée Vérifiable 2-sur-3 : <span id="ged-splitkey-status-label">${splitKeyLabel}</span></div>
+                        ${vssBadge}
                     </div>
                 </div>
 
@@ -895,26 +900,35 @@ async function openGEDEncryptionModal() {
                 <div style="display:flex; gap:8px; flex-wrap:wrap; padding-top:4px;">
                     <button class="btn-pill btn-primary" onclick="handleRotateGEDKey()">🔄 Rotation Clé DEK (N+1)</button>
                     <button class="btn-pill" onclick="handleEncryptExistingGED()">🔒 Chiffrer les fichiers en clair (${ds.plaintext_files || 0})</button>
-                    <button class="btn-pill" onclick="handleGenerateShamirShares()">🗝️ Cérémonie Shamir 2-sur-3</button>
+                    <button class="btn-pill" onclick="handleGenerateSplitKeyShares()">🗝️ Générer Clé Fragmentée Vérifiable 2-sur-3</button>
                 </div>
 
-                <div id="ged-shamir-zone" style="display:none; padding:10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-surface);"></div>
+                <div id="ged-splitkey-zone" style="display:none; padding:10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-surface);"></div>
+
+                <div style="padding:10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-surface);">
+                    <div style="font-weight:700; font-size:11.5px; margin-bottom:4px;">🛡️ Vérifier ma part individuellement (sans réunir le quorum)</div>
+                    <div style="font-size:11px; color:var(--text-dim); margin-bottom:6px;">Contrôle cryptographique autonome (Feldman VSS) : prouve que votre part est intacte et appartient à la clé maîtresse active sans révéler aucun secret.</div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                        <input id="splitkey-verify-single" type="text" placeholder="Votre part individuelle (SANAD-KEY-V2-1-...)" style="flex:1; min-width:220px; padding:6px; font-family:monospace; font-size:11px;">
+                        <button class="btn-pill btn-primary" onclick="handleVerifySingleSplitKeyShare()">🔍 Vérifier ma part</button>
+                    </div>
+                </div>
 
                 <div style="padding:10px; border:1px dashed var(--border-color); border-radius:8px;">
-                    <div style="font-weight:700; font-size:11.5px; margin-bottom:6px;">✅ Tester / Vérifier 2 Parts Shamir (Contrôle PRA)</div>
+                    <div style="font-weight:700; font-size:11.5px; margin-bottom:6px;">✅ Tester la reconstruction 2-sur-3 (Contrôle PRA)</div>
                     <div class="mf-grid-2">
-                        <input id="shamir-verify-a" type="text" placeholder="Part A (SANAD-KEY-V1-1-...)" style="width:100%; padding:6px; font-family:monospace; font-size:11px;">
-                        <input id="shamir-verify-b" type="text" placeholder="Part B (SANAD-KEY-V1-2-...)" style="width:100%; padding:6px; font-family:monospace; font-size:11px;">
+                        <input id="splitkey-verify-a" type="text" placeholder="Part A (SANAD-KEY-V2-1-...)" style="width:100%; padding:6px; font-family:monospace; font-size:11px;">
+                        <input id="splitkey-verify-b" type="text" placeholder="Part B (SANAD-KEY-V2-2-...)" style="width:100%; padding:6px; font-family:monospace; font-size:11px;">
                     </div>
                     <div style="margin-top:8px;">
-                        <button class="btn-pill" onclick="handleVerifyShamirShares()">🔍 Vérifier la reconstruction 2-sur-3</button>
+                        <button class="btn-pill" onclick="handleVerifySplitKeyShares()">🔍 Vérifier la reconstruction 2-sur-3</button>
                     </div>
                 </div>
             </div>
         `;
 
         ensureGEDEncryptionModalShell(
-            '🔐 Gouvernance Chiffrement GED — AES-256-GCM &amp; Shamir 2/3',
+            '🔐 Gouvernance Chiffrement GED — AES-256-GCM &amp; Clé Fragmentée Vérifiable 2-sur-3',
             bodyHtml,
             `<button class="btn-pill btn-primary" onclick="closeModal('modal-ged-encryption')">Fermer</button>`
         );
@@ -962,27 +976,28 @@ async function handleEncryptExistingGED() {
     }
 }
 
-async function handleGenerateShamirShares() {
+async function handleGenerateSplitKeyShares() {
     const ok = await showConfirmModal(
-        'Lancer la Cérémonie Shamir 2-sur-3 ?',
-        '3 parts indépendantes (PDT, DG, Séquestre) seront affichées une seule fois et ne seront jamais stockées en base. 2 parts sur 3 suffiront pour restaurer la clé maîtresse.'
+        'Générer la Clé Fragmentée Vérifiable 2-sur-3 ?',
+        '3 parts indépendantes vérifiables (PDT, DG, Séquestre) seront affichées une seule fois et ne seront jamais stockées en base. Seuls les engagements cryptographiques publics (C0, C1) sont enregistrés pour permettre à chaque détenteur de vérifier sa part.'
     );
     if (!ok) return;
-    const res = await fetch('/api/v1/admin/security/shamir/generate', { method: 'POST' });
+    const res = await fetch('/api/v1/admin/security/split-key/generate', { method: 'POST' });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-        showToast(data.error || 'Échec génération Shamir', 'error');
+        showToast(data.error || 'Échec de génération de la Clé Fragmentée Vérifiable', 'error');
         return;
     }
-    const zone = document.getElementById('ged-shamir-zone');
+    const zone = document.getElementById('ged-splitkey-zone');
     if (!zone) return;
     zone.style.display = 'block';
+    const comm = data.commitments || {};
     const cards = (data.holders || []).map(h => `
         <div style="padding:8px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-app); display:flex; flex-direction:column; gap:4px;">
             <div style="font-weight:700; font-size:11.5px;">Part #${escapeAdminHtml(h.index)} — ${escapeAdminHtml(h.role)}</div>
             <code style="word-break:break-all; font-size:10.5px; user-select:all;">${escapeAdminHtml(h.share)}</code>
             <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">
-                <button class="btn-pill" onclick="downloadShamirShareFile('${escapeAdminHtml(h.index)}','${escapeAdminHtml(h.role)}','${escapeAdminHtml(h.share)}','${escapeAdminHtml(data.master_key_fp || '')}')">⬇️ Télécharger .key</button>
+                <button class="btn-pill" onclick="downloadSplitKeyShareFile('${escapeAdminHtml(h.index)}','${escapeAdminHtml(h.role)}','${escapeAdminHtml(h.share)}','${escapeAdminHtml(data.master_key_fp || '')}','${escapeAdminHtml(comm.c0 || '')}','${escapeAdminHtml(comm.c1 || '')}')">⬇️ Télécharger .key</button>
             </div>
         </div>
     `).join('');
@@ -990,31 +1005,57 @@ async function handleGenerateShamirShares() {
         <div style="background:#fef3c7; border:1px solid #f59e0b; border-radius:6px; padding:8px; color:#78350f; font-size:11px; margin-bottom:8px;">
             ⚠️ <strong>Affichage unique :</strong> Remettez séparément chaque part à son détenteur (enveloppe scellée ou clé USB dédiée). Empreinte KEK : <code>${escapeAdminHtml(data.master_key_fp || '')}</code>.
         </div>
+        <div style="padding:8px; border:1px solid var(--border-color); border-radius:6px; background:var(--bg-app); font-size:10.5px; margin-bottom:8px;">
+            <strong>Engagements publics vérifiables (P-384) :</strong><br>
+            C0 : <code style="word-break:break-all;">${escapeAdminHtml(comm.c0 || '')}</code><br>
+            C1 : <code style="word-break:break-all;">${escapeAdminHtml(comm.c1 || '')}</code>
+        </div>
         <div style="display:flex; flex-direction:column; gap:8px;">${cards}</div>
     `;
-    const statusLbl = document.getElementById('ged-shamir-status-label');
-    if (statusLbl) statusLbl.textContent = `✅ Initialisé le ${new Date().toLocaleString('fr-FR')}`;
-    showToast('3 parts Shamir 2-sur-3 générées (trace STORAGE_SHAMIR_INITIALIZED)', 'success');
+    const statusLbl = document.getElementById('ged-splitkey-status-label');
+    if (statusLbl) statusLbl.textContent = `✅ Initialisée le ${new Date().toLocaleString('fr-FR')}`;
+    showToast('3 parts de Clé Fragmentée Vérifiable 2-sur-3 générées avec preuves publiques', 'success');
 }
 
-function downloadShamirShareFile(index, role, share, fp) {
-    const txt = `SANAD PHARMA — FICHE SÉQUESTRE SHAMIR 2-SUR-3 (ON-PREMISE / PRA)\n=================================================================\nPart n°      : ${index} / 3 (Seuil de reconstruction : 2 parts sur 3)\nDétenteur    : ${role}\nEmpreinte KEK: ${fp}\nDate         : ${new Date().toISOString()}\n\nPART SECRÈTE :\n${share}\n\nCONSIGNE GxP : Conserver cette part dans une enveloppe scellée ou un support hors-ligne séparé des deux autres détenteurs.\n`;
+function downloadSplitKeyShareFile(index, role, share, fp, c0, c1) {
+    const txt = `SANAD PHARMA — FICHE CLÉ FRAGMENTÉE VÉRIFIABLE 2-SUR-3 (ON-PREMISE / PRA)\n=========================================================================\nPart n°        : ${index} / 3 (Seuil de reconstruction : 2 parts sur 3)\nDétenteur      : ${role}\nEmpreinte KEK  : ${fp}\nProtocole      : Clé Fragmentée Vérifiable 2-sur-3 (Feldman VSS / P-384)\nDate           : ${new Date().toISOString()}\n\nPART SECRÈTE INDIVIDUELLE :\n${share}\n\nENGAGEMENTS PUBLICS DE VÉRIFICATION (NE RÉVÈLENT PAS LE SECRET) :\nC0 : ${c0 || '—'}\nC1 : ${c1 || '—'}\n\nCONSIGNE GxP : Conserver cette part dans une enveloppe scellée ou un support hors-ligne séparé des deux autres détenteurs.\nVous pouvez vérifier à tout moment l'intégrité de votre part seule depuis Administration > Chiffrement GED.\n`;
     const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `SANAD-SHAMIR-PART-${index}.key.txt`;
+    a.download = `SANAD-CLE-FRAGMENTEE-PART-${index}.key.txt`;
     a.click();
     URL.revokeObjectURL(a.href);
 }
 
-async function handleVerifyShamirShares() {
-    const shareA = (document.getElementById('shamir-verify-a')?.value || '').trim();
-    const shareB = (document.getElementById('shamir-verify-b')?.value || '').trim();
+async function handleVerifySingleSplitKeyShare() {
+    const share = (document.getElementById('splitkey-verify-single')?.value || '').trim();
+    if (!share) {
+        showToast('Saisissez votre part individuelle (SANAD-KEY-V2-...) pour la vérifier', 'warning');
+        return;
+    }
+    const res = await fetch('/api/v1/admin/security/split-key/verify-single', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ share })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.valid) {
+        showToast(`✅ Part individuelle authentique et intacte ! Preuve cryptographique ${data.curve || 'P-384'} validée (fp=${data.master_key_fp})`, 'success');
+    } else if (res.ok) {
+        showToast('❌ Part individuelle invalide ou altérée (preuve cryptographique rejetée)', 'error');
+    } else {
+        showToast(data.error || 'Vérification impossible', 'error');
+    }
+}
+
+async function handleVerifySplitKeyShares() {
+    const shareA = (document.getElementById('splitkey-verify-a')?.value || '').trim();
+    const shareB = (document.getElementById('splitkey-verify-b')?.value || '').trim();
     if (!shareA || !shareB) {
         showToast('Saisissez 2 parts distinctes pour tester la reconstruction', 'warning');
         return;
     }
-    const res = await fetch('/api/v1/admin/security/shamir/verify', {
+    const res = await fetch('/api/v1/admin/security/split-key/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ share_a: shareA, share_b: shareB })
