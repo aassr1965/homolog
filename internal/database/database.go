@@ -161,6 +161,7 @@ func (db *DB) RunMigrations(ctx context.Context) error {
 		"migrations/074_jalon_3_7_sanad_eqms.sql",
 		"migrations/075_inspection_room_eqms_scope.sql",
 		"migrations/076_jalon_3_1_ai_copilot.sql",
+		"migrations/077_vss_commitments.sql",
 	}
 
 	for _, file := range migrationFiles {

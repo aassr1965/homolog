@@ -531,11 +531,15 @@ func main() {
 				protected.With(api.RequirePermission(auditService, domain.PermUserManage)).Put("/api/v1/admin/organization/settings", adminHandler.UpdateOrganizationSettings)
 			}
 
-			// Jalon 2.12 : Chiffrement GED AES-256-GCM, Rotation DEK & Séquestre Shamir 2/3
+			// Jalon 2.12 : Chiffrement GED AES-256-GCM, Rotation DEK & Clé Fragmentée Vérifiable 2-sur-3 (Feldman VSS)
 			if encryptionHandler != nil {
 				protected.With(api.RequireAnyPermission(auditService, domain.PermUserManage, domain.PermDocApprovePDT)).Get("/api/v1/admin/security/encryption-status", encryptionHandler.GetEncryptionStatus)
 				protected.With(api.RequireAnyPermission(auditService, domain.PermUserManage, domain.PermDocApprovePDT)).Post("/api/v1/admin/security/rotate-key", encryptionHandler.RotateKey)
 				protected.With(api.RequireAnyPermission(auditService, domain.PermUserManage, domain.PermDocApprovePDT)).Post("/api/v1/admin/security/encrypt-existing", encryptionHandler.EncryptExistingFiles)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermUserManage, domain.PermDocApprovePDT)).Post("/api/v1/admin/security/split-key/generate", encryptionHandler.GenerateShamirShares)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermUserManage, domain.PermDocApprovePDT)).Post("/api/v1/admin/security/split-key/verify", encryptionHandler.VerifyShamirShares)
+				protected.With(api.RequireAnyPermission(auditService, domain.PermUserManage, domain.PermDocApprovePDT)).Post("/api/v1/admin/security/split-key/verify-single", encryptionHandler.VerifySingleShare)
+				// Alias rétrocompatibles
 				protected.With(api.RequireAnyPermission(auditService, domain.PermUserManage, domain.PermDocApprovePDT)).Post("/api/v1/admin/security/shamir/generate", encryptionHandler.GenerateShamirShares)
 				protected.With(api.RequireAnyPermission(auditService, domain.PermUserManage, domain.PermDocApprovePDT)).Post("/api/v1/admin/security/shamir/verify", encryptionHandler.VerifyShamirShares)
 			}

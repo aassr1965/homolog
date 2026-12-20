@@ -95,8 +95,11 @@ func parseShamirShare(raw string) (byte, []byte, error) {
 	return byte(idx), data, nil
 }
 
-// CombineMasterKey2Of3 reconstruit la clé maîtresse exacte à partir de 2 parts Shamir distinctes (interpolation de Lagrange en x=0).
+// CombineMasterKey2Of3 reconstruit la clé maîtresse exacte à partir de 2 parts distinctes (V2 Feldman VSS ou V1 GF(256) rétrocompatible).
 func CombineMasterKey2Of3(shareA, shareB string) ([]byte, error) {
+	if strings.HasPrefix(strings.TrimSpace(shareA), vssSharePrefix) || strings.HasPrefix(strings.TrimSpace(shareB), vssSharePrefix) {
+		return CombineMasterKeyVSS2Of3(shareA, shareB)
+	}
 	x1, y1, err := parseShamirShare(shareA)
 	if err != nil {
 		return nil, fmt.Errorf("part 1 invalide: %w", err)
