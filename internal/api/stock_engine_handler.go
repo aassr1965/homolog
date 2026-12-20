@@ -663,8 +663,13 @@ func (h *StockHandler) ApprovePsychotropicMovement(w http.ResponseWriter, r *htt
 		writeJSONError(w, http.StatusBadRequest, "Corps JSON invalide")
 		return
 	}
+	req.Decision = strings.ToUpper(strings.TrimSpace(req.Decision))
 	if req.Decision == "" {
 		req.Decision = "APPROVE"
+	}
+	if req.Decision != "APPROVE" && req.Decision != "REJECT" {
+		writeJSONError(w, http.StatusBadRequest, "decision doit être APPROVE ou REJECT")
+		return
 	}
 
 	// Ré-authentification obligatoire 21 CFR Part 11 §11.200
