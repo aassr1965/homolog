@@ -794,6 +794,17 @@
       "content": "Procédure pas-à-pas « Option Commerciale « Sanad WMS/ERP » — Socle SQL, Gating `stock_enabled`, 69 Wilayas \u0026 6 Zones Types BPF (Jalon 3.8.1) » (OQ-WMS-01).\nÉtapes :\n1. Sur un tenant avec `stock_enabled = false` (`ENABLE_STOCK_MODULE` désactivé), appeler [appel API interne] : vérifier le rejet strict **`HTTP 403 Forbidden`**.\n2. Activer l'option `stock_enabled = true` (Super-Admin ou `ENABLE_STOCK_MODULE=true`), vérifier [appel API interne] (**69 wilayas** `01` à `69` FR/AR) et exécuter [appel API interne] : vérifier la création idempotente de l'entrepôt principal et des **6 zones types BPF** (`15–25°C`, `2–8°C`, `Quarantaine`, `Rejets`, `Échantillothèque CQ`, `Coffre Psychotropes`).\n3. Créer un article `MP_API` psychotrope ([appel API interne]) : vérifier l'activation automatique de `requires_sscc = true`, le stockage exact du CUMP et le masquage strict de `cump_dzd` pour les rôles tiers externes (`consultant_externe`, `auditeur_inspecteur`)."
     },
     {
+      "key": "app:oq:oq-wms-02",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Moteur WMS — Réception Quarantaine, FEFO, Psychotropes (Décret 19-379 / 21 CFR Part 11), GS1 DataMatrix \u0026 Sondes T°C ↔ eQMS (Jalon 3.8.2) (OQ-WMS-02)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Moteur WMS — Réception Quarantaine, FEFO, Psychotropes (Décret 19-379 / 21 CFR Part 11), GS1 DataMatrix \u0026 Sondes T°C ↔ eQMS (Jalon 3.8.2) » (OQ-WMS-02).\nÉtapes :\n1. Scanner un code GS1 DataMatrix `(01)...(17)...(10)...(21)...` via [appel API interne] : vérifier l'extraction exacte GTIN/Lot/Péremption/Série et l'association automatique à l'article `stock_items`.\n2. Réceptionner un lot psychotrope via [appel API interne] : vérifier l'exigence des contenants SSCC (`HTTP 400` si absents), la création du mouvement `EN_ATTENTE_VISA_PSYCHOTROPE`, le rejet SoD si le même utilisateur tente d'approuver, le rejet `HTTP 422` en cas d'écart de quantité (tolérance zéro), puis la validation 21 CFR Part 11 du PDT ([appel API interne]) et la présence du solde exact dans [appel API interne].\n3. Allouer un produit libéré via [appel API interne] avec `min_shelf_life_days = 180` et `wilaya_code` : vérifier l'ordre strict **FEFO** (`expiry_date ASC`) et le recalcul exact du CUMP.\n4. Importer des relevés CSV T°C hors plage `2–8 °C` via [appel API interne] : vérifier le blocage automatique en `BLOQUE_EXCURSION`, l'ouverture automatique d'une Déviation critique `chaine_froid` dans `eqms_deviations` (si `eqms_enabled`), le blocage `HTTP 412` avant évaluation de la déviation puis la levée signée 21 CFR Part 11 par le PDT ([appel API interne])."
+    },
+    {
       "key": "app:oq:pq-conf-01",
       "source_type": "app_procedure_oq",
       "title": "Procédure pas-à-pas : Vérification de l'occultation des données confidentielles pour le profil Consultant Externe (Black-Box). (PQ-CONF-01)",

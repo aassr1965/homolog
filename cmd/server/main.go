@@ -962,6 +962,17 @@ func main() {
 				protected.With(stockFlag, api.RequirePermission(auditService, domain.PermStockView)).Get("/api/v1/stock/items", stockHandler.ListItems)
 				protected.With(stockFlag, api.RequireAnyPermission(auditService, domain.PermStockOperate, domain.PermRefEdit, domain.PermUserManage)).Post("/api/v1/stock/items", stockHandler.CreateItem)
 				protected.With(stockFlag, api.RequirePermission(auditService, domain.PermStockView)).Get("/api/v1/stock/lots", stockHandler.ListLots)
+				// Lot 3.8.2 : Moteur WMS, FEFO, Retours, Expiry, GS1, Psychotropes 21 CFR Part 11 & Sondes T°C
+				protected.With(stockFlag, api.RequirePermission(auditService, domain.PermStockView)).Post("/api/v1/stock/gs1/parse", stockHandler.ParseGS1)
+				protected.With(stockFlag, api.RequireAnyPermission(auditService, domain.PermStockOperate, domain.PermUserManage)).Post("/api/v1/stock/receipts", stockHandler.ReceiveStock)
+				protected.With(stockFlag, api.RequireAnyPermission(auditService, domain.PermStockOperate, domain.PermUserManage)).Post("/api/v1/stock/putaway", stockHandler.PutawayLot)
+				protected.With(stockFlag, api.RequireAnyPermission(auditService, domain.PermStockOperate, domain.PermStockDispense)).Post("/api/v1/stock/allocate", stockHandler.AllocateFEFO)
+				protected.With(stockFlag, api.RequireAnyPermission(auditService, domain.PermStockOperate, domain.PermUserManage)).Post("/api/v1/stock/returns", stockHandler.ReturnStock)
+				protected.With(stockFlag, api.RequireAnyPermission(auditService, domain.PermStockOperate, domain.PermStockCQ, domain.PermStockReleasePDT)).Post("/api/v1/stock/check-expiry", stockHandler.CheckExpiryAndRetest)
+				protected.With(stockFlag, api.RequirePermission(auditService, domain.PermStockReleasePDT)).Post("/api/v1/stock/psychotropics/approve/{id}", stockHandler.ApprovePsychotropicMovement)
+				protected.With(stockFlag, api.RequirePermission(auditService, domain.PermStockView)).Get("/api/v1/stock/psychotropics/register", stockHandler.GetPsychotropicRegister)
+				protected.With(stockFlag, api.RequireAnyPermission(auditService, domain.PermStockOperate, domain.PermStockCQ, domain.PermUserManage)).Post("/api/v1/stock/temperature/import", stockHandler.ImportTemperatureReadings)
+				protected.With(stockFlag, api.RequirePermission(auditService, domain.PermStockReleasePDT)).Post("/api/v1/stock/excursions/{id}/resolve", stockHandler.ResolveTempExcursion)
 			}
 
 			// Console Super-Admin Éditeur, Facturation DZD & DT Groupe (Jalon 2.9)
