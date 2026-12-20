@@ -105,8 +105,8 @@ func (h *StockHandler) SyncDCELotRelease(w http.ResponseWriter, r *http.Request)
 		writeJSONError(w, http.StatusNotFound, "Dossier de libération de lot DCE introuvable")
 		return
 	}
-	if signedByPDT == nil && relStatus == "brouillon" {
-		writeJSONError(w, http.StatusPreconditionFailed, "Le dossier DCE doit être signé par le PDT avant intégration directe au stock LIBERE")
+	if signedByPDT == nil || (relStatus != "signe_pdt" && relStatus != "libere" && relStatus != "approuve_anpp") {
+		writeJSONError(w, http.StatusPreconditionFailed, "Le dossier DCE doit être signé par le PDT et validé avant intégration directe au stock LIBERE")
 		return
 	}
 
