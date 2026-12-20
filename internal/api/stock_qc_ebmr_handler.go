@@ -1550,59 +1550,77 @@ func (h *StockHandler) GetLotGenealogy(w http.ResponseWriter, r *http.Request) {
 	}
 
 	parents := make([]map[string]any, 0)
-	if rows, err := h.pool.Query(r.Context(), `
+	parentRows, err := h.pool.Query(r.Context(), `
 		SELECT g.parent_lot_id, l.lot_number, i.item_code, i.name_fr, g.quantity_consumed, g.unit_of_measure, g.production_order_ref
 		FROM lot_genealogy g
 		JOIN stock_lots l ON l.id = g.parent_lot_id
 		JOIN stock_items i ON i.id = l.item_id
 		WHERE g.organization_id = $1 AND g.child_lot_id = $2
 		ORDER BY g.created_at ASC
-	`, user.OrganizationID, lotID); err == nil {
-		for rows.Next() {
-			var pID uuid.UUID
-			var lotNum, code, name, uom, poRef string
-			var qty float64
-			if err := rows.Scan(&pID, &lotNum, &code, &name, &qty, &uom, &poRef); err == nil {
-				parents = append(parents, map[string]any{
-					"lot_id":               pID,
-					"lot_number":           lotNum,
-					"item_code":            code,
-					"item_name":            name,
-					"quantity_consumed":    qty,
-					"unit_of_measure":      uom,
-					"production_order_ref": poRef,
-				})
-			}
+	`, user.OrganizationID, lotID)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Erreur lecture généalogie ascendante (lots parents)")
+		return
+	}
+	defer parentRows.Close()
+	for parentRows.Next() {
+		var pID uuid.UUID
+		var lotNum, code, name, uom, poRef string
+		var qty float64
+		if err := parentRows.Scan(&pID, &lotNum, &code, &name, &qty, &uom, &poRef); err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "Erreur décodage généalogie ascendante")
+			return
 		}
-		rows.Close()
+		parents = append(parents, map[string]any{
+			"lot_id":               pID,
+			"lot_number":           lotNum,
+			"item_code":            code,
+			"item_name":            name,
+			"quantity_consumed":    qty,
+			"unit_of_measure":      uom,
+			"production_order_ref": poRef,
+		})
+	}
+	if err := parentRows.Err(); err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Erreur lecture complète généalogie ascendante")
+		return
 	}
 
 	children := make([]map[string]any, 0)
-	if rows, err := h.pool.Query(r.Context(), `
+	childRows, err := h.pool.Query(r.Context(), `
 		SELECT g.child_lot_id, l.lot_number, i.item_code, i.name_fr, g.quantity_consumed, g.unit_of_measure, g.production_order_ref
 		FROM lot_genealogy g
 		JOIN stock_lots l ON l.id = g.child_lot_id
 		JOIN stock_items i ON i.id = l.item_id
 		WHERE g.organization_id = $1 AND g.parent_lot_id = $2
 		ORDER BY g.created_at ASC
-	`, user.OrganizationID, lotID); err == nil {
-		for rows.Next() {
-			var cID uuid.UUID
-			var lotNum, code, name, uom, poRef string
-			var qty float64
-			if err := rows.Scan(&cID, &lotNum, &code, &name, &qty, &uom, &poRef); err == nil {
-				children = append(children, map[string]any{
-					"lot_id":               cID,
-					"lot_number":           lotNum,
-					"item_code":            code,
-					"item_name":            name,
-					"quantity_consumed":    qty,
-					"unit_of_measure":      uom,
-					"production_order_ref": poRef,
-				})
-			}
+	`, user.OrganizationID, lotID)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Erreur lecture généalogie descendante (lots enfants)")
+		return
+	}
+	defer childRows.Close()
+	for childRows.Next() {
+		var cID uuid.UUID
+		var lotNum, code, name, uom, poRef string
+		var qty float64
+		if err := childRows.Scan(&cID, &lotNum, &code, &name, &qty, &uom, &poRef); err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "Erreur décodage généalogie descendante")
+			return
 		}
-		rows.Close()
+		children = append(children, map[string]any{
+			"lot_id":               cID,
+			"lot_number":           lotNum,
+			"item_code":            code,
+			"item_name":            name,
+			"quantity_consumed":    qty,
+			"unit_of_measure":      uom,
+			"production_order_ref": poRef,
+		})
+	}
+	if err := childRows.Err(); err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Erreur lecture complète généalogie descendante")
+		return
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
