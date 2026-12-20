@@ -37,4 +37,10 @@ func TestParseGS1DataMatrix(t *testing.T) {
 			t.Fatalf("expected SSCC, got %+v", got)
 		}
 	})
+
+	t.Run("Unsupported parenthesized AI is rejected", func(t *testing.T) {
+		if _, err := ParseGS1DataMatrix("(99)12345"); err == nil {
+			t.Fatal("expected error on unsupported GS1 AI (99)")
+		}
+	})
 }

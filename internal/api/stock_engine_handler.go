@@ -203,6 +203,9 @@ func (h *StockHandler) ReceiveStock(w http.ResponseWriter, r *http.Request) {
 		ON CONFLICT (organization_id, item_id, lot_number) DO UPDATE
 		SET quantity_on_hand = stock_lots.quantity_on_hand + EXCLUDED.quantity_on_hand,
 		    unit_cost_dzd = EXCLUDED.unit_cost_dzd,
+		    status = EXCLUDED.status,
+		    released_by = NULL,
+		    released_at = NULL,
 		    updated_at = NOW()
 		RETURNING id
 	`, user.OrganizationID, itemID, locID, req.LotNumber, strings.TrimSpace(req.SupplierLotNumber),
@@ -1095,11 +1098,29 @@ func (h *StockHandler) ResolveTempExcursion(w http.ResponseWriter, r *http.Reque
 		}
 	}
 
-	tag, _ := tx.Exec(r.Context(), `
-		UPDATE stock_lots
-		SET status = $1, block_reason = '', released_by = $2, released_at = NOW(), updated_at = NOW()
-		WHERE organization_id = $3 AND location_id = $4 AND status = 'BLOQUE_EXCURSION'
-	`, req.TargetLotStatus, user.UserID, user.OrganizationID, locID)
+	var rowsUpdated int64
+	if req.TargetLotStatus == domain.StockLotStatusReleased {
+		// Un lot déjà libéré avant l'excursion (released_at IS NOT NULL) revient en LIBERE ;
+		// un lot qui était en QUARANTAINE avant l'excursion retourne en QUARANTAINE (jamais promu sans CQ).
+		tag, _ := tx.Exec(r.Context(), `
+			UPDATE stock_lots
+			SET status = CASE WHEN released_at IS NOT NULL THEN 'LIBERE' ELSE 'QUARANTAINE' END,
+			    block_reason = '',
+			    updated_at = NOW()
+			WHERE organization_id = $1 AND location_id = $2 AND status = 'BLOQUE_EXCURSION'
+		`, user.OrganizationID, locID)
+		rowsUpdated = tag.RowsAffected()
+	} else {
+		// Rejet définitif suite à excursion : ne jamais tamponner released_by/released_at
+		tag, _ := tx.Exec(r.Context(), `
+			UPDATE stock_lots
+			SET status = 'REJETE',
+			    block_reason = $1,
+			    updated_at = NOW()
+			WHERE organization_id = $2 AND location_id = $3 AND status = 'BLOQUE_EXCURSION'
+		`, strings.TrimSpace(req.ResolutionNotes), user.OrganizationID, locID)
+		rowsUpdated = tag.RowsAffected()
+	}
 
 	_, _ = tx.Exec(r.Context(), `
 		UPDATE stock_temp_excursions
@@ -1118,7 +1139,7 @@ func (h *StockHandler) ResolveTempExcursion(w http.ResponseWriter, r *http.Reque
 			EntityID:       excID.String(),
 			Details: map[string]any{
 				"target_lot_status": req.TargetLotStatus,
-				"lots_updated":      tag.RowsAffected(),
+				"lots_updated":      rowsUpdated,
 				"resolution_notes":  req.ResolutionNotes,
 			},
 			IPAddress: getClientIP(r),
@@ -1137,6 +1158,6 @@ func (h *StockHandler) ResolveTempExcursion(w http.ResponseWriter, r *http.Reque
 		"excursion_id":      excID,
 		"status":            "RESOLUE_PDT",
 		"target_lot_status": req.TargetLotStatus,
-		"lots_updated":      tag.RowsAffected(),
+		"lots_updated":      rowsUpdated,
 	})
 }

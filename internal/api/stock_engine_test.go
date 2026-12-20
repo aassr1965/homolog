@@ -203,8 +203,8 @@ func TestJalon382_WMSEngineFEFOPsychotropesGS1AndTempExcursion(t *testing.T) {
 			t.Fatalf("receipt %s failed: %d %s", lot.num, rec.Code, rec.Body.String())
 		}
 	}
-	// Libérer les 2 lots pour tester l'allocation FEFO
-	_, _ = db.Pool.Exec(ctx, `UPDATE stock_lots SET status = 'LIBERE' WHERE organization_id = $1 AND item_id = $2`, orgID, pfItem.ID)
+	// Libérer les 2 lots (avec released_at) pour tester l'allocation FEFO
+	_, _ = db.Pool.Exec(ctx, `UPDATE stock_lots SET status = 'LIBERE', released_by = $3, released_at = NOW() WHERE organization_id = $1 AND item_id = $2`, orgID, pfItem.ID, pdtID)
 
 	allocBody, _ := json.Marshal(map[string]any{"item_id": pfItem.ID, "quantity": 30, "min_shelf_life_days": 180, "wilaya_code": "31"})
 	recAlloc := httptest.NewRecorder()

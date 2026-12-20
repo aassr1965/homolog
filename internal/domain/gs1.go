@@ -153,6 +153,8 @@ func applyGS1AI(res *GS1ParsedCode, ai, val string) error {
 			return errors.New("AI (21) numéro de série invalide (1..20 caractères)")
 		}
 		res.SerialNumber = val
+	default:
+		return fmt.Errorf("identifiant GS1 non supporté : (%s)", ai)
 	}
 	return nil
 }
