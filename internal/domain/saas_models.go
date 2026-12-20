@@ -128,6 +128,7 @@ type TenantFeatures struct {
 	AIAssistantEnabled bool `json:"ai_assistant_enabled"`
 	FTSEnabled         bool `json:"fts_enabled"`
 	MultiUnitDTEnabled bool `json:"multi_unit_dt_enabled"`
+	StockEnabled       bool `json:"stock_enabled"`
 }
 
 // SaaSAccount représente un Compte Groupe (Holding ou Laboratoire).
@@ -168,6 +169,7 @@ type Subscription struct {
 	AIAssistantEnabled bool               `json:"ai_assistant_enabled"`
 	FTSEnabled         bool               `json:"fts_enabled"`
 	MultiUnitDTEnabled bool               `json:"multi_unit_dt_enabled"`
+	StockEnabled       bool               `json:"stock_enabled"`
 	AutoRenew          bool               `json:"auto_renew"`
 	ValidatedBy        *uuid.UUID         `json:"validated_by,omitempty"`
 	ValidatedAt        *time.Time         `json:"validated_at,omitempty"`
@@ -234,6 +236,7 @@ type SiloSyncPolicyPayload struct {
 	EQMSEnabled        bool           `json:"eqms_enabled"`
 	AIAssistantEnabled bool           `json:"ai_assistant_enabled"`
 	FTSEnabled         bool           `json:"fts_enabled"`
+	StockEnabled       bool           `json:"stock_enabled"`
 	MaxUsers           int            `json:"max_users"`
 	StorageQuotaBytes  int64          `json:"storage_quota_bytes"`
 	Users              []SiloSyncUser `json:"users,omitempty"`

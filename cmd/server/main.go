@@ -89,6 +89,7 @@ func main() {
 	var regPackageHandler *api.RegPackageHandler
 	var eqmsHandler *api.EQMSHandler
 	var copilotHandler *api.CopilotHandler
+	var stockHandler *api.StockHandler
 
 	db, err = database.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -234,6 +235,7 @@ func main() {
 		assistantService := assistant.NewService(db.Pool, cfg.JWTSecret)
 		assistantHandler = api.NewAssistantHandler(assistantService, auditService)
 		copilotHandler = api.NewCopilotHandler(db.Pool, auditService, gedRepo, storageProvider, []byte(cfg.JWTSecret))
+		stockHandler = api.NewStockHandler(db.Pool, repository.NewSaaSRepository(db.Pool), auditService, cfg)
 
 		extranetRepo := repository.NewExtranetRepository(db.Pool)
 		extranetHandler = api.NewExtranetHandler(extranetRepo, storageProvider, auditService)
@@ -945,6 +947,21 @@ func main() {
 				protected.With(aiFlag, api.RequireAnyPermission(auditService, domain.PermDocDraftMaker, domain.PermDocCheckReview, domain.PermDocApprovePDT)).Post("/api/v1/copilot/generations/{id}/save-ged", copilotHandler.SaveGenerationToGED)
 				protected.With(aiFlag, api.RequirePermission(auditService, domain.PermRefView)).Post("/api/v1/copilot/coherence-audit", copilotHandler.RunCoherenceAudit)
 				protected.With(aiFlag, api.RequirePermission(auditService, domain.PermRefView)).Post("/api/v1/copilot/translate", copilotHandler.TranslateMedical)
+			}
+
+			// Module Optionnel « Sanad WMS/ERP Pharmaceutique GxP » (Jalon 3.8 — gated par stock_enabled / ENABLE_STOCK_MODULE)
+			if stockHandler != nil {
+				stockFlag := api.RequireFeatureFlag(db.Pool, "stock")
+				protected.With(stockFlag, api.RequirePermission(auditService, domain.PermStockView)).Get("/api/v1/stock/overview", stockHandler.GetOverview)
+				protected.With(stockFlag, api.RequirePermission(auditService, domain.PermStockView)).Get("/api/v1/stock/wilayas", stockHandler.ListWilayas)
+				protected.With(stockFlag, api.RequireAnyPermission(auditService, domain.PermStockOperate, domain.PermUserManage, domain.PermStockReleasePDT)).Post("/api/v1/stock/init-default-zones", stockHandler.InitDefaultZones)
+				protected.With(stockFlag, api.RequirePermission(auditService, domain.PermStockView)).Get("/api/v1/stock/warehouses", stockHandler.ListWarehouses)
+				protected.With(stockFlag, api.RequireAnyPermission(auditService, domain.PermStockOperate, domain.PermUserManage)).Post("/api/v1/stock/warehouses", stockHandler.CreateWarehouse)
+				protected.With(stockFlag, api.RequirePermission(auditService, domain.PermStockView)).Get("/api/v1/stock/locations", stockHandler.ListLocations)
+				protected.With(stockFlag, api.RequireAnyPermission(auditService, domain.PermStockOperate, domain.PermUserManage)).Post("/api/v1/stock/locations", stockHandler.CreateLocation)
+				protected.With(stockFlag, api.RequirePermission(auditService, domain.PermStockView)).Get("/api/v1/stock/items", stockHandler.ListItems)
+				protected.With(stockFlag, api.RequireAnyPermission(auditService, domain.PermStockOperate, domain.PermRefEdit, domain.PermUserManage)).Post("/api/v1/stock/items", stockHandler.CreateItem)
+				protected.With(stockFlag, api.RequirePermission(auditService, domain.PermStockView)).Get("/api/v1/stock/lots", stockHandler.ListLots)
 			}
 
 			// Console Super-Admin Éditeur, Facturation DZD & DT Groupe (Jalon 2.9)

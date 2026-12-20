@@ -24,6 +24,11 @@ const (
 	PermDocArchive      Permission = "DOC_ARCHIVE"
 	PermExportPackage   Permission = "EXPORT_PACKAGE"
 	PermAuditView       Permission = "AUDIT_VIEW"
+	PermStockView       Permission = "STOCK_VIEW"
+	PermStockOperate    Permission = "STOCK_OPERATE"
+	PermStockCQ         Permission = "STOCK_CQ"
+	PermStockDispense   Permission = "STOCK_DISPENSE"
+	PermStockReleasePDT Permission = "STOCK_RELEASE_PDT"
 )
 
 // RoleInfo represents a system or custom role

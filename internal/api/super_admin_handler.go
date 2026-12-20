@@ -86,6 +86,8 @@ func RequireFeatureFlag(pool *pgxpool.Pool, feature string) func(http.Handler) h
 					enabled = features.AIAssistantEnabled
 				case "fts":
 					enabled = features.FTSEnabled
+				case "stock":
+					enabled = features.StockEnabled
 				}
 				if !enabled {
 					writeJSONError(w, http.StatusForbidden, "Module optionnel non souscrit dans votre abonnement SANAD PHARMA")
@@ -161,6 +163,7 @@ func (h *SuperAdminHandler) CreateAccount(w http.ResponseWriter, r *http.Request
 		AIAssistantEnabled *bool  `json:"ai_assistant_enabled"`
 		FTSEnabled         *bool  `json:"fts_enabled"`
 		MultiUnitDTEnabled *bool  `json:"multi_unit_dt_enabled"`
+		StockEnabled       *bool  `json:"stock_enabled"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.GroupName) == "" {
 		writeJSONError(w, http.StatusBadRequest, "Nom du groupe requis")
@@ -183,6 +186,7 @@ func (h *SuperAdminHandler) CreateAccount(w http.ResponseWriter, r *http.Request
 		AIAssistantEnabled: req.AIAssistantEnabled,
 		FTSEnabled:         req.FTSEnabled,
 		MultiUnitDTEnabled: req.MultiUnitDTEnabled,
+		StockEnabled:       req.StockEnabled,
 	})
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
@@ -214,6 +218,7 @@ func (h *SuperAdminHandler) UpdateSubscription(w http.ResponseWriter, r *http.Re
 		AIAssistantEnabled bool       `json:"ai_assistant_enabled"`
 		FTSEnabled         bool       `json:"fts_enabled"`
 		MultiUnitDTEnabled bool       `json:"multi_unit_dt_enabled"`
+		StockEnabled       bool       `json:"stock_enabled"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Corps JSON invalide")
@@ -234,6 +239,7 @@ func (h *SuperAdminHandler) UpdateSubscription(w http.ResponseWriter, r *http.Re
 		AIAssistantEnabled: req.AIAssistantEnabled,
 		FTSEnabled:         req.FTSEnabled,
 		MultiUnitDTEnabled: req.MultiUnitDTEnabled,
+		StockEnabled:       req.StockEnabled,
 		ValidatedBy:        user.UserID,
 	})
 	if err != nil {

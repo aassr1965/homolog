@@ -60,7 +60,7 @@ func (r *SaaSRepository) ListAccounts(ctx context.Context) ([]domain.SaaSAccount
 				id, saas_account_id, plan_code, billing_cycle, amount_dzd,
 				starts_at, expires_at, grace_period_days, status,
 				max_units, max_users, storage_quota_bytes,
-				eqms_enabled, ai_assistant_enabled, fts_enabled, multi_unit_dt_enabled,
+				eqms_enabled, ai_assistant_enabled, fts_enabled, multi_unit_dt_enabled, stock_enabled,
 				auto_renew, validated_by, validated_at, created_at
 			FROM subscriptions
 			ORDER BY saas_account_id, created_at DESC
@@ -75,7 +75,7 @@ func (r *SaaSRepository) ListAccounts(ctx context.Context) ([]domain.SaaSAccount
 			ls.id, ls.plan_code, ls.billing_cycle, ls.amount_dzd,
 			ls.starts_at, ls.expires_at, ls.grace_period_days, ls.status,
 			ls.max_units, ls.max_users, ls.storage_quota_bytes,
-			ls.eqms_enabled, ls.ai_assistant_enabled, ls.fts_enabled, ls.multi_unit_dt_enabled,
+			ls.eqms_enabled, ls.ai_assistant_enabled, ls.fts_enabled, ls.multi_unit_dt_enabled, ls.stock_enabled,
 			ls.auto_renew, ls.validated_by, ls.validated_at, ls.created_at
 		FROM saas_accounts a
 		LEFT JOIN org_stats os ON os.saas_account_id = a.id
@@ -98,7 +98,7 @@ func (r *SaaSRepository) ListAccounts(ctx context.Context) ([]domain.SaaSAccount
 		var subAmount, subStorageQuota *int64
 		var subStartsAt, subExpiresAt, subValidatedAt, subCreatedAt *time.Time
 		var subGraceDays, subMaxUnits, subMaxUsers *int
-		var subEQMS, subAI, subFTS, subMultiDT, subAutoRenew *bool
+		var subEQMS, subAI, subFTS, subMultiDT, subStock, subAutoRenew *bool
 
 		if err := rows.Scan(
 			&acc.ID, &acc.GroupName, &acc.ContractRef, &acc.BillingEmail,
@@ -108,12 +108,16 @@ func (r *SaaSRepository) ListAccounts(ctx context.Context) ([]domain.SaaSAccount
 			&subID, &subPlan, &subCycle, &subAmount,
 			&subStartsAt, &subExpiresAt, &subGraceDays, &subStatus,
 			&subMaxUnits, &subMaxUsers, &subStorageQuota,
-			&subEQMS, &subAI, &subFTS, &subMultiDT,
+			&subEQMS, &subAI, &subFTS, &subMultiDT, &subStock,
 			&subAutoRenew, &subValidatedBy, &subValidatedAt, &subCreatedAt,
 		); err != nil {
 			return nil, err
 		}
 		if subID != nil {
+			stockVal := false
+			if subStock != nil {
+				stockVal = *subStock
+			}
 			sub := &domain.Subscription{
 				ID:                 *subID,
 				SaaSAccountID:      acc.ID,
@@ -131,6 +135,7 @@ func (r *SaaSRepository) ListAccounts(ctx context.Context) ([]domain.SaaSAccount
 				AIAssistantEnabled: *subAI,
 				FTSEnabled:         *subFTS,
 				MultiUnitDTEnabled: *subMultiDT,
+				StockEnabled:       stockVal,
 				AutoRenew:          *subAutoRenew,
 				ValidatedBy:        subValidatedBy,
 				ValidatedAt:        subValidatedAt,
@@ -152,7 +157,7 @@ func (r *SaaSRepository) GetLatestSubscription(ctx context.Context, accountID uu
 			id, saas_account_id, plan_code, billing_cycle, amount_dzd,
 			starts_at, expires_at, grace_period_days, status,
 			max_units, max_users, storage_quota_bytes,
-			eqms_enabled, ai_assistant_enabled, fts_enabled, multi_unit_dt_enabled,
+			eqms_enabled, ai_assistant_enabled, fts_enabled, multi_unit_dt_enabled, stock_enabled,
 			auto_renew, validated_by, validated_at, created_at
 		FROM subscriptions
 		WHERE saas_account_id = $1
@@ -164,7 +169,7 @@ func (r *SaaSRepository) GetLatestSubscription(ctx context.Context, accountID uu
 		&sub.ID, &sub.SaaSAccountID, &sub.PlanCode, &sub.BillingCycle, &sub.AmountDZD,
 		&sub.StartsAt, &sub.ExpiresAt, &sub.GracePeriodDays, &sub.Status,
 		&sub.MaxUnits, &sub.MaxUsers, &sub.StorageQuotaBytes,
-		&sub.EQMSEnabled, &sub.AIAssistantEnabled, &sub.FTSEnabled, &sub.MultiUnitDTEnabled,
+		&sub.EQMSEnabled, &sub.AIAssistantEnabled, &sub.FTSEnabled, &sub.MultiUnitDTEnabled, &sub.StockEnabled,
 		&sub.AutoRenew, &sub.ValidatedBy, &sub.ValidatedAt, &sub.CreatedAt,
 	)
 	if err != nil {
@@ -196,6 +201,7 @@ type CreateAccountInput struct {
 	AIAssistantEnabled *bool
 	FTSEnabled         *bool
 	MultiUnitDTEnabled *bool
+	StockEnabled       *bool
 }
 
 // CreateAccount crée un Compte Groupe, son abonnement initial et éventuellement sa première facture DZD.
@@ -222,6 +228,10 @@ func (r *SaaSRepository) CreateAccount(ctx context.Context, in CreateAccountInpu
 	multiDTEnabled := defaults.MultiUnitDTEnabled
 	if in.MultiUnitDTEnabled != nil {
 		multiDTEnabled = *in.MultiUnitDTEnabled
+	}
+	stockEnabled := false
+	if in.StockEnabled != nil {
+		stockEnabled = *in.StockEnabled
 	}
 	now := time.Now().UTC()
 	expiresAt := domain.ComputeCycleExpiry(now, in.BillingCycle, in.CustomMonths)
@@ -252,23 +262,23 @@ func (r *SaaSRepository) CreateAccount(ctx context.Context, in CreateAccountInpu
 		INSERT INTO subscriptions (
 			saas_account_id, plan_code, billing_cycle, amount_dzd, starts_at, expires_at,
 			grace_period_days, status, max_units, max_users, storage_quota_bytes,
-			eqms_enabled, ai_assistant_enabled, fts_enabled, multi_unit_dt_enabled,
+			eqms_enabled, ai_assistant_enabled, fts_enabled, multi_unit_dt_enabled, stock_enabled,
 			validated_by, validated_at
 		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, 'active', $8, $9, $10, $11, $12, $13, $14, $15, $5
+			$1, $2, $3, $4, $5, $6, $7, 'active', $8, $9, $10, $11, $12, $13, $14, $15, $16, $5
 		)
 		RETURNING id, saas_account_id, plan_code, billing_cycle, amount_dzd, starts_at, expires_at,
 			grace_period_days, status, max_units, max_users, storage_quota_bytes,
-			eqms_enabled, ai_assistant_enabled, fts_enabled, multi_unit_dt_enabled, auto_renew, validated_by, validated_at, created_at
+			eqms_enabled, ai_assistant_enabled, fts_enabled, multi_unit_dt_enabled, stock_enabled, auto_renew, validated_by, validated_at, created_at
 	`, acc.ID, string(in.PlanCode), string(in.BillingCycle), amountDZD, now, expiresAt, graceDays,
 		defaults.MaxUnits, defaults.MaxUsers, defaults.StorageQuotaBytes,
-		eqmsEnabled, aiEnabled, ftsEnabled, multiDTEnabled,
+		eqmsEnabled, aiEnabled, ftsEnabled, multiDTEnabled, stockEnabled,
 		in.ValidatedBy,
 	).Scan(
 		&sub.ID, &sub.SaaSAccountID, &sub.PlanCode, &sub.BillingCycle, &sub.AmountDZD,
 		&sub.StartsAt, &sub.ExpiresAt, &sub.GracePeriodDays, &sub.Status,
 		&sub.MaxUnits, &sub.MaxUsers, &sub.StorageQuotaBytes,
-		&sub.EQMSEnabled, &sub.AIAssistantEnabled, &sub.FTSEnabled, &sub.MultiUnitDTEnabled,
+		&sub.EQMSEnabled, &sub.AIAssistantEnabled, &sub.FTSEnabled, &sub.MultiUnitDTEnabled, &sub.StockEnabled,
 		&sub.AutoRenew, &sub.ValidatedBy, &sub.ValidatedAt, &sub.CreatedAt,
 	)
 	if err != nil {
@@ -318,6 +328,7 @@ type UpdateSubscriptionInput struct {
 	AIAssistantEnabled bool
 	FTSEnabled         bool
 	MultiUnitDTEnabled bool
+	StockEnabled       bool
 	ValidatedBy        uuid.UUID
 }
 
@@ -358,13 +369,13 @@ func (r *SaaSRepository) UpdateSubscription(ctx context.Context, accountID uuid.
 			plan_code = $2, billing_cycle = $3, amount_dzd = $4,
 			expires_at = $5, grace_period_days = $6, status = $7,
 			max_units = $8, max_users = $9, storage_quota_bytes = $10,
-			eqms_enabled = $11, ai_assistant_enabled = $12, fts_enabled = $13, multi_unit_dt_enabled = $14,
-			validated_by = $15, validated_at = NOW(), updated_at = NOW()
+			eqms_enabled = $11, ai_assistant_enabled = $12, fts_enabled = $13, multi_unit_dt_enabled = $14, stock_enabled = $15,
+			validated_by = $16, validated_at = NOW(), updated_at = NOW()
 		WHERE id = $1
 	`, current.ID, string(in.PlanCode), string(in.BillingCycle), in.AmountDZD,
 		expiresAt, graceDays, string(in.Status),
 		in.MaxUnits, in.MaxUsers, in.StorageQuotaBytes,
-		in.EQMSEnabled, in.AIAssistantEnabled, in.FTSEnabled, in.MultiUnitDTEnabled,
+		in.EQMSEnabled, in.AIAssistantEnabled, in.FTSEnabled, in.MultiUnitDTEnabled, in.StockEnabled,
 		in.ValidatedBy,
 	)
 	if err != nil {
@@ -798,21 +809,23 @@ func (r *SaaSRepository) GetTenantStatusAndFeatures(ctx context.Context, orgID u
 		eqmsOver  *bool
 		aiOver    *bool
 		ftsOver   *bool
+		stockOver *bool
 	)
 	err := r.pool.QueryRow(ctx, `
-		SELECT saas_account_id, eqms_override, ai_assistant_override, fts_override
+		SELECT saas_account_id, eqms_override, ai_assistant_override, fts_override, stock_override
 		FROM organizations WHERE id = $1
-	`, orgID).Scan(&accountID, &eqmsOver, &aiOver, &ftsOver)
+	`, orgID).Scan(&accountID, &eqmsOver, &aiOver, &ftsOver, &stockOver)
 	if err != nil {
-		return domain.SubStatusActive, domain.TenantFeatures{EQMSEnabled: true, FTSEnabled: true}, nil, err
+		return domain.SubStatusActive, domain.TenantFeatures{EQMSEnabled: true, FTSEnabled: true, StockEnabled: strings.EqualFold(strings.TrimSpace(os.Getenv("ENABLE_STOCK_MODULE")), "true")}, nil, err
 	}
 
-	// Valeurs par défaut permissives si l'organisation n'est pas liée à un compte SaaS (ex: tests unitaires isolés)
+	// Valeurs par défaut : stock_enabled est strictement optionnel (false par défaut, ou ENABLE_STOCK_MODULE=true en On-Premise)
 	features := domain.TenantFeatures{
 		EQMSEnabled:        true,
 		AIAssistantEnabled: true,
 		FTSEnabled:         true,
 		MultiUnitDTEnabled: false,
+		StockEnabled:       strings.EqualFold(strings.TrimSpace(os.Getenv("ENABLE_STOCK_MODULE")), "true"),
 	}
 	var sub *domain.Subscription
 	status := domain.SubStatusActive
@@ -825,6 +838,7 @@ func (r *SaaSRepository) GetTenantStatusAndFeatures(ctx context.Context, orgID u
 			features.AIAssistantEnabled = sub.AIAssistantEnabled
 			features.FTSEnabled = sub.FTSEnabled
 			features.MultiUnitDTEnabled = sub.MultiUnitDTEnabled
+			features.StockEnabled = sub.StockEnabled
 		}
 	}
 	if eqmsOver != nil {
@@ -835,6 +849,9 @@ func (r *SaaSRepository) GetTenantStatusAndFeatures(ctx context.Context, orgID u
 	}
 	if ftsOver != nil {
 		features.FTSEnabled = *ftsOver
+	}
+	if stockOver != nil {
+		features.StockEnabled = *stockOver
 	}
 	return status, features, sub, nil
 }
