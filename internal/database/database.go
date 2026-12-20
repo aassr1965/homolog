@@ -163,6 +163,7 @@ func (db *DB) RunMigrations(ctx context.Context) error {
 		"migrations/076_jalon_3_1_ai_copilot.sql",
 		"migrations/077_vss_commitments.sql",
 		"migrations/078_jalon_3_8_sanad_wms_core.sql",
+		"migrations/079_jalon_3_8_qc_ebmr.sql",
 	}
 
 	for _, file := range migrationFiles {
