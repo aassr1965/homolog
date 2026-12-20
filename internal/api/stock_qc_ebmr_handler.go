@@ -1378,6 +1378,16 @@ func (h *StockHandler) CompleteProductionOrder(w http.ResponseWriter, r *http.Re
 			writeJSONError(w, http.StatusBadRequest, "location_id invalide")
 			return
 		}
+		var locExists bool
+		if err := tx.QueryRow(r.Context(), `
+			SELECT EXISTS(
+				SELECT 1 FROM stock_locations
+				WHERE id = $1 AND organization_id = $2 AND is_active = TRUE
+			)
+		`, parsedLoc, user.OrganizationID).Scan(&locExists); err != nil || !locExists {
+			writeJSONError(w, http.StatusNotFound, "Emplacement cible introuvable dans cette organisation")
+			return
+		}
 		targetLocID = &parsedLoc
 	} else {
 		var qLoc uuid.UUID
