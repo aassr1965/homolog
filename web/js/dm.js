@@ -623,11 +623,12 @@ function renderDMRegularizationsDashboard() {
             </div>
 
             <!-- FILTRES STATUT -->
-            <div style="display:flex; gap:6px; margin-top:14px;">
+            <div style="display:flex; gap:6px; margin-top:14px; flex-wrap:wrap;">
                 <button class="btn-pill ${dmRegFilterStatus === 'all' ? 'active' : ''}" onclick="filterDMRegStatus('all')">Tous</button>
                 <button class="btn-pill ${dmRegFilterStatus === 'commercialise_derogatoire' ? 'active' : ''}" onclick="filterDMRegStatus('commercialise_derogatoire')">Commercialisé Dérogatoire</button>
                 <button class="btn-pill ${dmRegFilterStatus === 'dossier_depose_ddm' ? 'active' : ''}" onclick="filterDMRegStatus('dossier_depose_ddm')">Dossier Déposé DDM</button>
                 <button class="btn-pill ${dmRegFilterStatus === 'en_instruction' ? 'active' : ''}" onclick="filterDMRegStatus('en_instruction')">En Instruction</button>
+                ${(window._sanadRegFlags && window._sanadRegFlags.dm_acp_note_66_2026 !== false) || dmRegularizationsList.some(x => x.status === 'acp_octroyee') ? `<button class="btn-pill ${dmRegFilterStatus === 'acp_octroyee' ? 'active' : ''}" onclick="filterDMRegStatus('acp_octroyee')">🏛️ ACP Octroyée (Note 66-2026)</button>` : ''}
                 <button class="btn-pill ${dmRegFilterStatus === 'homologue_regularise' ? 'active' : ''}" onclick="filterDMRegStatus('homologue_regularise')">Homologué & Régularisé</button>
             </div>
         </div>
@@ -670,6 +671,9 @@ function renderDMRegularizationsDashboard() {
                     break;
                 case 'en_instruction':
                     statusTag = `<span class="status-tag" style="background:#6366f1; color:white;">En Instruction Technique</span>`;
+                    break;
+                case 'acp_octroyee':
+                    statusTag = `<span class="status-tag" style="background:#7c3aed; color:white;">🏛️ ACP Octroyée${r.acp_number ? ' (' + escapeHTML(r.acp_number) + ')' : ''}</span>`;
                     break;
                 case 'homologue_regularise':
                     statusTag = `<span class="status-tag" style="background:#059669; color:white;">✔ Homologué & Régularisé</span>`;
@@ -1268,7 +1272,23 @@ async function previewDMReport(reportCode, deviceID, modID) {
 // 7. CRÉATION D'UN NOUVEAU SUIVI DE RÉGULARISATION
 // ============================================================================
 
-function openNewDMRegularizationModal() {
+async function openNewDMRegularizationModal() {
+    // Charger les mesures transitoires actives (pilotées par Super-Admin SaaS)
+    let acpEnabled = true;
+    try {
+        const fRes = await fetch('/api/v1/regulatory-flags');
+        if (fRes.ok) {
+            const fData = await fRes.json();
+            window._sanadRegFlags = fData.flags || {};
+            if (window._sanadRegFlags.dm_acp_note_66_2026 === false) acpEnabled = false;
+        }
+    } catch (_) {}
+
+    const acpOpt = document.getElementById("opt-dm-reg-acp");
+    if (acpOpt) acpOpt.style.display = acpEnabled ? '' : 'none';
+    const acpWrap = document.getElementById("new-dm-reg-acp-wrap");
+    if (acpWrap) acpWrap.style.display = acpEnabled ? '' : 'none';
+
     // Remplir le sélecteur de DM disponibles
     const sel = document.getElementById("new-dm-reg-device-id");
     if (sel) {
@@ -1290,6 +1310,7 @@ async function submitNewDMRegularization(event) {
         medical_device_id: document.getElementById("new-dm-reg-device-id").value,
         regularization_code: document.getElementById("new-dm-reg-code").value,
         derogation_number: document.getElementById("new-dm-reg-derogation").value,
+        acp_number: (document.getElementById("new-dm-reg-acp-num")?.value || '').trim(),
         status: document.getElementById("new-dm-reg-status").value,
         quarterly_volume_imported: parseFloat(document.getElementById("new-dm-reg-vol-imp").value) || 0,
         quarterly_volume_distributed: parseFloat(document.getElementById("new-dm-reg-vol-dist").value) || 0,

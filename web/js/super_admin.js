@@ -1561,7 +1561,42 @@ async function renderSuperAdminWatch() {
             </tr>`;
         }).join('') || `<tr><td colspan="5" style="text-align:center;color:var(--text-dim);padding:16px;">Aucun texte dans le socle global.</td></tr>`;
 
+        let flagsItems = [];
+        try {
+            const fRes = await fetch('/api/v1/super-admin/regulatory-flags');
+            if (fRes.ok) {
+                const fData = await fRes.json();
+                flagsItems = fData.items || [];
+            }
+        } catch (_) {}
+
         if (preview) {
+            const flagsHtml = flagsItems.length > 0 ? `
+                <div style="border-top:1px solid var(--border-color);padding-top:10px;display:flex;flex-direction:column;gap:8px;">
+                    <div style="font-weight:800;font-size:12.5px;">🎛️ Mesures Réglementaires Transitoires (Pilotage Global SaaS)</div>
+                    ${flagsItems.map(fl => {
+                        const expStr = fl.expires_hint ? String(fl.expires_hint).substring(0, 10) : '';
+                        const badge = fl.enabled
+                            ? `<span style="padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;background:#dcfce7;color:#166534;">✅ Active</span>`
+                            : `<span style="padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;background:#fee2e2;color:#991b1b;">⏸️ Désactivée</span>`;
+                        const btnLabel = fl.enabled ? '⏸️ Désactiver cette mesure' : '✅ Réactiver cette mesure';
+                        const btnStyle = fl.enabled ? 'background:#fef3c7;color:#92400e;border-color:#fcd34d;' : 'background:#dcfce7;color:#166534;border-color:#86efac;';
+                        return `<div style="padding:10px;border:1px solid var(--border-color);border-radius:8px;background:var(--bg-surface);display:flex;flex-direction:column;gap:6px;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+                                <strong>${escapeSA(fl.label_fr)}</strong>
+                                ${badge}
+                            </div>
+                            <div style="font-size:11px;color:#1d4ed8;font-weight:600;">${escapeSA(fl.legal_reference)}${expStr ? ` · Échéance indicative : ${escapeSA(expStr)}` : ''}</div>
+                            <div style="font-size:11px;color:var(--text-dim);line-height:1.45;">${escapeSA(fl.description_fr)}</div>
+                            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-top:2px;">
+                                <span style="font-size:10px;color:var(--text-dim);">Modifié par : ${escapeSA(fl.updated_by || 'system')}</span>
+                                <button type="button" class="btn-pill" style="${btnStyle}font-weight:700;" data-key="${escapeSA(fl.flag_key)}" data-label="${escapeSA(fl.label_fr)}" data-next="${fl.enabled ? 'false' : 'true'}" onclick="toggleGlobalRegulatoryFlagSA(this.dataset.key, this.dataset.label, this.dataset.next === 'true')">${btnLabel}</button>
+                            </div>
+                        </div>`;
+                    }).join('')}
+                </div>
+            ` : '';
+
             preview.innerHTML = `<div style="display:flex;flex-direction:column;gap:10px;">
                 <h3 style="margin:0;font-size:14px;">📚 Socle Juridique Centralisé (${items.length} textes)</h3>
                 <p style="font-size:12px;color:var(--text-dim);margin:0;">Toute publication ou mise à jour effectuée ici est immédiatement visible sans duplication par l'ensemble des tenants mutualisés (<code>shared_db</code>), et peut être diffusée aux Silos dédiés et instances On-Premise.</p>
@@ -1570,10 +1605,38 @@ async function renderSuperAdminWatch() {
                     <button class="btn-pill" style="background:#0f766e;color:#fff;border-color:#0f766e;" onclick="broadcastWatchToSilosSA()">📡 Diffuser vers les Silos</button>
                     <button class="btn-pill" onclick="exportWatchPkgSA()">📦 Exporter Paquet .pkg</button>
                 </div>
+                ${flagsHtml}
             </div>`;
         }
     } catch (err) {
         showToast(err.message, 'error');
+    }
+}
+
+async function toggleGlobalRegulatoryFlagSA(flagKey, label, nextEnabled) {
+    const actionTxt = nextEnabled ? 'réactiver' : 'désactiver';
+    const ok = await showConfirmModal(
+        `${nextEnabled ? '✅ Réactiver' : '⏸️ Désactiver'} cette mesure transitoire ?`,
+        `Voulez-vous <strong>${actionTxt}</strong> globalement <strong>${escapeSA(label)}</strong> pour tous les laboratoires ?<br><span style="font-size:11.5px;color:var(--text-dim);">Les dossiers historiques déjà enregistrés resteront intacts et consultables (conformité ALCOA+).</span>`,
+        { confirmText: nextEnabled ? '✅ Réactiver' : '⏸️ Désactiver', danger: !nextEnabled }
+    );
+    if (!ok) return;
+
+    try {
+        const res = await fetch(`/api/v1/super-admin/regulatory-flags/${encodeURIComponent(flagKey)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled: nextEnabled })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            showToast(data.error || 'Erreur mise à jour mesure transitoire', 'error');
+            return;
+        }
+        showToast(`Mesure transitoire ${nextEnabled ? 'activée' : 'désactivée'} avec succès (tracé en Audit Trail).`, 'success');
+        await renderSuperAdminWatch();
+    } catch (e) {
+        showToast('Erreur réseau : ' + e.message, 'error');
     }
 }
 

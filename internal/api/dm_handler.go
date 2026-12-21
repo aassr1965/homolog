@@ -415,6 +415,13 @@ func (h *DMHandler) CreateDMRegularization(w http.ResponseWriter, r *http.Reques
 	}
 
 	reg.OrganizationID = user.OrganizationID
+	if reg.Status == domain.DMRegStatusACPOctroyee && !h.dmRepo.IsGlobalRegulatoryFlagEnabled(r.Context(), "dm_acp_note_66_2026") {
+		writeJSON(w, http.StatusForbidden, map[string]any{
+			"code":  "ACP_MEASURE_DISABLED",
+			"error": "Le parcours transitoire ACP (Note ANPP n° 66-2026) a été désactivé par l'administrateur SaaS.",
+		})
+		return
+	}
 	if err := reg.Validate(); err != nil {
 		writeJSONError(w, http.StatusUnprocessableEntity, err.Error())
 		return
@@ -471,6 +478,13 @@ func (h *DMHandler) UpdateDMRegularization(w http.ResponseWriter, r *http.Reques
 
 	req.ID = regID
 	req.OrganizationID = user.OrganizationID
+	if req.Status == domain.DMRegStatusACPOctroyee && !h.dmRepo.IsGlobalRegulatoryFlagEnabled(r.Context(), "dm_acp_note_66_2026") {
+		writeJSON(w, http.StatusForbidden, map[string]any{
+			"code":  "ACP_MEASURE_DISABLED",
+			"error": "Le parcours transitoire ACP (Note ANPP n° 66-2026) a été désactivé par l'administrateur SaaS.",
+		})
+		return
+	}
 
 	if err := h.dmRepo.UpdateDMRegularization(r.Context(), &req); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())

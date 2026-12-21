@@ -84,6 +84,7 @@ func main() {
 	var anppTemplateHandler *api.ANPPTemplateHandler
 	var encryptionHandler *api.EncryptionHandler
 	var assistantHandler *api.AssistantHandler
+	var regulatoryFlagsHandler *api.RegulatoryFlagsHandler
 	var extranetHandler *api.ExtranetHandler
 	var inspectionRoomHandler *api.InspectionRoomHandler
 	var regPackageHandler *api.RegPackageHandler
@@ -234,6 +235,7 @@ func main() {
 		encryptionHandler = api.NewEncryptionHandler(db.Pool, encStorage, encKeyResolver, auditService, string(cfg.DeploymentMode))
 		assistantService := assistant.NewService(db.Pool, cfg.JWTSecret)
 		assistantHandler = api.NewAssistantHandler(assistantService, auditService)
+		regulatoryFlagsHandler = api.NewRegulatoryFlagsHandler(db.Pool, auditService)
 		copilotHandler = api.NewCopilotHandler(db.Pool, auditService, gedRepo, storageProvider, []byte(cfg.JWTSecret))
 		stockHandler = api.NewStockHandler(db.Pool, repository.NewSaaSRepository(db.Pool), auditService, cfg)
 
@@ -1047,12 +1049,19 @@ func main() {
 						sr.Post("/assistant/test", assistantHandler.TestSuperAdminConnection)
 						sr.Post("/assistant/reindex", assistantHandler.ReindexKnowledgeBase)
 					}
+					if regulatoryFlagsHandler != nil {
+						sr.Get("/regulatory-flags", regulatoryFlagsHandler.ListSuperAdminFlags)
+						sr.Put("/regulatory-flags/{flagKey}", regulatoryFlagsHandler.ToggleSuperAdminFlag)
+					}
 				})
 
 				// Jalon 3.10 : Endpoints Sanad Assistant (Lecture seule GxP pour tous les utilisateurs authentifiés)
 				if assistantHandler != nil {
 					protected.Get("/api/v1/assistant/status", assistantHandler.GetStatus)
 					protected.Post("/api/v1/assistant/ask", assistantHandler.Ask)
+				}
+				if regulatoryFlagsHandler != nil {
+					protected.Get("/api/v1/regulatory-flags", regulatoryFlagsHandler.GetPublicFlags)
 				}
 
 				tenantBillingGuard := api.RequireAnyPermission(auditService, domain.PermUserManage, domain.PermDocApprovePDT)
