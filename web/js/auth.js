@@ -507,6 +507,10 @@ const mockAuditTrail = [
                     return isArabic ? 'مراقبة الجودة والاستقرار' : 'CQ & Stabilités';
                 case 'responsable_production':
                     return isArabic ? 'مسؤول الإنتاج والتأهيل' : 'Production & Validation';
+                case 'magasinier_gmp':
+                    return isArabic ? 'أمين مخزن صيدلاني BPF' : 'Magasinier Pharmaceutique BPF';
+                case 'analyste_cq':
+                    return isArabic ? 'محلل مراقبة الجودة' : 'Analyste Contrôle Qualité (CQ)';
                 case 'consultant_externe':
                 case 'consultant_cro_externe':
                     return isArabic ? 'مستشار خارجي (نطاق مخصص)' : 'Consultant Externe (CRO - Cloisonné)';
@@ -854,6 +858,19 @@ const mockAuditTrail = [
             const isConsultant = hasRole('consultant_externe', 'consultant_cro_externe');
             const isSuperAdmin = hasRole('super_admin_editeur');
             const isSysAdmin = hasRole('admin_systeme_local') || (!isSuperAdmin && hasPermission('SYS_MAINT'));
+            const isStockEnabled = !!(window.tenantFeatures && window.tenantFeatures.stock_enabled === true);
+            const canStock = isStockEnabled && hasPermission('STOCK_VIEW');
+
+            const pickFirstAllowedDomain = () => {
+                if (hasPermission('REF_VIEW')) return 'ref';
+                if (canStock) return 'stock';
+                if (hasPermission('DOSSIER_VIEW')) return 'ctd';
+                if (hasPermission('DOC_READ')) return 'ged';
+                if (hasPermission('USER_MANAGE') || hasPermission('DOC_APPROVE_PDT')) return 'admin';
+                if (hasPermission('SYS_MAINT')) return 'sys';
+                return null;
+            };
+
             let targetDomain = currentDomain || 'ref';
             if (isSuperAdmin) {
                 targetDomain = 'super-admin';
@@ -861,17 +878,37 @@ const mockAuditTrail = [
                 targetDomain = 'ctd';
             } else if (isSysAdmin && !hasPermission('REF_VIEW')) {
                 targetDomain = 'sys';
-            } else if (targetDomain === 'admin' && !hasPermission('USER_MANAGE')) {
-                targetDomain = hasPermission('REF_VIEW') ? 'ref' : (hasPermission('DOSSIER_VIEW') ? 'ctd' : (hasPermission('SYS_MAINT') ? 'sys' : 'ged'));
+            } else if (targetDomain === 'stock' && !canStock) {
+                targetDomain = pickFirstAllowedDomain();
+            } else if (targetDomain === 'admin' && !hasPermission('USER_MANAGE') && !hasPermission('DOC_APPROVE_PDT')) {
+                targetDomain = pickFirstAllowedDomain();
             } else if (targetDomain === 'ged' && !hasPermission('DOC_READ')) {
-                targetDomain = hasPermission('REF_VIEW') ? 'ref' : (hasPermission('DOSSIER_VIEW') ? 'ctd' : (hasPermission('SYS_MAINT') ? 'sys' : 'admin'));
+                targetDomain = pickFirstAllowedDomain();
             } else if ((targetDomain === 'ctd' || targetDomain === 'variations' || targetDomain === 'dm' || targetDomain === 'deficiencies') && !hasPermission('DOSSIER_VIEW')) {
-                targetDomain = hasPermission('USER_MANAGE') ? 'admin' : (hasPermission('REF_VIEW') ? 'ref' : (hasPermission('SYS_MAINT') ? 'sys' : 'ref'));
-            } else if (targetDomain === 'ref' && !hasPermission('REF_VIEW')) {
-                targetDomain = hasPermission('USER_MANAGE') ? 'admin' : (hasPermission('DOSSIER_VIEW') ? 'ctd' : (hasPermission('SYS_MAINT') ? 'sys' : 'ged'));
+                targetDomain = pickFirstAllowedDomain();
+            } else if ((targetDomain === 'ref' || targetDomain === 'corporate' || targetDomain === 'pv') && !hasPermission('REF_VIEW')) {
+                targetDomain = pickFirstAllowedDomain();
             }
 
-            switchDomainModule(targetDomain);
+            if (!targetDomain) {
+                if (hasPermission('STOCK_VIEW') && !isStockEnabled) {
+                    showNotifyModal(
+                        "Module Stocks & eBMR non activé",
+                        `Votre profil (<strong>${formatRole(user && user.role)}</strong>) est dédié au module <strong>Sanad WMS/ERP (Stocks &amp; eBMR)</strong>, mais cette option n'est pas encore activée pour votre établissement.<br><br>Demandez à l'Administrateur SaaS d'activer l'option <code>stock_enabled</code> pour ce laboratoire.`,
+                        "🏭",
+                        "Compris"
+                    );
+                } else {
+                    showNotifyModal(
+                        "Aucun module attribué",
+                        "Votre rôle actuel ne dispose d'aucune habilitation d'accès à un module actif. Contactez votre Administrateur Laboratoire.",
+                        "🔒",
+                        "Compris"
+                    );
+                }
+            } else {
+                switchDomainModule(targetDomain);
+            }
 
             // Rafraîchissement discret des alertes de compléments ANPP et compteur d'échéances
             if (!hasRole('super_admin_editeur', 'admin_systeme_local') && typeof updateDeficiencyBadgeCount === 'function' && typeof hasPermission === 'function' && hasPermission('DOSSIER_VIEW')) {

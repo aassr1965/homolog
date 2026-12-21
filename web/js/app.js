@@ -440,7 +440,16 @@ window.escapeHTML = escapeHtml;
                 return;
             }
             if (domain === 'ged' && typeof hasPermission === 'function' && !hasPermission('DOC_READ')) {
-                showNotifyModal("Accès Refusé (Zero-Trust)", "Votre profil technique est assujetti aux règles Zero-Trust et ne dispose pas de l'habilitation <code>DOC_READ</code>.", "🚫", "Fermer");
+                const isTechZeroTrust = typeof hasRole === 'function' && hasRole('admin_systeme_local', 'super_admin_editeur', 'admin_laboratoire');
+                if (isTechZeroTrust) {
+                    showNotifyModal("Accès Refusé (Zero-Trust)", "Votre profil technique est assujetti aux règles Zero-Trust et ne dispose pas de l'habilitation <code>DOC_READ</code>.", "🚫", "Fermer");
+                } else {
+                    showNotifyModal("Accès Refusé (RBAC)", "Votre rôle actif ne dispose pas de l'habilitation <code>DOC_READ</code> pour accéder au coffre-fort GED.", "🔒", "Fermer");
+                }
+                return;
+            }
+            if (domain === 'stock' && typeof hasPermission === 'function' && !hasPermission('STOCK_VIEW')) {
+                showNotifyModal("Accès Refusé (RBAC)", "Votre profil actif ne dispose pas de l'habilitation <code>STOCK_VIEW</code> pour accéder au module Sanad WMS/ERP (Stocks &amp; eBMR).", "🔒", "Fermer");
                 return;
             }
             // Garde-fou d'habilitation préventif côté UI (BPF / Need-to-Know)
@@ -531,6 +540,9 @@ window.escapeHTML = escapeHtml;
                 } else if (domain === 'eqms') {
                     icon = "✅";
                     text = isArabic ? "نظام إدارة الجودة (eQMS)" : "Sanad eQMS · BPF";
+                } else if (domain === 'stock') {
+                    icon = "🏭";
+                    text = isArabic ? "المخزون والتصنيع (WMS/eBMR)" : "Sanad WMS / ERP GxP";
                 } else if (domain === 'ged') {
                     icon = "📁";
                     text = isArabic ? "التوثيق الصيدلاني BPF" : "GED Pharmaceutique & BPF";
