@@ -556,28 +556,6 @@ func (h *AdminHandler) getUserPermissions(ctx context.Context, userID uuid.UUID,
 	return perms
 }
 
-// getRolePermissions charge les permissions d'un rôle
-func (h *AdminHandler) getRolePermissions(ctx context.Context, roleID string) []domain.Permission {
-	query := `SELECT permission_id FROM role_permissions WHERE role_id = $1 ORDER BY permission_id ASC`
-	rows, err := h.pool.Query(ctx, query, roleID)
-	if err != nil {
-		return []domain.Permission{}
-	}
-	defer rows.Close()
-
-	var perms []domain.Permission
-	for rows.Next() {
-		var p domain.Permission
-		if err := rows.Scan(&p); err == nil {
-			perms = append(perms, p)
-		}
-	}
-	if perms == nil {
-		perms = []domain.Permission{}
-	}
-	return perms
-}
-
 // getUserOverrides charge les dérogations accordées ou révoquées pour un collaborateur
 func (h *AdminHandler) getUserOverrides(ctx context.Context, userID uuid.UUID) []UserPermOverride {
 	query := `SELECT permission_id, granted FROM user_permissions WHERE user_id = $1 ORDER BY permission_id ASC`

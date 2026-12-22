@@ -1093,10 +1093,13 @@ func buildDeterministicDraft(targetType, sectionCode, action string, facts map[s
 	}
 	if strings.TrimSpace(existingText) != "" {
 		sb.WriteString("\n### Texte de départ repris pour harmonisation\n")
-		sb.WriteString(strings.TrimSpace(existingText) + "\n")
+		sb.WriteString(strings.TrimSpace(existingText))
+		sb.WriteByte('\n')
 	}
 	if strings.TrimSpace(instructions) != "" {
-		sb.WriteString("\n### Consignes spécifiques prises en compte\n- " + strings.TrimSpace(instructions) + "\n")
+		sb.WriteString("\n### Consignes spécifiques prises en compte\n- ")
+		sb.WriteString(strings.TrimSpace(instructions))
+		sb.WriteByte('\n')
 	}
 	return sb.String()
 }
@@ -1105,15 +1108,15 @@ func buildDeterministicSOP(templateKey, title, dept, siteName, reqs string) stri
 	var sb strings.Builder
 	sb.WriteString(fmt.Sprintf("# %s\n\n", title))
 	sb.WriteString(fmt.Sprintf("**Département :** %s | **Site :** %s | **Référence :** `SOP-DRAFT-v0.1`\n\n", dept, nonEmptyOr(siteName, "Établissement Pharmaceutique")))
-	sb.WriteString("## 1. Objet\nDéfinir les règles maîtrisées et reproductibles applicables à « " + title + " » conformément aux Bonnes Pratiques de Fabrication (Décret exécutif n° 22-247) et au système qualité pharmaceutique.\n\n")
-	sb.WriteString("## 2. Domaine d'application\nLa présente procédure s'applique à l'ensemble du personnel habilité du département " + dept + " ainsi qu'aux interfaces Assurance Qualité (AQ), Contrôle Qualité (CQ) et Direction Technique.\n\n")
+	fmt.Fprintf(&sb, "## 1. Objet\nDéfinir les règles maîtrisées et reproductibles applicables à « %s » conformément aux Bonnes Pratiques de Fabrication (Décret exécutif n° 22-247) et au système qualité pharmaceutique.\n\n", title)
+	fmt.Fprintf(&sb, "## 2. Domaine d'application\nLa présente procédure s'applique à l'ensemble du personnel habilité du département %s ainsi qu'aux interfaces Assurance Qualité (AQ), Contrôle Qualité (CQ) et Direction Technique.\n\n", dept)
 	sb.WriteString("## 3. Définitions & Références réglementaires\n- **BPF :** Bonnes Pratiques de Fabrication (Décret exécutif n° 22-247).\n- **ALCOA+ :** Intégrité des données (Attribuable, Lisible, Contemporain, Original, Exact, Complet, Cohérent, Durable, Disponible).\n- **21 CFR Part 11 / EU GMP Annexe 11 :** Signature électronique à double authentification et Audit Trail immuable.\n- **SoD :** Séparation stricte des tâches (Maker ≠ Checker ≠ Approver).\n\n")
 	sb.WriteString("## 4. Responsabilités & Ségrégation des tâches (SoD)\n- **Rédacteur / Opérateur (Maker) :** applique la procédure et consigne les enregistrements contemporains.\n- **Vérificateur Assurance Qualité (Checker) :** contrôle la conformité, la complétude et les écarts éventuels.\n- **Pharmacien Directeur Technique (PDT / Approver) :** approuve et scelle électroniquement les décisions critiques et la présente SOP.\n\n")
 	sb.WriteString("## 5. Mode opératoire détaillé pas-à-pas\n1. **Préparation & Vérification des prérequis :** vérifier l'habilitation à jour du personnel, la validité des équipements et la version `en_vigueur` des documents applicables.\n2. **Exécution contrôlée :** réaliser les opérations selon les paramètres validés et enregistrer chaque donnée de manière contemporaine dans SANAD PHARMA.\n3. **Gestion des écarts :** toute anomalie ou résultat hors spécification (OOS) fait l'objet d'une déclaration immédiate dans `Sanad eQMS` (confinement/quarantaine + analyse causes racines 5 Pourquoi / Ishikawa 6M).\n4. **Vérification & Clôture :** revue indépendante par l'AQ (Checker) puis signature électronique PDT (21 CFR Part 11 §11.200).\n\n")
 	sb.WriteString("## 6. Documents associés\n- Coffre-Fort GED (`02_Systeme_Qualite_SOP`)\n- Registres `Sanad eQMS` (Déviations, CAPA & VOE, Change Control `EI-CHG-01`, Formations SOP)\n\n")
 	sb.WriteString("## 7. Enregistrements & Traçabilité ALCOA+\nTous les enregistrements générés sont horodatés, scellés en SHA-256 dans l'Audit Trail chaîné et archivés selon la durée légale de conservation pharmaceutique (minimum 5 ans / +10 ans post-DE selon la nature du dossier).\n")
 	if strings.TrimSpace(reqs) != "" {
-		sb.WriteString("\n### Exigences spécifiques intégrées (" + templateKey + ")\n- " + strings.TrimSpace(reqs) + "\n")
+		fmt.Fprintf(&sb, "\n### Exigences spécifiques intégrées (%s)\n- %s\n", templateKey, strings.TrimSpace(reqs))
 	}
 	return sb.String()
 }

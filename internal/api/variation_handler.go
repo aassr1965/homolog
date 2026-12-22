@@ -607,11 +607,8 @@ func (h *VariationHandler) GetComparativeTableHTML(w http.ResponseWriter, r *htt
 	estName := "Établissement Pharmaceutique Déposant"
 	estAgreement := "MIPH-AGR-2026"
 	estAddress := "Alger, Algérie"
-	pdtName := "Dr. Yacine BENALIA"
+	pdtName := user.Email
 	pdtDecision := "DEC-MIPH-2024-PDT"
-	if user != nil {
-		pdtName = user.Email
-	}
 
 	// Résumé des rubriques
 	rubCodes := make([]string, 0)

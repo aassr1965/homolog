@@ -460,10 +460,11 @@ func (h *EQMSHandler) OpenChangeControlFromDeviation(w http.ResponseWriter, r *h
 	ccCode := fmt.Sprintf("CC-%s-%s", devCode, strings.ToUpper(uuid.New().String()[:4]))
 	priority := "majeur"
 	risk := "modere"
-	if devSeverity == "critique" {
+	switch devSeverity {
+	case "critique":
 		priority = "critique"
 		risk = "eleve"
-	} else if devSeverity == "mineure" {
+	case "mineure":
 		priority = "mineur"
 		risk = "faible"
 	}

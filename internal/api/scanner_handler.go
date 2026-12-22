@@ -590,9 +590,10 @@ func (h *ScannerHandler) FetchHotFolderFile(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	mime := "application/pdf"
-	if ext == ".jpg" || ext == ".jpeg" {
+	switch ext {
+	case ".jpg", ".jpeg":
 		mime = "image/jpeg"
-	} else if ext == ".png" {
+	case ".png":
 		mime = "image/png"
 	}
 
@@ -600,11 +601,12 @@ func (h *ScannerHandler) FetchHotFolderFile(w http.ResponseWriter, r *http.Reque
 	shaHex := hex.EncodeToString(sum[:])
 
 	// Politique d'archivage post-ingestion
-	if cfg.HotFolderArchiveMode == "move_processed" {
+	switch cfg.HotFolderArchiveMode {
+	case "move_processed":
 		procDir := filepath.Join(dir, "processed")
 		_ = os.MkdirAll(procDir, 0750)
 		_ = os.Rename(fullPath, filepath.Join(procDir, name))
-	} else if cfg.HotFolderArchiveMode == "delete" {
+	case "delete":
 		_ = os.Remove(fullPath)
 	}
 

@@ -13,7 +13,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"homolog/internal/audit"
-	"homolog/internal/auth"
 	"homolog/internal/domain"
 	"homolog/internal/reporting"
 	"homolog/internal/repository"
@@ -664,24 +663,6 @@ func (h *DossierHandler) UpdateDossierStatus(w http.ResponseWriter, r *http.Requ
 	})
 
 	writeJSON(w, http.StatusOK, updated)
-}
-
-func (h *DossierHandler) logPDTSignFail(r *http.Request, user *auth.SessionUser, dossierID uuid.UUID, reason string) error {
-	_, err := h.auditService.Log(r.Context(), &audit.Entry{
-		OrganizationID: user.OrganizationID,
-		UserID:         &user.UserID,
-		UserEmail:      user.Email,
-		UserRole:       user.Role,
-		Action:         audit.ActionDossierPDTSign + "_FAILED",
-		EntityType:     "dossier",
-		EntityID:       dossierID.String(),
-		Details: map[string]any{
-			"reason": reason,
-		},
-		IPAddress: getClientIP(r),
-		UserAgent: r.UserAgent(),
-	})
-	return err
 }
 
 // ListMembers retourne les collaborateurs et consultants affectés au dossier
