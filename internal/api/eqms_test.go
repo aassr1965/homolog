@@ -382,9 +382,10 @@ func TestEQMSAPI_FullWorkflow_SoD_VOE_VariationsBridge(t *testing.T) {
 
 	var aqTaskID, dtTaskID uuid.UUID
 	for _, tr := range trList.Trainings {
-		if tr.UserID == aqUserID {
+		switch tr.UserID {
+		case aqUserID:
 			aqTaskID = tr.ID
-		} else if tr.UserID == dtUserID {
+		case dtUserID:
 			dtTaskID = tr.ID
 		}
 	}
