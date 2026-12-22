@@ -368,7 +368,7 @@ func (r *DMRepository) ListDMRegularizations(ctx context.Context, orgID uuid.UUI
 		SELECT 
 			r.id, r.organization_id, r.medical_device_id, r.regularization_code,
 			COALESCE(r.derogation_number, ''), r.initial_market_date, r.status,
-			COALESCE(r.ddm_acknowledgement_number, ''), r.ddm_deposit_date, r.legal_deadline,
+			COALESCE(r.ddm_acknowledgement_number, ''), COALESCE(r.acp_number, ''), r.ddm_deposit_date, r.legal_deadline,
 			r.quarterly_volume_imported, r.quarterly_volume_distributed,
 			r.hospital_distribution_share, r.retail_distribution_share,
 			r.last_declaration_date, COALESCE(r.observations, ''), r.created_at, r.updated_at,
@@ -399,7 +399,7 @@ func (r *DMRepository) ListDMRegularizations(ctx context.Context, orgID uuid.UUI
 		err := rows.Scan(
 			&reg.ID, &reg.OrganizationID, &reg.MedicalDeviceID, &reg.RegularizationCode,
 			&reg.DerogationNumber, &reg.InitialMarketDate, &reg.Status,
-			&reg.DDMAcknowledgementNumber, &reg.DDMDepositDate, &reg.LegalDeadline,
+			&reg.DDMAcknowledgementNumber, &reg.ACPNumber, &reg.DDMDepositDate, &reg.LegalDeadline,
 			&reg.QuarterlyVolumeImported, &reg.QuarterlyVolumeDistributed,
 			&reg.HospitalDistributionShare, &reg.RetailDistributionShare,
 			&reg.LastDeclarationDate, &reg.Observations, &reg.CreatedAt, &reg.UpdatedAt,
@@ -426,7 +426,7 @@ func (r *DMRepository) GetDMRegularizationByID(ctx context.Context, orgID, id uu
 		SELECT 
 			r.id, r.organization_id, r.medical_device_id, r.regularization_code,
 			COALESCE(r.derogation_number, ''), r.initial_market_date, r.status,
-			COALESCE(r.ddm_acknowledgement_number, ''), r.ddm_deposit_date, r.legal_deadline,
+			COALESCE(r.ddm_acknowledgement_number, ''), COALESCE(r.acp_number, ''), r.ddm_deposit_date, r.legal_deadline,
 			r.quarterly_volume_imported, r.quarterly_volume_distributed,
 			r.hospital_distribution_share, r.retail_distribution_share,
 			r.last_declaration_date, COALESCE(r.observations, ''), r.created_at, r.updated_at,
@@ -485,19 +485,19 @@ func (r *DMRepository) CreateDMRegularization(ctx context.Context, reg *domain.D
 		INSERT INTO dm_regularizations (
 			id, organization_id, medical_device_id, regularization_code,
 			derogation_number, initial_market_date, status,
-			ddm_acknowledgement_number, ddm_deposit_date, legal_deadline,
+			ddm_acknowledgement_number, acp_number, ddm_deposit_date, legal_deadline,
 			quarterly_volume_imported, quarterly_volume_distributed,
 			hospital_distribution_share, retail_distribution_share,
 			last_declaration_date, observations, created_at, updated_at
 		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-			$11, $12, $13, $14, $15, $16, $17, $18
+			$1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, ''), $10, $11,
+			$12, $13, $14, $15, $16, $17, $18, $19
 		)
 	`
 	_, err := r.pool.Exec(ctx, query,
 		reg.ID, reg.OrganizationID, reg.MedicalDeviceID, reg.RegularizationCode,
 		reg.DerogationNumber, reg.InitialMarketDate, reg.Status,
-		reg.DDMAcknowledgementNumber, reg.DDMDepositDate, reg.LegalDeadline,
+		reg.DDMAcknowledgementNumber, reg.ACPNumber, reg.DDMDepositDate, reg.LegalDeadline,
 		reg.QuarterlyVolumeImported, reg.QuarterlyVolumeDistributed,
 		reg.HospitalDistributionShare, reg.RetailDistributionShare,
 		reg.LastDeclarationDate, reg.Observations, reg.CreatedAt, reg.UpdatedAt,
@@ -515,20 +515,21 @@ func (r *DMRepository) UpdateDMRegularization(ctx context.Context, reg *domain.D
 			derogation_number = $1,
 			status = $2,
 			ddm_acknowledgement_number = $3,
-			ddm_deposit_date = $4,
-			legal_deadline = $5,
-			quarterly_volume_imported = $6,
-			quarterly_volume_distributed = $7,
-			hospital_distribution_share = $8,
-			retail_distribution_share = $9,
-			last_declaration_date = $10,
-			observations = $11,
+			acp_number = NULLIF($4, ''),
+			ddm_deposit_date = $5,
+			legal_deadline = $6,
+			quarterly_volume_imported = $7,
+			quarterly_volume_distributed = $8,
+			hospital_distribution_share = $9,
+			retail_distribution_share = $10,
+			last_declaration_date = $11,
+			observations = $12,
 			updated_at = NOW()
-		WHERE id = $12 AND organization_id = $13
+		WHERE id = $13 AND organization_id = $14
 	`
 	tag, err := r.pool.Exec(ctx, query,
 		reg.DerogationNumber, reg.Status,
-		reg.DDMAcknowledgementNumber, reg.DDMDepositDate, reg.LegalDeadline,
+		reg.DDMAcknowledgementNumber, reg.ACPNumber, reg.DDMDepositDate, reg.LegalDeadline,
 		reg.QuarterlyVolumeImported, reg.QuarterlyVolumeDistributed,
 		reg.HospitalDistributionShare, reg.RetailDistributionShare,
 		reg.LastDeclarationDate, reg.Observations,
@@ -541,6 +542,18 @@ func (r *DMRepository) UpdateDMRegularization(ctx context.Context, reg *domain.D
 		return errors.New("dossier de régularisation introuvable")
 	}
 	return nil
+}
+
+// IsGlobalRegulatoryFlagEnabled vérifie si une mesure réglementaire transitoire est activée par le Super-Admin SaaS.
+func (r *DMRepository) IsGlobalRegulatoryFlagEnabled(ctx context.Context, flagKey string) bool {
+	if r == nil || r.pool == nil {
+		return true
+	}
+	var enabled bool
+	if err := r.pool.QueryRow(ctx, `SELECT enabled FROM global_regulatory_flags WHERE flag_key = $1`, flagKey).Scan(&enabled); err != nil {
+		return true
+	}
+	return enabled
 }
 
 // GetDMRegularizationStats compile les statistiques consolidées pour le tableau de bord

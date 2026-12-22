@@ -5352,11 +5352,18 @@
                     <div>
                         <label style="display:block; font-weight:700; margin-bottom:4px;">Statut d'Avancement du Dossier :</label>
                         <select id="new-dm-reg-status" style="width:100%; box-sizing:border-box; padding:7px 10px; font-size:12px; background:var(--bg-app); color:var(--text-main); border:1px solid var(--border-color); border-radius:4px;">
-                            <option value="EN_COURS">En Cours de Constitution du Dossier DDM</option>
-                            <option value="SOUMIS_DDM">Dossier Déposé à l'ANPP (En Instruction)</option>
-                            <option value="REGULARISE">Régularisé &amp; Homologation Obtenue</option>
-                            <option value="RETIRE">Retiré du Marché National</option>
+                            <option value="commercialise_derogatoire">Commercialisé sous Dérogation Transitoire</option>
+                            <option value="dossier_depose_ddm">Dossier Déposé à l'ANPP (Guichet DDM)</option>
+                            <option value="en_instruction">En Instruction Technique ANPP</option>
+                            <option id="opt-dm-reg-acp" value="acp_octroyee">🏛️ ACP Octroyée — Autorisation de Commercialisation Provisoire (Note 66-2026)</option>
+                            <option value="homologue_regularise">Régularisé &amp; Homologation Obtenue</option>
+                            <option value="retire">Retiré du Marché National</option>
                         </select>
+                    </div>
+                    <div id="new-dm-reg-acp-wrap" style="padding:8px 10px; border-radius:6px; background:rgba(124,58,237,0.06); border:1px solid rgba(124,58,237,0.22);">
+                        <label style="display:block; font-weight:700; margin-bottom:4px; color:#5b21b6;">N° Décision ACP (optionnel — Note ANPP n° 66-2026) :</label>
+                        <input type="text" id="new-dm-reg-acp-num" placeholder="Ex: ACP-DM-ANPP-2026-0142" style="width:100%; box-sizing:border-box; padding:7px 10px; font-size:12px; background:var(--bg-app); color:var(--text-main); border:1px solid var(--border-color); border-radius:4px;" />
+                        <div style="font-size:10.5px; color:var(--text-dim); margin-top:4px;">4 pièces ACP : Demande d'homologation · Justificatif de paiement · Certification DM · Dossier technico-administratif (Arrêté 20/02/2025).</div>
                     </div>
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
                         <div>
@@ -5776,7 +5783,7 @@
     <script src="/js/referential.js?v=2026.11.23.8"></script>
     <script src="/js/corporate.js?v=2026.12.15.1"></script>
     <script src="/js/variations.js?v=2026.11.23.8"></script>
-    <script src="/js/dm.js?v=2026.12.15.2"></script>
+    <script src="/js/dm.js?v=2026.12.21.1"></script>
     <script src="/js/dm_qms.js?v=2026.11.29.1"></script>
     <script src="/js/pv.js?v=2026.12.12.1"></script>
     <script src="/js/ged.js?v=2026.11.30.4"></script>
@@ -5788,7 +5795,7 @@
     <script src="/js/submissions.js?v=2026.11.17.5"></script>
     <script src="/js/appointments.js?v=2026.11.17.5"></script>
     <script src="/js/regulatory_watch.js?v=2026.11.17.5"></script>
-    <script src="/js/super_admin.js?v=2026.12.15.1"></script>
+    <script src="/js/super_admin.js?v=2026.12.21.1"></script>
     <script src="/js/onboarding.js?v=2026.12.03.1"></script>
     <script src="/js/scanner.js?v=2026.12.12.1"></script>
     <script src="/js/demo_guard.js?v=2026.12.14.1"></script>

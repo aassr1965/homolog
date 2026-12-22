@@ -122,6 +122,7 @@ const (
 	DMRegStatusCommercialiseDerogatoire = "commercialise_derogatoire"
 	DMRegStatusDossierDeposeDDM         = "dossier_depose_ddm"
 	DMRegStatusEnInstruction            = "en_instruction"
+	DMRegStatusACPOctroyee              = "acp_octroyee"
 	DMRegStatusHomologueRegularise      = "homologue_regularise"
 	DMRegStatusRetire                   = "retire"
 )
@@ -136,6 +137,7 @@ type DMRegularization struct {
 	InitialMarketDate          time.Time  `json:"initial_market_date"`
 	Status                     string     `json:"status"`
 	DDMAcknowledgementNumber   string     `json:"ddm_acknowledgement_number,omitempty"`
+	ACPNumber                  string     `json:"acp_number,omitempty"`
 	DDMDepositDate             *time.Time `json:"ddm_deposit_date,omitempty"`
 	LegalDeadline              time.Time  `json:"legal_deadline"`
 	QuarterlyVolumeImported    float64    `json:"quarterly_volume_imported"`
