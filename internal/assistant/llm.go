@@ -3,6 +3,7 @@ package assistant
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -416,6 +417,110 @@ func callGemini(ctx context.Context, cfg *LLMSettings, systemPrompt, userPrompt 
 	}
 	if len(parsed.Candidates) == 0 || len(parsed.Candidates[0].Content.Parts) == 0 {
 		return "", errors.New("réponse Gemini vide")
+	}
+	var sb strings.Builder
+	for _, p := range parsed.Candidates[0].Content.Parts {
+		sb.WriteString(p.Text)
+	}
+	return strings.TrimSpace(sb.String()), nil
+}
+
+const maxGeminiOCRPDFBytes = 10 << 20 // 10 Mo max pour l'OCR multimodal inline_data
+
+// ExtractTextFromPDFWithGeminiVision transcrit un PDF officiel public scanné (image) via Gemini multimodal.
+// Réservé strictement aux textes réglementaires publics (ANPP / JORADP / MIPH) : ne jamais appeler sur des documents clients confidentiels.
+func ExtractTextFromPDFWithGeminiVision(ctx context.Context, cfg *LLMSettings, pdfBytes []byte, title string) (string, error) {
+	if cfg == nil || cfg.Provider != ProviderGemini || strings.TrimSpace(cfg.decryptedKey) == "" {
+		return "", errors.New("OCR Gemini Vision non configuré")
+	}
+	if len(pdfBytes) == 0 {
+		return "", errors.New("PDF vide")
+	}
+	if len(pdfBytes) > maxGeminiOCRPDFBytes {
+		return "", fmt.Errorf("PDF trop volumineux pour OCR Gemini Vision (%d Mo > 10 Mo)", len(pdfBytes)/(1<<20))
+	}
+
+	model := strings.TrimSpace(cfg.ModelName)
+	if model == "" {
+		model = "gemini-2.5-flash"
+	}
+	base := strings.TrimRight(cfg.APIBaseURL, "/")
+	if base == "" {
+		base = "https://generativelanguage.googleapis.com"
+	}
+	endpoint := fmt.Sprintf("%s/v1beta/models/%s:generateContent", base, model)
+
+	prompt := "Effectue une transcription OCR fidèle, complète et mot à mot de ce document réglementaire officiel algérien (ANPP / JORADP / MIPH). " +
+		"Conserve intégralement les numéros de notes, d'articles, dates, délais, montants, références légales et textes en français et/ou en arabe. " +
+		"Restitue les tableaux sous forme de lignes lisibles. Ne résume pas, ne commente pas, n'ajoute aucune phrase d'introduction ou de conclusion."
+	if strings.TrimSpace(title) != "" {
+		prompt += "\nDocument : " + strings.TrimSpace(title)
+	}
+
+	payload := map[string]any{
+		"contents": []map[string]any{
+			{
+				"role": "user",
+				"parts": []map[string]any{
+					{
+						"inline_data": map[string]string{
+							"mime_type": "application/pdf",
+							"data":      base64.StdEncoding.EncodeToString(pdfBytes),
+						},
+					},
+					{
+						"text": prompt,
+					},
+				},
+			},
+		},
+		"generationConfig": map[string]any{
+			"temperature":     0.0,
+			"maxOutputTokens": 4096,
+		},
+	}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return "", err
+	}
+
+	ocrCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ocrCtx, http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("x-goog-api-key", cfg.decryptedKey)
+
+	client := newSafeLLMHTTPClient()
+	client.Timeout = 45 * time.Second
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("appel Gemini Vision OCR impossible: %w", err)
+	}
+	defer resp.Body.Close()
+
+	respBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4*1024*1024))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("Gemini Vision OCR HTTP %d: %s", resp.StatusCode, truncateString(string(respBytes), 240))
+	}
+
+	var parsed struct {
+		Candidates []struct {
+			Content struct {
+				Parts []struct {
+					Text string `json:"text"`
+				} `json:"parts"`
+			} `json:"content"`
+		} `json:"candidates"`
+	}
+	if err := json.Unmarshal(respBytes, &parsed); err != nil {
+		return "", fmt.Errorf("réponse Gemini Vision OCR illisible: %w", err)
+	}
+	if len(parsed.Candidates) == 0 || len(parsed.Candidates[0].Content.Parts) == 0 {
+		return "", errors.New("réponse Gemini Vision OCR vide")
 	}
 	var sb strings.Builder
 	for _, p := range parsed.Candidates[0].Content.Parts {

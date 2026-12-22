@@ -68,9 +68,11 @@ type Service struct {
 }
 
 func NewService(pool *pgxpool.Pool, masterSecret string) *Service {
+	key := DeriveSecretKey(masterSecret)
+	SetDefaultSecretKey(key)
 	return &Service{
 		pool:      pool,
-		secretKey: DeriveSecretKey(masterSecret),
+		secretKey: key,
 	}
 }
 
@@ -148,7 +150,7 @@ func (s *Service) TestSuperAdminConnection(ctx context.Context, override *Update
 
 // Reindex relance l'indexation de tous les PDF officiels et fiches guides.
 func (s *Service) Reindex(ctx context.Context) (*IndexStats, error) {
-	return ReindexAll(ctx, s.pool)
+	return ReindexAllWithKey(ctx, s.pool, s.secretKey)
 }
 
 // Ask exécute la recherche hybride (PostgreSQL FTS FR + Simple + fallback ILIKE) puis, si un LLM est actif,

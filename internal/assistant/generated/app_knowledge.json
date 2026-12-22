@@ -114,13 +114,13 @@
     {
       "key": "app:oq:oq-ast-02",
       "source_type": "app_procedure_oq",
-      "title": "Procédure pas-à-pas : Filtrage par Périmètre, Langage Naturel / Accents / Fautes (`pg_trgm`), Auto-Réindexation \u0026 OCR PDF Scannés (OQ-AST-02)",
+      "title": "Procédure pas-à-pas : Filtrage par Périmètre, Langage Naturel / Accents / Fautes (`pg_trgm`), Auto-Réindexation \u0026 OCR Hybride PDF Scannés (Gemini Vision + Repli Tesseract) (OQ-AST-02)",
       "legal_reference": "",
       "section_label": "Procédures pas-à-pas",
       "domain_module": "",
       "visibility_scope": "super_admin",
       "required_permissions": [],
-      "content": "Procédure pas-à-pas « Filtrage par Périmètre, Langage Naturel / Accents / Fautes (`pg_trgm`), Auto-Réindexation \u0026 OCR PDF Scannés » (OQ-AST-02).\nÉtapes :\n1. Dans la modale `🤖 Sanad Assistant`, basculer successivement entre les filtres `🌐 Tout`, `⚖️ Textes ANPP \u0026 Lois`, `📘 Guide SANAD` et `💰 Redevances \u0026 Délais`.\n2. Saisir des requêtes **sans accents**, avec faute légère (`agrement etablissement`, `decret 21-82`, `pharmacovigilence`) et en **langage naturel spontané sans jargon** (*« Combien ça coûte de déposer un générique ? »*, *« Un patient a fait une allergie grave, j'ai combien de temps ? »*), puis poser une question de suivi courte (*« Et pour un produit importé ? »*).\n3. En Super-Admin, publier ou modifier un texte dans `🌐 SaaS Éditeur` → `📚 Base Juridique \u0026 Veille` (y compris un PDF scanné en image) et interroger **`🤖 Sanad Assistant`** sans réindexation manuelle."
+      "content": "Procédure pas-à-pas « Filtrage par Périmètre, Langage Naturel / Accents / Fautes (`pg_trgm`), Auto-Réindexation \u0026 OCR Hybride PDF Scannés (Gemini Vision + Repli Tesseract) » (OQ-AST-02).\nÉtapes :\n1. Dans la modale `🤖 Sanad Assistant`, basculer successivement entre les filtres `🌐 Tout`, `⚖️ Textes ANPP \u0026 Lois`, `📘 Guide SANAD` et `💰 Redevances \u0026 Délais`.\n2. Saisir des requêtes **sans accents**, avec faute légère (`agrement etablissement`, `decret 21-82`, `pharmacovigilence`) et en **langage naturel spontané sans jargon** (*« Combien ça coûte de déposer un générique ? »*, *« Un patient a fait une allergie grave, j'ai combien de temps ? »*), puis poser une question de suivi courte (*« Et pour un produit importé ? »*).\n3. En Super-Admin, publier ou modifier un texte dans `🌐 SaaS Éditeur` → `📚 Base Juridique \u0026 Veille` (y compris un PDF scanné en image, ex. Note ANPP 66-2026) et interroger **`🤖 Sanad Assistant`** sans réindexation manuelle.\n4. Répéter l'indexation avec une clé **Google Gemini** active dans `🤖 Assistant IA (Clé API)` puis en mode hors-ligne sans clé Gemini."
     },
     {
       "key": "app:oq:oq-ast-03",
