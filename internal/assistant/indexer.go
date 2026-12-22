@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode"
@@ -30,21 +31,67 @@ const (
 
 // IndexStats résume l'état de l'index de connaissances Sanad Assistant.
 type IndexStats struct {
-	TotalChunks     int `json:"total_chunks"`
-	RegulatoryPDFs  int `json:"regulatory_pdfs"`
-	GuideEntries    int `json:"guide_entries"`
-	IndexedWatchPDF int `json:"indexed_watch_pdfs"`
-	AppKnowledge    int `json:"app_knowledge"`
-	Errors          int `json:"errors"`
+	TotalChunks      int `json:"total_chunks"`
+	RegulatoryPDFs   int `json:"regulatory_pdfs"`
+	GuideEntries     int `json:"guide_entries"`
+	IndexedWatchPDF  int `json:"indexed_watch_pdfs"`
+	AppKnowledge     int `json:"app_knowledge"`
+	OCRUsedGemini    int `json:"ocr_used_gemini"`
+	OCRUsedTesseract int `json:"ocr_used_tesseract"`
+	Errors           int `json:"errors"`
+}
+
+var (
+	defaultSecretKeyMu sync.RWMutex
+	defaultSecretKey   []byte
+)
+
+// SetDefaultSecretKey mémorise la clé dérivée (AES-256) afin que ReindexAll et TriggerAsyncReindex
+// puissent utiliser la clé API Gemini Super-Admin pour l'OCR des PDF réglementaires publics scannés.
+func SetDefaultSecretKey(key []byte) {
+	defaultSecretKeyMu.Lock()
+	defer defaultSecretKeyMu.Unlock()
+	if len(key) == 0 {
+		defaultSecretKey = nil
+		return
+	}
+	cp := make([]byte, len(key))
+	copy(cp, key)
+	defaultSecretKey = cp
+}
+
+func getDefaultSecretKey() []byte {
+	defaultSecretKeyMu.RLock()
+	defer defaultSecretKeyMu.RUnlock()
+	if len(defaultSecretKey) == 0 {
+		return nil
+	}
+	cp := make([]byte, len(defaultSecretKey))
+	copy(cp, defaultSecretKey)
+	return cp
 }
 
 // ReindexAll indexe (de manière idempotente) les fiches du guide SANAD, les barèmes actifs
 // et tous les PDF officiels présents dans regulatory_watch_documents.
 func ReindexAll(ctx context.Context, pool *pgxpool.Pool) (*IndexStats, error) {
+	return ReindexAllWithKey(ctx, pool, getDefaultSecretKey())
+}
+
+// ReindexAllWithKey exécute l'indexation complète en activant l'OCR Gemini Vision (si configuré)
+// pour les PDF officiels publics scannés en image, avec repli automatique sur Tesseract local.
+func ReindexAllWithKey(ctx context.Context, pool *pgxpool.Pool, secretKey []byte) (*IndexStats, error) {
 	if pool == nil {
 		return &IndexStats{}, fmt.Errorf("pool PostgreSQL non initialisé")
 	}
 	stats := &IndexStats{}
+
+	var llmCfg *LLMSettings
+	if len(secretKey) > 0 {
+		if cfg, err := LoadSettings(ctx, pool, secretKey); err == nil {
+			llmCfg = cfg
+		}
+	}
+	canUseGeminiVision := llmCfg != nil && llmCfg.Enabled && llmCfg.Provider == ProviderGemini && llmCfg.HasAPIKey && strings.TrimSpace(llmCfg.decryptedKey) != ""
 
 	// 1. Indexation des fiches opératoires et synthèses SLA/Redevances embarquées
 	for _, entry := range BuiltinGuideEntries {
@@ -68,7 +115,8 @@ func ReindexAll(ctx context.Context, pool *pgxpool.Pool) (*IndexStats, error) {
 			COALESCE(w.category, ''),
 			COALESCE(w.summary_fr, '') || CASE WHEN COALESCE(w.impact_analysis, '') <> '' THEN E'\n' || w.impact_analysis ELSE '' END,
 			COALESCE(w.document_filename, ''),
-			COALESCE(w.document_pdf, d.document_pdf)
+			COALESCE(w.document_pdf, d.document_pdf),
+			COALESCE(w.updated_at, w.created_at, NOW())
 		FROM regulatory_watch_items w
 		LEFT JOIN regulatory_watch_documents d ON d.document_filename = w.document_filename
 		WHERE w.organization_id IS NULL
@@ -80,18 +128,19 @@ func ReindexAll(ctx context.Context, pool *pgxpool.Pool) (*IndexStats, error) {
 	defer rows.Close()
 
 	type watchDoc struct {
-		ID       uuid.UUID
-		Title    string
-		LegalRef string
-		Category string
-		Summary  string
-		FileName string
-		PDFBytes []byte
+		ID        uuid.UUID
+		Title     string
+		LegalRef  string
+		Category  string
+		Summary   string
+		FileName  string
+		PDFBytes  []byte
+		UpdatedAt time.Time
 	}
 	var docs []watchDoc
 	for rows.Next() {
 		var wd watchDoc
-		if err := rows.Scan(&wd.ID, &wd.Title, &wd.LegalRef, &wd.Category, &wd.Summary, &wd.FileName, &wd.PDFBytes); err != nil {
+		if err := rows.Scan(&wd.ID, &wd.Title, &wd.LegalRef, &wd.Category, &wd.Summary, &wd.FileName, &wd.PDFBytes, &wd.UpdatedAt); err != nil {
 			continue
 		}
 		docs = append(docs, wd)
@@ -114,11 +163,45 @@ func ReindexAll(ctx context.Context, pool *pgxpool.Pool) (*IndexStats, error) {
 			sb.WriteString(wd.Summary)
 			sb.WriteString("\n\n")
 		}
+		headerLen := sb.Len()
+		sourceKey := "watch:" + wd.ID.String()
+
 		if len(wd.PDFBytes) > 0 {
 			extracted := SanitizeAndFilterPDFText(ged.ExtractText(wd.FileName, wd.PDFBytes))
 			if extracted == "" {
-				// Repli OCR Tesseract + pdftoppm pour les notes ANPP scannées en image (ex. Note 66-2026)
-				extracted = SanitizeAndFilterPDFText(ocrScannedPDF(ctx, wd.PDFBytes))
+				// Éviter de relancer l'OCR (notamment Gemini Vision) au redémarrage si le texte OCR est déjà indexé et à jour
+				var existingLen int
+				var existingUpdatedAt time.Time
+				qErr := pool.QueryRow(ctx, `
+					SELECT COALESCE(SUM(LENGTH(content)), 0), COALESCE(MAX(updated_at), to_timestamp(0))
+					FROM assistant_knowledge_chunks
+					WHERE source_key = $1
+				`, sourceKey).Scan(&existingLen, &existingUpdatedAt)
+				if qErr == nil && existingLen > headerLen+150 && !wd.UpdatedAt.After(existingUpdatedAt) {
+					stats.IndexedWatchPDF++
+					stats.RegulatoryPDFs++
+					continue
+				}
+
+				// Priorité 1 : OCR multimodal Gemini Vision (strictement réservé aux PDF officiels publics)
+				if canUseGeminiVision {
+					ocrTxt, ocrErr := ExtractTextFromPDFWithGeminiVision(ctx, llmCfg, wd.PDFBytes, wd.Title)
+					if ocrErr != nil {
+						log.Printf("[SanadAssistant] OCR Gemini Vision indisponible pour %s (%v) — repli Tesseract", wd.LegalRef, ocrErr)
+					} else if cleaned := SanitizeAndFilterPDFText(ocrTxt); cleaned != "" {
+						extracted = cleaned
+						stats.OCRUsedGemini++
+						log.Printf("[SanadAssistant] OCR Gemini Vision réussi pour %s (%d car.)", wd.LegalRef, len([]rune(cleaned)))
+					}
+				}
+
+				// Priorité 2 : Repli OCR local Tesseract + pdftoppm (FR/AR/EN)
+				if extracted == "" {
+					if cleaned := SanitizeAndFilterPDFText(ocrScannedPDF(ctx, wd.PDFBytes)); cleaned != "" {
+						extracted = cleaned
+						stats.OCRUsedTesseract++
+					}
+				}
 			}
 			if extracted != "" {
 				sb.WriteString(extracted)
@@ -130,7 +213,6 @@ func ReindexAll(ctx context.Context, pool *pgxpool.Pool) (*IndexStats, error) {
 			continue
 		}
 		watchID := wd.ID
-		sourceKey := "watch:" + wd.ID.String()
 		if err := upsertChunksForSource(ctx, pool, "regulatory_pdf", sourceKey, &watchID, wd.Title, wd.LegalRef, wd.Category, fullText, chunkMeta{}); err != nil {
 			log.Printf("[SanadAssistant] Erreur indexation PDF %s (%s): %v", wd.LegalRef, wd.FileName, err)
 			stats.Errors++
@@ -148,8 +230,8 @@ func ReindexAll(ctx context.Context, pool *pgxpool.Pool) (*IndexStats, error) {
 	`)
 
 	_ = pool.QueryRow(ctx, `SELECT COUNT(*) FROM assistant_knowledge_chunks`).Scan(&stats.TotalChunks)
-	log.Printf("[SanadAssistant] Indexation terminée : %d chunks (%d textes officiels dont %d PDF extraits, %d fiches guide, %d erreurs).",
-		stats.TotalChunks, stats.RegulatoryPDFs, stats.IndexedWatchPDF, stats.GuideEntries, stats.Errors)
+	log.Printf("[SanadAssistant] Indexation terminée : %d chunks (%d textes officiels dont %d PDF extraits [OCR Gemini=%d, Tesseract=%d], %d fiches guide, %d erreurs).",
+		stats.TotalChunks, stats.RegulatoryPDFs, stats.IndexedWatchPDF, stats.OCRUsedGemini, stats.OCRUsedTesseract, stats.GuideEntries, stats.Errors)
 	return stats, nil
 }
 

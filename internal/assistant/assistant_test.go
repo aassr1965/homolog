@@ -2,6 +2,7 @@ package assistant
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -186,5 +187,86 @@ func TestValidateAPIBaseURLBlocksSSRF(t *testing.T) {
 	}
 	if err := ValidateAPIBaseURL(ProviderGemini, ""); err != nil {
 		t.Errorf("URL vide (défaut) doit être acceptée : %v", err)
+	}
+}
+
+func TestExtractTextFromPDFWithGeminiVisionMock(t *testing.T) {
+	samplePDF := []byte("%PDF-1.4\n%fake-scanned-anpp-note-66-2026\n%%EOF\n")
+	expectedB64 := base64.StdEncoding.EncodeToString(samplePDF)
+
+	var gotKey, gotMime, gotData string
+	var gotTemp float64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotKey = r.Header.Get("x-goog-api-key")
+		var body struct {
+			Contents []struct {
+				Parts []struct {
+					InlineData *struct {
+						MimeType string `json:"mime_type"`
+						Data     string `json:"data"`
+					} `json:"inline_data"`
+					Text string `json:"text"`
+				} `json:"parts"`
+			} `json:"contents"`
+			GenerationConfig struct {
+				Temperature float64 `json:"temperature"`
+			} `json:"generationConfig"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		gotTemp = body.GenerationConfig.Temperature
+		if len(body.Contents) > 0 && len(body.Contents[0].Parts) > 0 && body.Contents[0].Parts[0].InlineData != nil {
+			gotMime = body.Contents[0].Parts[0].InlineData.MimeType
+			gotData = body.Contents[0].Parts[0].InlineData.Data
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"candidates": []map[string]any{
+				{
+					"content": map[string]any{
+						"parts": []map[string]string{
+							{"text": "Note n° 66-2026 du 21 décembre 2026 relative aux mesures transitoires ACP pour les dispositifs médicaux."},
+						},
+					},
+				},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	cfg := &LLMSettings{
+		Provider:     ProviderGemini,
+		ModelName:    "gemini-2.5-flash",
+		APIBaseURL:   srv.URL,
+		Enabled:      true,
+		HasAPIKey:    true,
+		decryptedKey: "AIzaSyMockOCRKey2026",
+	}
+
+	got, err := ExtractTextFromPDFWithGeminiVision(context.Background(), cfg, samplePDF, "Note ANPP 66-2026")
+	if err != nil {
+		t.Fatalf("ExtractTextFromPDFWithGeminiVision failed: %v", err)
+	}
+	if !strings.Contains(got, "Note n° 66-2026") {
+		t.Fatalf("unexpected OCR output: %q", got)
+	}
+	if gotKey != "AIzaSyMockOCRKey2026" {
+		t.Fatalf("expected x-goog-api-key header, got %q", gotKey)
+	}
+	if gotMime != "application/pdf" {
+		t.Fatalf("expected application/pdf mime_type, got %q", gotMime)
+	}
+	if gotData != expectedB64 {
+		t.Fatalf("base64 PDF payload mismatch")
+	}
+	if gotTemp != 0.0 {
+		t.Fatalf("expected temperature 0.0 for deterministic OCR, got %v", gotTemp)
+	}
+
+	// Vérifier le rejet en cas de fournisseur non Gemini ou clé absente
+	if _, err := ExtractTextFromPDFWithGeminiVision(context.Background(), &LLMSettings{Provider: ProviderLocal}, samplePDF, "test"); err == nil {
+		t.Fatal("expected error when provider is local")
 	}
 }
