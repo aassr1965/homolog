@@ -26,8 +26,8 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
 # Étape 2 : Image d'exécution minimale et durcie (Minimal Hardened Runtime)
 FROM alpine:3.20
 
-# Installation des certificats TLS, fuseaux horaires et Tesseract OCR (FR/AR/EN — Jalon 3.6)
-RUN apk add --no-cache ca-certificates tzdata curl tesseract-ocr tesseract-ocr-data-fra tesseract-ocr-data-ara tesseract-ocr-data-eng
+# Installation des certificats TLS, fuseaux horaires, Tesseract OCR (FR/AR/EN) et poppler-utils (pdftoppm pour OCR PDF scannés)
+RUN apk add --no-cache ca-certificates tzdata curl tesseract-ocr tesseract-ocr-data-fra tesseract-ocr-data-ara tesseract-ocr-data-eng poppler-utils
 
 # Création d'un utilisateur non-root dédié pour l'exécution BPF
 RUN addgroup -g 10001 homolog && \

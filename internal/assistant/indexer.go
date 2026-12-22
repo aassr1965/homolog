@@ -6,7 +6,13 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
 	"strings"
+	"sync/atomic"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -110,6 +116,10 @@ func ReindexAll(ctx context.Context, pool *pgxpool.Pool) (*IndexStats, error) {
 		}
 		if len(wd.PDFBytes) > 0 {
 			extracted := SanitizeAndFilterPDFText(ged.ExtractText(wd.FileName, wd.PDFBytes))
+			if extracted == "" {
+				// Repli OCR Tesseract + pdftoppm pour les notes ANPP scannées en image (ex. Note 66-2026)
+				extracted = SanitizeAndFilterPDFText(ocrScannedPDF(ctx, wd.PDFBytes))
+			}
 			if extracted != "" {
 				sb.WriteString(extracted)
 				stats.IndexedWatchPDF++
@@ -129,10 +139,90 @@ func ReindexAll(ctx context.Context, pool *pgxpool.Pool) (*IndexStats, error) {
 		}
 	}
 
+	// Nettoyer les éventuels chunks orphelins suite à une suppression de texte en veille globale
+	_, _ = pool.Exec(ctx, `
+		DELETE FROM assistant_knowledge_chunks
+		WHERE source_type = 'regulatory_pdf'
+		  AND watch_item_id IS NOT NULL
+		  AND watch_item_id NOT IN (SELECT id FROM regulatory_watch_items WHERE organization_id IS NULL)
+	`)
+
 	_ = pool.QueryRow(ctx, `SELECT COUNT(*) FROM assistant_knowledge_chunks`).Scan(&stats.TotalChunks)
 	log.Printf("[SanadAssistant] Indexation terminée : %d chunks (%d textes officiels dont %d PDF extraits, %d fiches guide, %d erreurs).",
 		stats.TotalChunks, stats.RegulatoryPDFs, stats.IndexedWatchPDF, stats.GuideEntries, stats.Errors)
 	return stats, nil
+}
+
+var asyncReindexRunning atomic.Bool
+
+// TriggerAsyncReindex lance une réindexation asynchrone dédoublonnée (appelée après publication/édition en Base Juridique Super-Admin).
+func TriggerAsyncReindex(pool *pgxpool.Pool) {
+	if pool == nil {
+		return
+	}
+	if !asyncReindexRunning.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		defer asyncReindexRunning.Store(false)
+		bgCtx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		defer cancel()
+		if _, err := ReindexAll(bgCtx, pool); err != nil {
+			log.Printf("[SanadAssistant] Avertissement réindexation auto : %v", err)
+		}
+	}()
+}
+
+// ocrScannedPDF tente une reconnaissance optique (Tesseract FR/AR/EN via pdftoppm) sur un PDF scanné en image (max 8 pages).
+// Retourne "" silencieusement si pdftoppm ou tesseract n'est pas installé dans l'environnement courant.
+func ocrScannedPDF(parentCtx context.Context, pdfBytes []byte) string {
+	if len(pdfBytes) == 0 {
+		return ""
+	}
+	pdftoppmPath, err1 := exec.LookPath("pdftoppm")
+	tesseractPath, err2 := exec.LookPath("tesseract")
+	if err1 != nil || err2 != nil || pdftoppmPath == "" || tesseractPath == "" {
+		return ""
+	}
+
+	tmpDir, err := os.MkdirTemp("", "sanad-ocr-pdf-*")
+	if err != nil {
+		return ""
+	}
+	defer os.RemoveAll(tmpDir)
+
+	pdfPath := filepath.Join(tmpDir, "input.pdf")
+	if err := os.WriteFile(pdfPath, pdfBytes, 0600); err != nil {
+		return ""
+	}
+
+	ocrCtx, cancel := context.WithTimeout(parentCtx, 25*time.Second)
+	defer cancel()
+
+	// Convertir jusqu'à 8 pages max en PNG 200 DPI
+	outPrefix := filepath.Join(tmpDir, "page")
+	if err := exec.CommandContext(ocrCtx, pdftoppmPath, "-png", "-r", "200", "-f", "1", "-l", "8", pdfPath, outPrefix).Run(); err != nil {
+		return ""
+	}
+
+	pages, err := filepath.Glob(filepath.Join(tmpDir, "page-*.png"))
+	if err != nil || len(pages) == 0 {
+		return ""
+	}
+	sort.Strings(pages)
+
+	var sb strings.Builder
+	for _, img := range pages {
+		out, err := exec.CommandContext(ocrCtx, tesseractPath, img, "stdout", "-l", "fra+ara+eng", "--psm", "6").Output()
+		if err != nil {
+			continue
+		}
+		if txt := strings.TrimSpace(string(out)); txt != "" {
+			sb.WriteString(txt)
+			sb.WriteString("\n\n")
+		}
+	}
+	return strings.TrimSpace(sb.String())
 }
 
 // chunkMeta porte le cloisonnement d'une source (module UI, visibilité, permissions requises).

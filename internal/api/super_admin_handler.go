@@ -25,6 +25,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"homolog/internal/assistant"
 	"homolog/internal/audit"
 	"homolog/internal/auth"
 	"homolog/internal/domain"
@@ -2028,6 +2029,7 @@ func (h *SuperAdminHandler) CreateGlobalRegulatoryWatch(w http.ResponseWriter, r
 			UserAgent: r.UserAgent(),
 		})
 	}
+	assistant.TriggerAsyncReindex(h.pool)
 	writeJSON(w, http.StatusCreated, created)
 }
 
@@ -2084,6 +2086,7 @@ func (h *SuperAdminHandler) UpdateGlobalRegulatoryWatch(w http.ResponseWriter, r
 			UserAgent: r.UserAgent(),
 		})
 	}
+	assistant.TriggerAsyncReindex(h.pool)
 	writeJSON(w, http.StatusOK, updated)
 }
 
@@ -2102,6 +2105,7 @@ func (h *SuperAdminHandler) DeleteGlobalRegulatoryWatch(w http.ResponseWriter, r
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	assistant.TriggerAsyncReindex(h.pool)
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "id": itemID})
 }
 
@@ -2301,6 +2305,7 @@ func (h *SuperAdminHandler) ImportGlobalWatchPkg(w http.ResponseWriter, r *http.
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	assistant.TriggerAsyncReindex(h.pool)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":    "imported",
 		"inserted":  ins,
@@ -2325,6 +2330,7 @@ func (h *SuperAdminHandler) SiloSyncWatch(w http.ResponseWriter, r *http.Request
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	assistant.TriggerAsyncReindex(h.pool)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":    "synced",
 		"inserted":  ins,
