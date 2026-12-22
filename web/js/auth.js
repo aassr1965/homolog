@@ -817,14 +817,18 @@ const mockAuditTrail = [
                 });
             }
             // Feature flag multi-tenant Sanad WMS/ERP (Jalon 3.8 — Option Commerciale)
-            const stockOn = !!(window.tenantFeatures && window.tenantFeatures.stock_enabled === true)
+            // Zero-Trust : strictement masqué pour super_admin_editeur et admin_systeme_local
+            const stockOn = !isZeroTrustAdmin
+                && !!(window.tenantFeatures && window.tenantFeatures.stock_enabled === true)
                 && (typeof hasPermission !== 'function' || hasPermission('STOCK_VIEW'));
             ['act-stock', 'mob-act-stock', 'mobnav-stock'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.style.display = stockOn ? '' : 'none';
             });
             // Feature flag multi-tenant Copilote IA Réglementaire (Jalon 3.1 — Option Commerciale)
-            const copilotOn = (!window.tenantFeatures || window.tenantFeatures.ai_assistant_enabled !== false)
+            // Zero-Trust : masqué pour super_admin_editeur, admin_systeme_local, fournisseur API et inspecteur
+            const copilotOn = !isZeroTrustAdmin
+                && (!window.tenantFeatures || window.tenantFeatures.ai_assistant_enabled !== false)
                 && !hasRole('partenaire_fournisseur_api', 'auditeur_inspecteur');
             ['btn-hdr-ai-copilot', 'tb-btn-ai-copilot'].forEach(id => {
                 const el = document.getElementById(id);
