@@ -448,8 +448,8 @@ window.escapeHTML = escapeHtml;
                 }
                 return;
             }
-            if (domain === 'stock' && typeof hasPermission === 'function' && !hasPermission('STOCK_VIEW')) {
-                showNotifyModal("Accès Refusé (RBAC)", "Votre profil actif ne dispose pas de l'habilitation <code>STOCK_VIEW</code> pour accéder au module Sanad WMS/ERP (Stocks &amp; eBMR).", "🔒", "Fermer");
+            if (domain === 'stock' && (hasRole('super_admin_editeur', 'admin_systeme_local') || (typeof hasPermission === 'function' && !hasPermission('STOCK_VIEW')))) {
+                showNotifyModal("Accès Refusé (Zero-Trust / RBAC)", "Votre profil actif ne dispose pas d'accès au module opérationnel <strong>Sanad WMS/ERP (Stocks &amp; eBMR)</strong>.", "🔒", "Fermer");
                 return;
             }
             // Garde-fou d'habilitation préventif côté UI (BPF / Need-to-Know)
