@@ -277,6 +277,8 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		userPerms = []string{}
 	}
 
+	features, subStatus, daysRemaining, dtUnitsCount := h.resolveTenantFeaturesAndMeta(r.Context(), orgID, userID, role)
+
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"status": "ok",
@@ -290,15 +292,55 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 			"permissions_version":   permVersion,
 			"is_technical_director": role == string(domain.RoleDirecteurTechnique),
 			"has_2fa":               totpEnabled,
+			"dt_units_count":        dtUnitsCount,
 		},
 		"organization": map[string]any{
 			"id":   orgID,
 			"slug": orgSlug,
 			"name": orgName,
 		},
+		"features":             features,
+		"subscription_status":  subStatus,
+		"days_remaining":       daysRemaining,
 		"dev_switcher_enabled": h.cfg == nil || h.cfg.DevSwitcherEnabled(),
 		"pitch_deck_enabled":   h.cfg == nil || h.cfg.PitchDeckEnabled(),
 	})
+}
+
+// resolveTenantFeaturesAndMeta retourne les options commerciales actives du tenant
+// (eqms_enabled, ai_assistant_enabled, fts_enabled, multi_unit_dt_enabled, stock_enabled)
+// ainsi que le statut d'abonnement afin que Login et Me exposent exactement le même état.
+func (h *AuthHandler) resolveTenantFeaturesAndMeta(ctx context.Context, orgID, userID uuid.UUID, role string) (map[string]bool, string, int, int) {
+	features := map[string]bool{
+		"eqms_enabled":          true,
+		"ai_assistant_enabled":  true,
+		"fts_enabled":           true,
+		"multi_unit_dt_enabled": false,
+		"stock_enabled":         false,
+	}
+	subStatus := "active"
+	daysRemaining := 365
+	dtUnitsCount := 1
+	if h.pool != nil {
+		saasRepo := repository.NewSaaSRepository(h.pool)
+		if st, f, sub, err := saasRepo.GetTenantStatusAndFeatures(ctx, orgID); err == nil {
+			subStatus = string(st)
+			features["eqms_enabled"] = f.EQMSEnabled
+			features["ai_assistant_enabled"] = f.AIAssistantEnabled
+			features["fts_enabled"] = f.FTSEnabled
+			features["multi_unit_dt_enabled"] = f.MultiUnitDTEnabled
+			features["stock_enabled"] = f.StockEnabled
+			if sub != nil {
+				daysRemaining = sub.DaysRemaining
+			}
+		}
+		if role == string(domain.RoleDirecteurTechnique) {
+			if units, err := saasRepo.ListDTGroupeUnits(ctx, userID, orgID); err == nil {
+				dtUnitsCount = len(units)
+			}
+		}
+	}
+	return features, subStatus, daysRemaining, dtUnitsCount
 }
 
 // Logout révoque la session, journalise AUTH_LOGOUT dans l'Audit Trail et efface le cookie
@@ -345,35 +387,7 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 		perms = []string{}
 	}
 
-	features := map[string]bool{
-		"eqms_enabled":          true,
-		"ai_assistant_enabled":  true,
-		"fts_enabled":           true,
-		"multi_unit_dt_enabled": false,
-		"stock_enabled":         false,
-	}
-	subStatus := "active"
-	daysRemaining := 365
-	dtUnitsCount := 1
-	if h.pool != nil {
-		saasRepo := repository.NewSaaSRepository(h.pool)
-		if st, f, sub, err := saasRepo.GetTenantStatusAndFeatures(r.Context(), user.OrganizationID); err == nil {
-			subStatus = string(st)
-			features["eqms_enabled"] = f.EQMSEnabled
-			features["ai_assistant_enabled"] = f.AIAssistantEnabled
-			features["fts_enabled"] = f.FTSEnabled
-			features["multi_unit_dt_enabled"] = f.MultiUnitDTEnabled
-			features["stock_enabled"] = f.StockEnabled
-			if sub != nil {
-				daysRemaining = sub.DaysRemaining
-			}
-		}
-		if user.Role == string(domain.RoleDirecteurTechnique) {
-			if units, err := saasRepo.ListDTGroupeUnits(r.Context(), user.UserID, user.OrganizationID); err == nil {
-				dtUnitsCount = len(units)
-			}
-		}
-	}
+	features, subStatus, daysRemaining, dtUnitsCount := h.resolveTenantFeaturesAndMeta(r.Context(), user.OrganizationID, user.UserID, user.Role)
 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{

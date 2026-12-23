@@ -1002,17 +1002,13 @@ const mockAuditTrail = [
                         localStorage.setItem('sanad_user_name', `${data.user.first_name || ''} ${data.user.last_name || ''}`.trim());
                     }
                     isSessionExpiredState = false;
-                    if (data.features) window.tenantFeatures = data.features;
+                    window.tenantFeatures = data.features || {};
                     if (data.subscription_status) window.subscriptionStatus = data.subscription_status;
                     if (data.days_remaining !== undefined) window.daysRemaining = data.days_remaining;
+                    currentDomain = '';
                     showAppView(data.user, data.organization);
                     btn.disabled = false;
                     btn.innerText = "Se connecter au cockpit ➔";
-                    if (data.user && data.user.role === 'super_admin_editeur') {
-                        switchDomainModule('super-admin');
-                    } else {
-                        switchDomainModule(currentDomain || 'ged');
-                    }
                 } else {
                     errBox.innerText = data.error || "Identifiants invalides";
                     errBox.style.display = "block";
