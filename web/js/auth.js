@@ -774,17 +774,21 @@ const mockAuditTrail = [
                     const el = document.getElementById(id);
                     if (el) el.style.display = 'none';
                 });
+                const isStockOnlyRole = hasRole('magasinier_gmp')
+                    || (typeof hasPermission === 'function' && hasPermission('STOCK_VIEW') && !hasPermission('DOSSIER_VIEW') && !hasPermission('GED_VIEW') && !hasPermission('DM_VIEW'));
                 const mainTb = document.getElementById('main-toolbar');
-                if (mainTb) mainTb.style.display = '';
+                if (mainTb) mainTb.style.display = (isStockOnlyRole || (typeof currentDomain !== 'undefined' && currentDomain === 'stock')) ? 'none' : '';
                 document.querySelectorAll('.btn-urgent, #search-box, #pvt-btn-anpp, #pvt-btn-wf').forEach(el => {
-                    if (el.classList.contains('btn-urgent') && typeof hasPermission === 'function' && !hasPermission('DOSSIER_VIEW')) {
+                    if (isStockOnlyRole) {
+                        el.style.display = 'none';
+                    } else if (el.classList.contains('btn-urgent') && typeof hasPermission === 'function' && !hasPermission('DOSSIER_VIEW')) {
                         el.style.display = 'none';
                     } else {
                         el.style.display = '';
                     }
                 });
                 const gotoBtn = document.getElementById('txt-goto-btn')?.closest('button');
-                if (gotoBtn) gotoBtn.style.display = '';
+                if (gotoBtn) gotoBtn.style.display = isStockOnlyRole ? 'none' : '';
             }
 
             // Bouton Abonnement & Factures DZD (Admin Labo & DT) + Sélecteur DT Groupe
@@ -826,10 +830,11 @@ const mockAuditTrail = [
                 if (el) el.style.display = stockOn ? '' : 'none';
             });
             // Feature flag multi-tenant Copilote IA Réglementaire (Jalon 3.1 — Option Commerciale)
-            // Zero-Trust : masqué pour super_admin_editeur, admin_systeme_local, fournisseur API et inspecteur
+            // Zero-Trust : masqué pour super_admin_editeur, admin_systeme_local, fournisseur API, inspecteur et magasinier_gmp
             const copilotOn = !isZeroTrustAdmin
                 && (!window.tenantFeatures || window.tenantFeatures.ai_assistant_enabled !== false)
-                && !hasRole('partenaire_fournisseur_api', 'auditeur_inspecteur');
+                && !hasRole('partenaire_fournisseur_api', 'auditeur_inspecteur', 'magasinier_gmp')
+                && (typeof hasPermission !== 'function' || hasPermission('DOSSIER_VIEW'));
             ['btn-hdr-ai-copilot', 'tb-btn-ai-copilot'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.style.display = copilotOn ? '' : 'none';

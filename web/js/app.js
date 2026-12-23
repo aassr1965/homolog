@@ -720,6 +720,16 @@ window.escapeHTML = escapeHtml;
         function updateToolbarForDomain(domain) {
             const tb = document.getElementById("main-toolbar");
             if (!tb) return;
+            // Le module Sanad WMS/ERP (stock) et la Console Super-Admin disposent de leur propre barre d'actions dédiée :
+            // masquer #main-toolbar afin de ne jamais exposer les boutons CTD (Need-to-Know / 21 CFR Part 11).
+            if (domain === 'stock' || domain === 'super_admin') {
+                tb.style.display = 'none';
+                tb.innerHTML = '';
+                return;
+            }
+            if (typeof hasRole === 'function' && !hasRole('admin_systeme_local', 'super_admin_editeur', 'magasinier_gmp')) {
+                tb.style.display = '';
+            }
             if (domain === 'ref') {
                 tb.innerHTML = `
                     <button class="btn-pill" data-perm="REF_EDIT" style="background:var(--accent-blue); color:white; border:none;" onclick="openNewPharmaModal()">➕ Nouveau</button>

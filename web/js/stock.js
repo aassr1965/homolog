@@ -134,7 +134,7 @@ async function renderStockOverviewView(host) {
                     <button type="button" class="btn-pill btn-primary" onclick="openStockReceiptModal()">📥 Réception Quarantaine</button>
                     <button type="button" class="btn-pill" onclick="openStockAllocateModal()">📤 Allocation FEFO</button>
                     <button type="button" class="btn-pill" onclick="openStockGS1Modal()">📷 Scanner GS1</button>
-                    <button type="button" class="btn-pill" onclick="initStockDefaultZonesUI()">🏗️ Init. 6 Zones BPF</button>
+                    ${(typeof hasRole === 'function' && hasRole('directeur_technique', 'admin_laboratoire')) ? '<button type="button" class="btn-pill" onclick="initStockDefaultZonesUI()">🏗️ Init. 6 Zones BPF</button>' : ''}
                 </div>
             </div>
             <div class="mf-kpi-grid">
