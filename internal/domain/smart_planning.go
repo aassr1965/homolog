@@ -219,6 +219,44 @@ func EvaluateSmartPlanning(d *Dossier, items []ChecklistItem, now time.Time) *Sm
 
 		isCompleted, completionNote := checkMilestoneCompletion(tmpl.Code, d, itemsByCode)
 
+		isDM := d.ProductType == ProductTypeMedicalDevice || d.ProcedureCode == ProcedureDM
+		nameFR := tmpl.NameFR
+		assocItems := tmpl.AssociatedItems
+		legalRef := tmpl.LegalReference
+		explanationFR := tmpl.ExplanationFR
+
+		if isDM {
+			switch tmpl.Code {
+			case MilestoneJ240StabilitiesZoneIVb:
+				nameFR = "Stabilité DM (Note 62-2026), Vieillissement & Barrière stérile (ISO 11607)"
+				assocItems = []string{"DM.T.4", "DM.S.2", "DM.S.1", "DM.S.3"}
+				legalRef = "Note ANPP n° 62-2026 & Norme ISO 11607 (Stabilité DM & barrière stérile)"
+				explanationFR = "Études de stabilité DM/DMDIV (temps réel, accélérée, après ouverture & transport — Note 62-2026), validation de stérilisation et intégrité de barrière stérile (ISO 11607)."
+			case MilestoneJ150QOSCheckerReview:
+				nameFR = "Système Qualité ISO 13485, Dossier Industriel & Revue Conformité DDM"
+				assocItems = []string{"DM.Q.1", "DM.Q.2", "DM.T.3", "DM.L.1", "DM.L.2"}
+				legalRef = "Norme ISO 13485:2016 & Arrêté du 10 mai 2021 (DDM)"
+				explanationFR = "Revue indépendante du Système de Management de la Qualité, du dossier industriel / fabrication locale et des spécifications techniques du DM."
+			case MilestoneJ60ETasjilAppointment:
+				assocItems = []string{"DM.A.1", "DM.A.2"}
+			case MilestoneJ30LeafletAndFees:
+				nameFR = "Notice Bilingue FR/AR (DM.I.1) & Quittance Redevances (DM.A.5)"
+				assocItems = []string{"DM.I.1", "DM.A.5", "DM.I.2"}
+				legalRef = "Décret 20-324 Art. 19 & Décret 21-82 (Redevances DDM)"
+				explanationFR = "Vérification des mentions obligatoires bilingues de la notice d'utilisation et paiement des redevances d'homologation."
+			case MilestoneJ15PDTVisaPackageSeal:
+				nameFR = "Visa Légal Pharmacien DT (DM.A.3) & Scellement Dossier Technique"
+				assocItems = []string{"DM.A.3", "DM.A.1"}
+				legalRef = "Décret 20-324 Art. 14 (Responsabilité légale du Pharmacien Directeur Technique)"
+				explanationFR = "Visa officiel du Pharmacien DT et scellement du dossier technique d'homologation."
+			case MilestoneJ0ANPPDepositDeadline:
+				nameFR = "Dépôt Légal Homologation DDM / ANPP"
+				assocItems = []string{"DM.A.1"}
+				legalRef = "Décret exécutif n° 20-324 (Dépôt officiel auprès de la DDM / ANPP)"
+				explanationFR = "Dépôt réglementaire du formulaire et pièces auprès de la Direction des Dispositifs Médicaux."
+			}
+		}
+
 		var health SmartPlanningHealth
 		var alertMsg string
 
@@ -240,45 +278,7 @@ func EvaluateSmartPlanning(d *Dossier, items []ChecklistItem, now time.Time) *Sm
 			} else {
 				// Retard > 15 jours sur jalon non réalisé
 				health = HealthFatalBlock
-				alertMsg = fmt.Sprintf("RUPTURE CALENDAIRE : Dérive majeure de %d jours sur un délai réglementaire incompressible (%s). La date de dépôt cible doit être réévaluée.", -daysRemaining, tmpl.NameFR)
-			}
-		}
-
-		isDM := d.ProductType == ProductTypeMedicalDevice || d.ProcedureCode == ProcedureDM
-		nameFR := tmpl.NameFR
-		assocItems := tmpl.AssociatedItems
-		legalRef := tmpl.LegalReference
-		explanationFR := tmpl.ExplanationFR
-
-		if isDM {
-			switch tmpl.Code {
-			case MilestoneJ240StabilitiesZoneIVb:
-				nameFR = "Stabilité, Vieillissement accéléré & Barrière stérile (ISO 11607)"
-				assocItems = []string{"DM.S.2", "DM.S.1", "DM.T.1"}
-				legalRef = "Décret exécutif n° 20-324 & Norme ISO 11607 (Maintien de barrière stérile)"
-				explanationFR = "Essais de vieillissement accéléré et maintien de l'intégrité de la barrière stérile (durée de conservation)."
-			case MilestoneJ150QOSCheckerReview:
-				nameFR = "Système Qualité ISO 13485 & Revue Conformité CE / DDM"
-				assocItems = []string{"DM.Q.1", "DM.Q.2", "DM.T.3"}
-				legalRef = "Norme ISO 13485:2016 & Arrêté du 10 mai 2021 (DDM)"
-				explanationFR = "Revue indépendante du Système de Management de la Qualité et des spécifications techniques du DM."
-			case MilestoneJ60ETasjilAppointment:
-				assocItems = []string{"DM.A.1", "DM.A.2"}
-			case MilestoneJ30LeafletAndFees:
-				nameFR = "Notice Bilingue FR/AR (DM.I.1) & Quittance Redevances (DM.A.5)"
-				assocItems = []string{"DM.I.1", "DM.A.5", "DM.I.2"}
-				legalRef = "Décret 20-324 Art. 19 & Décret 21-82 (Redevances DDM)"
-				explanationFR = "Vérification des mentions obligatoires bilingues de la notice d'utilisation et paiement des redevances d'homologation."
-			case MilestoneJ15PDTVisaPackageSeal:
-				nameFR = "Visa Légal Pharmacien DT (DM.A.3) & Scellement Dossier Technique"
-				assocItems = []string{"DM.A.3", "DM.A.1"}
-				legalRef = "Décret 20-324 Art. 14 (Responsabilité légale du Pharmacien Directeur Technique)"
-				explanationFR = "Visa officiel du Pharmacien DT et scellement du dossier technique d'homologation."
-			case MilestoneJ0ANPPDepositDeadline:
-				nameFR = "Dépôt Légal Homologation DDM / ANPP"
-				assocItems = []string{"DM.A.1"}
-				legalRef = "Décret exécutif n° 20-324 (Dépôt officiel auprès de la DDM / ANPP)"
-				explanationFR = "Dépôt réglementaire du formulaire et pièces auprès de la Direction des Dispositifs Médicaux."
+				alertMsg = fmt.Sprintf("RUPTURE CALENDAIRE : Dérive majeure de %d jours sur un délai réglementaire incompressible (%s). La date de dépôt cible doit être réévaluée.", -daysRemaining, nameFR)
 			}
 		}
 
@@ -626,11 +626,11 @@ func CalculateSmartDueDates(analysis *SmartPlanningAnalysis, items []ChecklistIt
 
 		// Cas 1 : Dispositifs Médicaux (Nomenclature DM)
 		if strings.HasPrefix(code, "DM.") {
-			if strings.HasPrefix(code, "DM.S") {
-				// Stérilisation et Stabilité Barrière Stérile (ISO 11607) -> J-240
+			if strings.HasPrefix(code, "DM.S") || code == "DM.T.4" {
+				// Stérilisation, Biocompatibilité ISO 10993, Stabilité DM (Note 62-2026) & Barrière Stérile (ISO 11607) -> J-240
 				dueDates[code] = dateJ240
-			} else if strings.HasPrefix(code, "DM.Q") || strings.HasPrefix(code, "DM.T") || strings.HasPrefix(code, "DM.C") {
-				// Qualité ISO 13485, Spécifications techniques & Clinique -> J-150
+			} else if strings.HasPrefix(code, "DM.Q") || strings.HasPrefix(code, "DM.T") || strings.HasPrefix(code, "DM.C") || strings.HasPrefix(code, "DM.L") {
+				// Qualité ISO 13485, Dossier Industriel/Local DM.L, Spécifications techniques & Clinique -> J-150
 				dueDates[code] = dateJ150
 			} else if code == "DM.A.3" {
 				// Visa Légal Pharmacien DT -> J-15

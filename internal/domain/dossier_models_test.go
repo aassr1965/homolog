@@ -249,7 +249,7 @@ func TestGenerateDMChecklist(t *testing.T) {
 		}
 	})
 
-	t.Run("Dispositif Médical Fabrication Locale : CLV NA, CE facultatif et pièces locales DM.L.1-3 exigées", func(t *testing.T) {
+	t.Run("Dispositif Médical Fabrication Locale : CLV NA, Conformité Nationale, SMF/CoA MP, ISO 10993 et Clinique IIa", func(t *testing.T) {
 		items := GenerateDMChecklist("IIa", true, DMOriginLocal)
 
 		byCode := make(map[string]ChecklistItem, len(items))
@@ -260,12 +260,12 @@ func TestGenerateDMChecklist(t *testing.T) {
 		if it, ok := byCode["DM.Q.3"]; !ok || it.RequirementLevel != RequirementNotApplicable || it.IsMandatory {
 			t.Fatalf("DM.Q.3 (CLV/FSC) doit être NA et non obligatoire en fabrication locale, reçu: %+v", it)
 		}
-		if it, ok := byCode["DM.Q.2"]; !ok || it.RequirementLevel != RequirementFacultative || it.IsMandatory {
-			t.Fatalf("DM.Q.2 (Marquage CE) doit être Facultatif (F) en fabrication locale, reçu: %+v", it)
+		if it, ok := byCode["DM.Q.2"]; !ok || it.RequirementLevel != RequirementExiged || !it.IsMandatory {
+			t.Fatalf("DM.Q.2 (Déclaration conformité nationale/ISO) doit être Exigé (E) en fabrication locale, reçu: %+v", it)
 		}
-		for _, code := range []string{"DM.L.1", "DM.L.2", "DM.L.3"} {
+		for _, code := range []string{"DM.L.1", "DM.L.2", "DM.L.3", "DM.L.4", "DM.L.5", "DM.S.3", "DM.C.1"} {
 			if it, ok := byCode[code]; !ok || it.RequirementLevel != RequirementExiged || !it.IsMandatory {
-				t.Fatalf("%s doit être Exigé (E) et obligatoire en fabrication locale, reçu: %+v", code, it)
+				t.Fatalf("%s doit être Exigé (E) et obligatoire pour un DM stérile IIa fabrication locale, reçu: %+v", code, it)
 			}
 		}
 	})

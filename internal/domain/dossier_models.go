@@ -645,7 +645,7 @@ func GenerateDMChecklist(dmClass string, isSterile bool, originType ...string) [
 	}
 	addDM("DM.A.3", "Décision nominative d'exercice du Pharmacien Directeur Technique", "قرار ممارسة الصيدلي المدير التقني المسؤول", "Décision officielle nominative délivrée par le MIPH", true)
 	if isLocal {
-		addDM("DM.A.4", "Charte interne de matériovigilance et contrat de sous-traitance (le cas échéant)", "ميثاق اليقظة والتتبع الداخلي وعقد المناولة عند الاقتضاء", "Engagement de matériovigilance du fabricant local et accord qualité de sous-traitance / stérilisation", true)
+		addDM("DM.A.4", "Plan interne de matériovigilance & gestion des réclamations (ou contrat de sous-traitance)", "خطة اليقظة والتتبع الداخلي ومعالجة الشكاوى (أو عقد المناولة عند الاقتضاء)", "Procédure interne de matériovigilance, engagement du correspondant local et contrat de sous-traitance / stérilisation si externalisée", true)
 	} else {
 		addDM("DM.A.4", "Contrat liant le fabricant au demandeur et accords de vigilance", "عقد التوزيع والوكالة مع المصنع واتفاقية اليقظة", "Mandat exclusif ou contrat commercial en cours de validité", true)
 	}
@@ -655,7 +655,7 @@ func GenerateDMChecklist(dmClass string, isSterile bool, originType ...string) [
 	// 2. Conformité Qualité & Certifications (ISO 13485 & CE)
 	addDM("DM.Q.1", "Certificat de Système de Management de la Qualité ISO 13485", "شهادة نظام إدارة الجودة إيزو 13485 للمصنع", "Certificat ISO 13485 valide délivré par un organisme certificateur reconnu (ou BPF fabrication locale)", true)
 	if isLocal {
-		addDMReq("DM.Q.2", "Déclaration de conformité CE / Certificat de conformité CE (si applicable)", "إعلان المطابقة للمواصفات الأوروبية أو الدولية (إن وجد)", "Facultatif en fabrication locale ; exigé si le DM revendique le marquage CE", RequirementFacultative)
+		addDM("DM.Q.2", "Déclaration de conformité aux exigences essentielles nationales / normes ISO (ou Certificat CE si applicable)", "إعلان المطابقة للمتطلبات الأساسية الوطنية / معايير إيزو (أو شهادة CE إن وجدت)", "Déclaration de conformité du fabricant local aux exigences essentielles (Décret 20-324 / normes ISO applicables), ou Certificat CE si revendiqué", true)
 		addDMReq("DM.Q.3", "Certificat de Vente Libre (FSC / Free Sale Certificate) — Non applicable en fabrication locale", "شهادة البيع الحر في بلد المنشأ — غير مطبقة في الإنتاج المحلي", "Non applicable pour un dispositif médical fabriqué sur le territoire national (Algérie)", RequirementNotApplicable)
 	} else {
 		addDM("DM.Q.2", "Déclaration de conformité CE / Certificat de conformité CE", "إعلان المطابقة للمواصفات الأوروبية أو الدولية", "Déclaration de conformité selon la directive 93/42/CEE ou règlement 2017/745", true)
@@ -665,8 +665,10 @@ func GenerateDMChecklist(dmClass string, isSterile bool, originType ...string) [
 	// 2bis. Pièces Spécifiques Fabrication Locale DM (Décret 20-324 & Arrêté 10/05/2021)
 	if isLocal {
 		addDM("DM.L.1", "Dossier Industriel & Dossier du Dispositif Médical (DMR / MDF)", "الملف الصناعي وملف المستلزم الطبي (DMR / MDF)", "Procédé complet de fabrication en Algérie, nomenclature matières premières, contrôles IPC et qualification salle propre", true)
-		addDM("DM.L.2", "Validation des 3 lots pilotes / industriels & Certificats d'Analyse (CoA)", "المصادقة على 3 حصص تجريبية أو صناعية وشهادات التحليل", "Rapports QI/QO/QP des lignes de production locale et dossiers de lots complets sur 3 lots consécutifs", true)
+		addDM("DM.L.2", "Validation des 3 lots pilotes / industriels & Certificats d'Analyse Produit Fini (CoA)", "المصادقة على 3 حصص تجريبية أو صناعية وشهادات التحليل", "Rapports QI/QO/QP des lignes de production locale et dossiers de lots complets sur 3 lots consécutifs", true)
 		addDM("DM.L.3", "Structure de Prix de Cession Sortie Usine (PCSU en DZD)", "هيكلة سعر البيع عند الخروج من المصنع (PCSU بالدينار الجزائري)", "Décomposition réglementaire des coûts de fabrication locale pour fixation du prix PCSU", true)
+		addDM("DM.L.4", "Dossier Maître du Site (SMF), Plan Salle Propre & Certificat / Rapport BPF Local", "الملف الرئيسي للموقع (SMF) ومخطط الغرف النظيفة وتقرير التفتيش للممارسات الحسنة للتصنيع", "Conformité BPF du site de fabrication local (zones à atmosphère contrôlée ISO 7/8) et du sous-traitant de stérilisation si externalisée", true)
+		addDM("DM.L.5", "Spécifications, CoA des Matières Premières Critiques & Fournisseurs Qualifiés", "مواصفات وشهادات تحليل المواد الأولية الحرجة والموردين المؤهلين", "Fiches techniques, certificats d'analyse (CoA) des matériaux en contact patient (polymères médicaux, canules, élastomères) et qualification fournisseurs", true)
 	}
 
 	// 3. Dossier Technique (Conception & Spécifications)
@@ -675,19 +677,22 @@ func GenerateDMChecklist(dmClass string, isSterile bool, originType ...string) [
 	addDM("DM.T.3", "Rapport de validation de procédé et contrôles de libération", "تقرير التحقق من طريقة الصنع ومراقبة الجودة عند التحرير", "Spécifications de libération du produit fini", true)
 	addDM("DM.T.4", "Études de stabilité DM / DMDIV : temps réel, accélérée, après ouverture & transport (Note ANPP n° 62-2026)", "دراسات استقرار المستلزمات الطبية والمخبرية (الزمن الحقيقي، المسرّع، بعد الفتح والنقل — مذكرة 62-2026)", "Protocole et rapports de stabilité complets conformes à la Note ANPP n° 62-2026 du 10/11/2026", true)
 
-	// 4. Stérilisation (Si DM stérile)
+	// 4. Stérilisation & Sécurité Biologique (ISO 11135/11137, ISO 11607, ISO 10993)
 	if isSterile {
 		addDM("DM.S.1", "Dossier de validation du procédé de stérilisation (ISO 11135 / ISO 11137)", "ملف التحقق من طريقة التعقيم (أكسيد الإيثيلين أو الإشعاع)", "Méthode de stérilisation, niveau d'assurance de stérilité (SAL 10^-6) et résidus", true)
 		addDM("DM.S.2", "Preuve d'intégrité de la barrière stérile et durée de validité (ISO 11607)", "إثبات سلامة غلاف التعقيم ومدة الصلاحية", "Études de vieillissement accéléré et temps réel de l'emballage stérile", true)
+	}
+	if dmClass == "IIa" || dmClass == "IIb" || dmClass == "III" || isSterile {
+		addDM("DM.S.3", "Dossier d'évaluation biologique & Biocompatibilité (ISO 10993)", "ملف التقييم البيولوجي والتوافق الحيوي وفق المعيار إيزو 10993", "Évaluation biologique (cytotoxicité, sensibilisation, irritation, hémocompatibilité) selon la nature et la durée du contact patient", true)
 	}
 
 	// 5. Informations Produit (Notices & Étiquetage Algérie)
 	addDM("DM.I.1", "Notice d'utilisation bilingue (Arabe et Français obligatoire)", "دليل الاستعمال باللغتين العربية والفرنسية إجباريا", "Notice patient ou praticien avec mentions légales algériennes", true)
 	addDM("DM.I.2", "Maquettes d'étiquetage primaire et secondaire à l'échelle 100%", "عينات الوسم واللصاقات بالمقاس الحقيقي 100%", "Étiquettes mentionnant le numéro de lot, péremption, symbole stérile et fabricant", true)
 
-	// 6. Évaluation Clinique ou Matériovigilance
-	if dmClass == "III" || dmClass == "IIb" || dmClass == "DMDIV" {
-		addDM("DM.C.1", "Rapport d'évaluation clinique ou performances diagnostiques (DMDIV)", "تقرير التقييم السريري أو الأداء التشخيصي للمستلزمات المخبرية", "Données cliniques ou études de sensibilité/spécificité analytique et clinique", true)
+	// 6. Évaluation Clinique ou Performances Diagnostiques
+	if dmClass == "IIa" || dmClass == "IIb" || dmClass == "III" || dmClass == "DMDIV" {
+		addDM("DM.C.1", "Rapport d'évaluation clinique (ou justification d'équivalence) / Performances DMDIV", "تقرير التقييم السريري (أو إثبات التكافؤ) أو الأداء التشخيصي للمستلزمات المخبرية", "Données cliniques (ISO 14155), justification d'équivalence clinique ou études de sensibilité/spécificité analytique et clinique", true)
 	}
 
 	return items
