@@ -662,15 +662,6 @@ func GenerateDMChecklist(dmClass string, isSterile bool, originType ...string) [
 		addDM("DM.Q.3", "Certificat de Vente Libre (FSC / Free Sale Certificate)", "شهادة البيع الحر في بلد المنشأ", "Certificat délivré par l'autorité sanitaire du pays fabricant", true)
 	}
 
-	// 2bis. Pièces Spécifiques Fabrication Locale DM (Décret 20-324 & Arrêté 10/05/2021)
-	if isLocal {
-		addDM("DM.L.1", "Dossier Industriel & Dossier du Dispositif Médical (DMR / MDF)", "الملف الصناعي وملف المستلزم الطبي (DMR / MDF)", "Procédé complet de fabrication en Algérie, nomenclature matières premières, contrôles IPC et qualification salle propre", true)
-		addDM("DM.L.2", "Validation des 3 lots pilotes / industriels & Certificats d'Analyse Produit Fini (CoA)", "المصادقة على 3 حصص تجريبية أو صناعية وشهادات التحليل", "Rapports QI/QO/QP des lignes de production locale et dossiers de lots complets sur 3 lots consécutifs", true)
-		addDM("DM.L.3", "Structure de Prix de Cession Sortie Usine (PCSU en DZD)", "هيكلة سعر البيع عند الخروج من المصنع (PCSU بالدينار الجزائري)", "Décomposition réglementaire des coûts de fabrication locale pour fixation du prix PCSU", true)
-		addDM("DM.L.4", "Dossier Maître du Site (SMF), Plan Salle Propre & Certificat / Rapport BPF Local", "الملف الرئيسي للموقع (SMF) ومخطط الغرف النظيفة وتقرير التفتيش للممارسات الحسنة للتصنيع", "Conformité BPF du site de fabrication local (zones à atmosphère contrôlée ISO 7/8) et du sous-traitant de stérilisation si externalisée", true)
-		addDM("DM.L.5", "Spécifications, CoA des Matières Premières Critiques & Fournisseurs Qualifiés", "مواصفات وشهادات تحليل المواد الأولية الحرجة والموردين المؤهلين", "Fiches techniques, certificats d'analyse (CoA) des matières premières critiques et matériaux en contact patient (polymères médicaux, bois/cellulose médicale, métaux/canules, colles/encres non toxiques, sachets/films de stérilisation) et qualification fournisseurs", true)
-	}
-
 	// 3. Dossier Technique (Conception & Spécifications)
 	addDM("DM.T.1", "Descriptif technique complet, indications et principes de fonctionnement", "الوصف التقني الكامل ودواعي الاستعمال وطريقة العمل", "Fiche technique détaillée, schémas, nomenclature des composants et matériaux", true)
 	addDM("DM.T.2", "Dossier d'analyse et gestion des risques (ISO 14971)", "ملف تحليل وتسيير المخاطر وفق إيزو 14971", "Rapport complet de gestion des risques sur le cycle de vie du DM", true)
@@ -697,6 +688,15 @@ func GenerateDMChecklist(dmClass string, isSterile bool, originType ...string) [
 	// 6. Évaluation Clinique ou Performances Diagnostiques
 	if dmClass == "IIa" || dmClass == "IIb" || dmClass == "III" || dmClass == "DMDIV" {
 		addDM("DM.C.1", "Rapport d'évaluation clinique (ou justification d'équivalence) / Performances DMDIV", "تقرير التقييم السريري (أو إثبات التكافؤ) أو الأداء التشخيصي للمستلزمات المخبرية", "Données cliniques (ISO 14155), justification d'équivalence clinique ou études de sensibilité/spécificité analytique et clinique", true)
+	}
+
+	// 7. Pièces Spécifiques Fabrication Locale DM (Décret 20-324 & Arrêté 10/05/2021)
+	if isLocal {
+		addDM("DM.L.1", "Dossier Industriel & Dossier du Dispositif Médical (DMR / MDF)", "الملف الصناعي وملف المستلزم الطبي (DMR / MDF)", "Procédé complet de fabrication en Algérie, nomenclature matières premières, contrôles IPC et qualification salle propre", true)
+		addDM("DM.L.2", "Validation des 3 lots pilotes / industriels & Certificats d'Analyse Produit Fini (CoA)", "المصادقة على 3 حصص تجريبية أو صناعية وشهادات التحليل", "Rapports QI/QO/QP des lignes de production locale et dossiers de lots complets sur 3 lots consécutifs", true)
+		addDM("DM.L.3", "Structure de Prix de Cession Sortie Usine (PCSU en DZD)", "هيكلة سعر البيع عند الخروج من المصنع (PCSU بالدينار الجزائري)", "Décomposition réglementaire des coûts de fabrication locale pour fixation du prix PCSU", true)
+		addDM("DM.L.4", "Dossier Maître du Site (SMF), Plan Salle Propre & Certificat / Rapport BPF Local", "الملف الرئيسي للموقع (SMF) ومخطط الغرف النظيفة وتقرير التفتيش للممارسات الحسنة للتصنيع", "Conformité BPF du site de fabrication local (zones à atmosphère contrôlée ISO 7/8) et du sous-traitant de stérilisation si externalisée", true)
+		addDM("DM.L.5", "Spécifications, CoA des Matières Premières Critiques & Fournisseurs Qualifiés", "مواصفات وشهادات تحليل المواد الأولية الحرجة والموردين المؤهلين", "Fiches techniques, certificats d'analyse (CoA) des matières premières critiques, matériaux en contact patient et composants d'emballage, ainsi que la qualification des fournisseurs", true)
 	}
 
 	return items
