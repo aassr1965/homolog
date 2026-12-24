@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -295,6 +296,69 @@ func EvaluatePreSubmission(dossier *Dossier, slips []ANPPPaymentSlip, est *Estab
 			Severity:    SeverityCritical,
 			Details:     fmt.Sprintf("Complétude à %d%%. %d pièce(s) obligatoire(s) manquante(s) ou rejetée(s).", completeness, len(missingMandatory)),
 			Remediation: "Rattacher les documents GED requis pour chaque module incomplet.",
+		})
+	}
+
+	// 3bis. Contrôle de VALIDITÉ & FRAÎCHEUR des pièces GED rattachées (expiry_date)
+	nowUTC := time.Now().UTC()
+	today := time.Date(nowUTC.Year(), nowUTC.Month(), nowUTC.Day(), 0, 0, 0, 0, time.UTC)
+	var expiredMandatory []string
+	var expiringWarnings []string
+	for _, it := range dossier.Items {
+		if it.GEDDocument == nil || it.GEDDocument.ExpiryDate == nil {
+			continue
+		}
+		exp := it.GEDDocument.ExpiryDate.UTC()
+		expDay := time.Date(exp.Year(), exp.Month(), exp.Day(), 0, 0, 0, 0, time.UTC)
+		daysLeft := int(expDay.Sub(today).Hours() / 24)
+		label := fmt.Sprintf("[%s] %s (%s)", it.ItemCode, it.TitleFR, exp.Format("02/01/2006"))
+		if daysLeft < 0 {
+			if it.IsMandatory && it.RequirementLevel == RequirementExiged {
+				expiredMandatory = append(expiredMandatory, label)
+			} else {
+				expiringWarnings = append(expiringWarnings, fmt.Sprintf("%s — expiré", label))
+			}
+		} else if dossier.TargetDepositDate != nil {
+			tDep := dossier.TargetDepositDate.UTC()
+			tDay := time.Date(tDep.Year(), tDep.Month(), tDep.Day(), 0, 0, 0, 0, time.UTC)
+			if expDay.Before(tDay) {
+				expiringWarnings = append(expiringWarnings, fmt.Sprintf("%s — expire avant le dépôt cible (%s)", label, tDep.Format("02/01/2006")))
+			} else if daysLeft <= 60 {
+				expiringWarnings = append(expiringWarnings, fmt.Sprintf("%s — expire dans %d j", label, daysLeft))
+			}
+		} else if daysLeft <= 60 {
+			expiringWarnings = append(expiringWarnings, fmt.Sprintf("%s — expire dans %d j", label, daysLeft))
+		}
+	}
+
+	if len(expiredMandatory) > 0 {
+		report.Checks = append(report.Checks, PreSubmissionCheckItem{
+			Code:        "GED_DOCUMENTS_VALIDITY",
+			Category:    "TECHNIQUE_CTD",
+			Label:       "Validité & Fraîcheur des Pièces GED Rattachées",
+			Status:      CheckStatusBloquant,
+			Severity:    SeverityCritical,
+			Details:     fmt.Sprintf("%d pièce(s) obligatoire(s) [E] expirée(s) : %s", len(expiredMandatory), strings.Join(expiredMandatory, " ; ")),
+			Remediation: "Renouveler les pièces expirées en GED (attestation fiscale < 3 mois, ISO 13485, BPF, CE, CLV/CPP) avant le visa PDT et le dépôt ANPP.",
+		})
+	} else if len(expiringWarnings) > 0 {
+		report.Checks = append(report.Checks, PreSubmissionCheckItem{
+			Code:        "GED_DOCUMENTS_VALIDITY",
+			Category:    "TECHNIQUE_CTD",
+			Label:       "Validité & Fraîcheur des Pièces GED Rattachées",
+			Status:      CheckStatusAvertissement,
+			Severity:    SeverityWarning,
+			Details:     fmt.Sprintf("%d pièce(s) proche(s) de l'échéance (< 60 jours ou avant dépôt cible) : %s", len(expiringWarnings), strings.Join(expiringWarnings, " ; ")),
+			Remediation: "Anticiper le renouvellement de ces certificats pour éviter une réserve en cours d'instruction ANPP.",
+		})
+	} else {
+		report.Checks = append(report.Checks, PreSubmissionCheckItem{
+			Code:     "GED_DOCUMENTS_VALIDITY",
+			Category: "TECHNIQUE_CTD",
+			Label:    "Validité & Fraîcheur des Pièces GED Rattachées",
+			Status:   CheckStatusConforme,
+			Severity: SeverityInfo,
+			Details:  "Aucune pièce GED rattachée expirée ou proche de son échéance (< 60 jours).",
 		})
 	}
 

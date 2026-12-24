@@ -979,6 +979,9 @@
             let totalMandatory = 0;
             let fulfilledMandatory = 0;
             let naItemsCount = 0;
+            let expiredMandatoryCount = 0;
+            const todayMidnight = new Date();
+            todayMidnight.setHours(0, 0, 0, 0);
             items.forEach(it => {
                 if (it.requirement_level === 'NA') {
                     naItemsCount++;
@@ -987,6 +990,13 @@
                     totalMandatory++;
                     if (it.status === 'rattache' || it.status === 'valide_qualite' || it.status === 'approuve_dt') {
                         fulfilledMandatory++;
+                    }
+                    if (it.ged_document && it.ged_document.expiry_date) {
+                        const exp = new Date(it.ged_document.expiry_date);
+                        exp.setHours(0, 0, 0, 0);
+                        if (!isNaN(exp.getTime()) && exp < todayMidnight) {
+                            expiredMandatoryCount++;
+                        }
                     }
                 }
             });
@@ -1117,6 +1127,7 @@
                             </div>
                             <div style="font-size:10px; color:var(--text-dim); margin-top:2px;">
                                 Cible Dépôt : <strong>${dossier.target_deposit_date ? dossier.target_deposit_date.substring(0, 10) : 'Non fixée'}</strong>
+                                ${expiredMandatoryCount > 0 ? `<span style="margin-left:6px; background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; padding:1px 6px; border-radius:4px; font-weight:700;">🔴 ${expiredMandatoryCount} pièce(s) [E] expirée(s)</span>` : ''}
                             </div>
                         </div>
                     </div>
@@ -1442,12 +1453,35 @@
                         if (isMasked) {
                             gedInfo = `<span style="color:var(--text-dim); font-size:11px; font-style:italic;">Donnée masquée (Secret protégé)</span>`;
                         } else if (it.ged_document) {
+                            let expiryBadge = '';
+                            if (it.ged_document.expiry_date) {
+                                const expDate = new Date(it.ged_document.expiry_date);
+                                if (!isNaN(expDate.getTime())) {
+                                    const expDay = new Date(expDate.getFullYear(), expDate.getMonth(), expDate.getDate());
+                                    const nowDay = new Date();
+                                    nowDay.setHours(0, 0, 0, 0);
+                                    const daysLeft = Math.round((expDay.getTime() - nowDay.getTime()) / 86400000);
+                                    const expFmt = expDay.toLocaleDateString('fr-FR');
+                                    const targetDepStr = currentDossierDetail && currentDossierDetail.target_deposit_date ? currentDossierDetail.target_deposit_date.substring(0, 10) : null;
+                                    const targetDepDate = targetDepStr ? new Date(targetDepStr + 'T00:00:00') : null;
+                                    if (daysLeft < 0) {
+                                        expiryBadge = `<div style="margin-top:3px;"><span style="display:inline-block; background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; border-radius:4px; padding:1px 5px; font-size:9.5px; font-weight:700;">🔴 EXPIRÉ (${expFmt})</span></div>`;
+                                    } else if (targetDepDate && !isNaN(targetDepDate.getTime()) && expDay < targetDepDate) {
+                                        expiryBadge = `<div style="margin-top:3px;"><span style="display:inline-block; background:#fef3c7; color:#92400e; border:1px solid #fcd34d; border-radius:4px; padding:1px 5px; font-size:9.5px; font-weight:700;">🟠 Expire avant dépôt (${expFmt})</span></div>`;
+                                    } else if (daysLeft <= 60) {
+                                        expiryBadge = `<div style="margin-top:3px;"><span style="display:inline-block; background:#fef3c7; color:#92400e; border:1px solid #fcd34d; border-radius:4px; padding:1px 5px; font-size:9.5px; font-weight:700;">🟠 Expire dans ${daysLeft} j (${expFmt})</span></div>`;
+                                    } else {
+                                        expiryBadge = `<div style="margin-top:3px;"><span style="display:inline-block; background:#dcfce7; color:#166534; border:1px solid #bbf7d0; border-radius:4px; padding:1px 5px; font-size:9.5px; font-weight:600;">🟢 Valide jusqu'au ${expFmt}</span></div>`;
+                                    }
+                                }
+                            }
                             gedInfo = `
-                                <div style="display:flex; align-items:center; gap:6px;">
+                                <div style="display:flex; align-items:flex-start; gap:6px;">
                                     <span style="font-size:13px;">📄</span>
                                     <div>
                                         <div style="font-weight:700; color:var(--accent-blue); font-size:11.5px;">${escapeHTML(it.ged_document.title_fr)}</div>
                                         <div style="font-family:monospace; font-size:10.5px; font-weight:600; color:var(--text-dim);">${escapeHTML(it.ged_document.document_code || '')} (${escapeHTML(it.ged_document.current_version)})</div>
+                                        ${expiryBadge}
                                     </div>
                                 </div>
                             `;
