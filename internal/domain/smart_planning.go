@@ -358,12 +358,14 @@ func EvaluateSmartPlanning(d *Dossier, items []ChecklistItem, now time.Time) *Sm
 	case HealthOnTrack:
 		analysis.OverallHealthLabel = "Chemin critique dans les temps (Conforme)"
 		if firstPendingMilestone != nil {
-			analysis.RecommendedActionFR = fmt.Sprintf("Poursuivre la préparation : %s (Échéance dans %d jours). Date butoir recommandée : %s (basée sur %d jours ouvrables/semaine%s, %d jours ouvrés restants).", firstPendingMilestone.NameFR, firstPendingMilestone.DaysRemaining, recDateFormatted, workingDaysPerWeek, holidaysSuffix, requiredWorkDays)
+			milestoneDateFormatted := firstPendingMilestone.TargetDate.Format("02/01/2006")
+			analysis.RecommendedActionFR = fmt.Sprintf("Poursuivre la préparation : %s (échéance jalon le %s, dans %d jours). Dépôt ANPP envisageable au plus tôt le %s (basé sur %d jours ouvrables/semaine%s, %d jours ouvrés requis — cible du %s tenable).", firstPendingMilestone.NameFR, milestoneDateFormatted, firstPendingMilestone.DaysRemaining, recDateFormatted, workingDaysPerWeek, holidaysSuffix, requiredWorkDays, targetMidnight.Format("02/01/2006"))
 		}
 	case HealthWarningTight:
 		analysis.OverallHealthLabel = "Attention : Marge résiduelle faible sur les jalons critiques"
 		if firstPendingMilestone != nil {
-			analysis.RecommendedActionFR = fmt.Sprintf("Accélérer la finalisation de l'étape '%s' (Pôle %s). Date butoir recommandée : %s (calculée sur une base de %d jours ouvrables/semaine%s).", firstPendingMilestone.NameFR, firstPendingMilestone.DepartmentOwner, recDateFormatted, workingDaysPerWeek, holidaysSuffix)
+			milestoneDateFormatted := firstPendingMilestone.TargetDate.Format("02/01/2006")
+			analysis.RecommendedActionFR = fmt.Sprintf("Accélérer la finalisation de l'étape '%s' (Pôle %s, échéance le %s). Dépôt ANPP envisageable au plus tôt le %s (calculé sur une base de %d jours ouvrables/semaine%s).", firstPendingMilestone.NameFR, firstPendingMilestone.DepartmentOwner, milestoneDateFormatted, recDateFormatted, workingDaysPerWeek, holidaysSuffix)
 		}
 	case HealthCriticalDelay:
 		analysis.OverallHealthLabel = "Alerte : Dérive active sur le chemin critique du dossier"
