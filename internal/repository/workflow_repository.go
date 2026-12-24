@@ -798,7 +798,8 @@ func (r *WorkflowRepository) GetDossierGatingSummary(ctx context.Context, orgID,
 // GetDossierSmartPlanning calcule le rétroplanning dynamique inversé et l'analyse de santé du chemin critique
 func (r *WorkflowRepository) GetDossierSmartPlanning(ctx context.Context, orgID, dossierID uuid.UUID) (*domain.SmartPlanningAnalysis, error) {
 	dossierQuery := `
-		SELECT d.id, d.organization_id, d.dossier_code, d.procedure_code, d.internal_reference,
+		SELECT d.id, d.organization_id, d.dossier_code, d.procedure_code,
+		       COALESCE(d.product_type, 'medicament'), d.medical_device_id, d.internal_reference,
 		       d.anpp_deposit_date, d.anpp_validity_end_date, d.target_deposit_date,
 		       COALESCE(d.working_days_per_week, o.working_days_per_week, 5),
 		       d.tracking_number, d.deposit_receipt_ref, d.status, d.is_locked_for_deposit,
@@ -808,10 +809,11 @@ func (r *WorkflowRepository) GetDossierSmartPlanning(ctx context.Context, orgID,
 		WHERE d.id = $1 AND d.organization_id = $2
 	`
 	var d domain.Dossier
-	var procCodeStr, statusStr string
+	var procCodeStr, productTypeStr, statusStr string
 
 	err := r.pool.QueryRow(ctx, dossierQuery, dossierID, orgID).Scan(
-		&d.ID, &d.OrganizationID, &d.DossierCode, &procCodeStr, &d.InternalReference,
+		&d.ID, &d.OrganizationID, &d.DossierCode, &procCodeStr,
+		&productTypeStr, &d.MedicalDeviceID, &d.InternalReference,
 		&d.ANPPDepositDate, &d.ANPPValidityEndDate, &d.TargetDepositDate,
 		&d.WorkingDaysPerWeek,
 		&d.TrackingNumber, &d.DepositReceiptRef, &statusStr, &d.IsLockedForDeposit,
@@ -824,6 +826,7 @@ func (r *WorkflowRepository) GetDossierSmartPlanning(ctx context.Context, orgID,
 		return nil, fmt.Errorf("échec lecture dossier pour smart planning : %w", err)
 	}
 	d.ProcedureCode = domain.ProcedureCode(procCodeStr)
+	d.ProductType = domain.ProductType(productTypeStr)
 	d.Status = domain.DossierStatus(statusStr)
 
 	items, err := r.GetDossierItems(ctx, dossierID)

@@ -655,7 +655,7 @@ func GenerateDMChecklist(dmClass string, isSterile bool, originType ...string) [
 	// 2. Conformité Qualité & Certifications (ISO 13485 & CE)
 	addDM("DM.Q.1", "Certificat de Système de Management de la Qualité ISO 13485", "شهادة نظام إدارة الجودة إيزو 13485 للمصنع", "Certificat ISO 13485 valide délivré par un organisme certificateur reconnu (ou BPF fabrication locale)", true)
 	if isLocal {
-		addDM("DM.Q.2", "Déclaration de conformité aux exigences essentielles nationales / normes ISO (ou Certificat CE si applicable)", "إعلان المطابقة للمتطلبات الأساسية الوطنية / معايير إيزو (أو شهادة CE إن وجدت)", "Déclaration de conformité du fabricant local aux exigences essentielles (Décret 20-324 / normes ISO applicables), ou Certificat CE si revendiqué", true)
+		addDM("DM.Q.2", "Déclaration de conformité aux exigences essentielles nationales / normes ISO", "إعلان المطابقة للمتطلبات الأساسية الوطنية / معايير إيزو", "Déclaration de conformité du fabricant local aux exigences essentielles du Décret 20-324 et normes ISO applicables (certificat CE uniquement si revendiqué)", true)
 		addDMReq("DM.Q.3", "Certificat de Vente Libre (FSC / Free Sale Certificate) — Non applicable en fabrication locale", "شهادة البيع الحر في بلد المنشأ — غير مطبقة في الإنتاج المحلي", "Non applicable pour un dispositif médical fabriqué sur le territoire national (Algérie)", RequirementNotApplicable)
 	} else {
 		addDM("DM.Q.2", "Déclaration de conformité CE / Certificat de conformité CE", "إعلان المطابقة للمواصفات الأوروبية أو الدولية", "Déclaration de conformité selon la directive 93/42/CEE ou règlement 2017/745", true)

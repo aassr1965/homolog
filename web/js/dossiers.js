@@ -135,9 +135,12 @@
             if (code.startsWith('5.')) return { key: '5.X', title: 'Module 5 : Rapports d\'Études Cliniques & BE', order: 110 };
             if (code.startsWith('DM.A')) return { key: 'DM.A', title: 'DM.A Dossier Administratif & Statutaire', order: 200 };
             if (code.startsWith('DM.Q')) return { key: 'DM.Q', title: 'DM.Q Système Qualité (SMQ) ISO 13485', order: 210 };
-            if (code.startsWith('DM.T')) return { key: 'DM.T', title: 'DM.T Dossier Technique & Évaluation de Conformité', order: 220 };
-            if (code.startsWith('DM.S')) return { key: 'DM.S', title: 'DM.S Sécurité Préclinique & Évaluation Clinique', order: 230 };
+            if (code.startsWith('DM.L')) return { key: 'DM.L', title: 'DM.L Fabrication Locale & Dossier Industriel', order: 215 };
+            if (code.startsWith('DM.T')) return { key: 'DM.T', title: 'DM.T Dossier Technique & Stabilité DM', order: 220 };
+            if (code.startsWith('DM.S')) return { key: 'DM.S', title: 'DM.S Stérilisation & Biocompatibilité (ISO 10993)', order: 230 };
             if (code.startsWith('DM.I')) return { key: 'DM.I', title: 'DM.I Étiquetage, Notice & Informations Fabricant', order: 240 };
+            if (code.startsWith('DM.C')) return { key: 'DM.C', title: 'DM.C Évaluation Clinique & Performances', order: 245 };
+            if (code.startsWith('CLF.')) return { key: 'CLF', title: 'CLF Demande de Classification Produit (Note ANPP 41-2026)', order: 250 };
             return { key: 'AUTRE', title: 'Autres exigences réglementaires', order: 999 };
         }
 
@@ -465,8 +468,22 @@
                         ${getCounts(5, '')}
                     </div>
                 `;
+            } else if (d.procedure_code === 'CLASSIF_PRODUIT') {
+                const isClfActive = isSelDossier && (currentDossierModuleFilter === 0 || currentDossierModuleFilter === '0' || currentDossierModuleFilter === 'all');
+                branchesHTML += `
+                    <div class="tree-module-item ${isClfActive && currentDossierSubModuleFilter === 'all' ? 'active' : ''}" onclick="selectDossierModuleTree('${d.id}', 0, 'all')">
+                        <span>📁 Classification Note 41-2026</span>
+                        ${getCounts(0, '')}
+                    </div>
+                    <div class="tree-submodule-item ${isClfActive && currentDossierSubModuleFilter === 'CLF.' ? 'active' : ''}" onclick="selectDossierModuleTree('${d.id}', 0, 'CLF.')">
+                        <span>└ CLF Pièces Note 41-2026</span>
+                        ${getCounts(0, 'CLF.')}
+                    </div>
+                `;
             } else {
                 const isDMActive = isSelDossier && (currentDossierModuleFilter === 0 || currentDossierModuleFilter === '0' || currentDossierModuleFilter === 'all');
+                const hasDML = items.some(it => (it.item_code || '').startsWith('DM.L'));
+                const hasDMC = items.some(it => (it.item_code || '').startsWith('DM.C'));
                 branchesHTML += `
                     <div class="tree-module-item ${isDMActive && currentDossierSubModuleFilter === 'all' ? 'active' : ''}" onclick="selectDossierModuleTree('${d.id}', 0, 'all')">
                         <span>📁 Homologation DM</span>
@@ -480,18 +497,28 @@
                         <span>└ DM.Q SMQ ISO 13485</span>
                         ${getCounts(0, 'DM.Q')}
                     </div>
+                    ${hasDML ? `
+                    <div class="tree-submodule-item ${isDMActive && currentDossierSubModuleFilter === 'DM.L' ? 'active' : ''}" onclick="selectDossierModuleTree('${d.id}', 0, 'DM.L')">
+                        <span>└ DM.L Fabrication Locale</span>
+                        ${getCounts(0, 'DM.L')}
+                    </div>` : ''}
                     <div class="tree-submodule-item ${isDMActive && currentDossierSubModuleFilter === 'DM.T' ? 'active' : ''}" onclick="selectDossierModuleTree('${d.id}', 0, 'DM.T')">
                         <span>└ DM.T Dossier Technique</span>
                         ${getCounts(0, 'DM.T')}
                     </div>
                     <div class="tree-submodule-item ${isDMActive && currentDossierSubModuleFilter === 'DM.S' ? 'active' : ''}" onclick="selectDossierModuleTree('${d.id}', 0, 'DM.S')">
-                        <span>└ DM.S Sécurité &amp; Clinique</span>
+                        <span>└ DM.S Stérilisation &amp; Bio</span>
                         ${getCounts(0, 'DM.S')}
                     </div>
                     <div class="tree-submodule-item ${isDMActive && currentDossierSubModuleFilter === 'DM.I' ? 'active' : ''}" onclick="selectDossierModuleTree('${d.id}', 0, 'DM.I')">
                         <span>└ DM.I Étiquetage &amp; IFU</span>
                         ${getCounts(0, 'DM.I')}
                     </div>
+                    ${hasDMC ? `
+                    <div class="tree-submodule-item ${isDMActive && currentDossierSubModuleFilter === 'DM.C' ? 'active' : ''}" onclick="selectDossierModuleTree('${d.id}', 0, 'DM.C')">
+                        <span>└ DM.C Éval. Clinique</span>
+                        ${getCounts(0, 'DM.C')}
+                    </div>` : ''}
                 `;
             }
 
@@ -2103,6 +2130,15 @@
         }
 
         function onNewDossierProductTypeChange() {
+            const pType = document.getElementById("nd-product-type").value;
+            const procEl = document.getElementById("nd-procedure-code");
+            if (procEl && procEl.value !== 'CLASSIF_PRODUIT') {
+                if (pType === 'dispositif_medical' && procEl.value !== 'HOMOLOG_DM') {
+                    procEl.value = 'HOMOLOG_DM';
+                } else if (pType === 'medicament' && procEl.value === 'HOMOLOG_DM') {
+                    procEl.value = 'NI';
+                }
+            }
             updateProductSelectOptions();
         }
 

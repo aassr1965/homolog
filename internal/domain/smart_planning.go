@@ -219,7 +219,7 @@ func EvaluateSmartPlanning(d *Dossier, items []ChecklistItem, now time.Time) *Sm
 
 		isCompleted, completionNote := checkMilestoneCompletion(tmpl.Code, d, itemsByCode)
 
-		isDM := d.ProductType == ProductTypeMedicalDevice || d.ProcedureCode == ProcedureDM
+		isDM := isDossierMedicalDevice(d, items)
 		nameFR := tmpl.NameFR
 		assocItems := tmpl.AssociatedItems
 		legalRef := tmpl.LegalReference
@@ -522,11 +522,36 @@ func CalculateRequiredWorkingDays(milestones []SmartPlanningMilestone) int {
 	return maxWorkDays
 }
 
+// isDossierMedicalDevice détecte de manière robuste un dossier Dispositif Médical
+// (par ProductType, ProcedureCode, MedicalDeviceID ou présence d'items DM.*).
+func isDossierMedicalDevice(d *Dossier, items []ChecklistItem) bool {
+	if d != nil {
+		if d.ProductType == ProductTypeMedicalDevice || d.ProcedureCode == ProcedureDM || d.MedicalDeviceID != nil {
+			return true
+		}
+	}
+	for _, it := range items {
+		if strings.HasPrefix(it.ItemCode, "DM.") {
+			return true
+		}
+	}
+	return false
+}
+
 // checkMilestoneCompletion évalue si un jalon du rétroplanning a été concrètement franchi
 func checkMilestoneCompletion(code SmartPlanningMilestoneCode, d *Dossier, itemsByCode map[string]ChecklistItem) (bool, string) {
+	isDM := d.ProductType == ProductTypeMedicalDevice || d.ProcedureCode == ProcedureDM || d.MedicalDeviceID != nil
+	if !isDM {
+		for k := range itemsByCode {
+			if strings.HasPrefix(k, "DM.") {
+				isDM = true
+				break
+			}
+		}
+	}
 	switch code {
 	case MilestoneJ240StabilitiesZoneIVb:
-		if d.ProductType == ProductTypeMedicalDevice || d.ProcedureCode == ProcedureDM {
+		if isDM {
 			return true, "Non applicable aux Dispositifs Médicaux"
 		}
 		// Stabilités 3.2.P ou 1.P.9 ou 3.2.P.8 au moins en revue ou scellées
@@ -543,7 +568,7 @@ func checkMilestoneCompletion(code SmartPlanningMilestoneCode, d *Dossier, items
 		return false, ""
 
 	case MilestoneJ150QOSCheckerReview:
-		if d.ProductType == ProductTypeMedicalDevice || d.ProcedureCode == ProcedureDM {
+		if isDM {
 			return true, "Non applicable aux Dispositifs Médicaux"
 		}
 		// QOS 2.Overview ou 2.3 ou 3.2.P.3.5 au moins en revue Checker
