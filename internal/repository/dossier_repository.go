@@ -1097,8 +1097,14 @@ func determineDefaultDepartment(itemCode, subModule string, moduleNum int) strin
 		if strings.HasPrefix(itemCode, "DM.Q") {
 			return "QA"
 		}
-		if strings.HasPrefix(itemCode, "DM.T.3") || strings.HasPrefix(itemCode, "DM.S") {
+		if strings.HasPrefix(itemCode, "DM.T.3") || strings.HasPrefix(itemCode, "DM.S") || itemCode == "DM.L.1" || itemCode == "DM.L.2" {
 			return "PROD"
+		}
+		if itemCode == "DM.L.4" {
+			return "QA"
+		}
+		if itemCode == "DM.L.5" {
+			return "QC"
 		}
 		if strings.HasPrefix(itemCode, "DM.T") || strings.HasPrefix(itemCode, "DM.C") {
 			return "RD"

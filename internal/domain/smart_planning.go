@@ -370,7 +370,8 @@ func EvaluateSmartPlanning(d *Dossier, items []ChecklistItem, now time.Time) *Sm
 	case HealthCriticalDelay:
 		analysis.OverallHealthLabel = "Alerte : Dérive active sur le chemin critique du dossier"
 		if firstPendingMilestone != nil {
-			analysis.RecommendedActionFR = fmt.Sprintf("Arbitrage requis par le Pharmacien DT sur l'étape '%s'. Date minimale recommandée : %s (basée sur %d jours ouvrables/semaine%s, soit %d jours ouvrés incompressibles).", firstPendingMilestone.NameFR, recDateFormatted, workingDaysPerWeek, holidaysSuffix, requiredWorkDays)
+			milestoneDateFormatted := firstPendingMilestone.TargetDate.Format("02/01/2006")
+			analysis.RecommendedActionFR = fmt.Sprintf("Arbitrage requis par le Pharmacien DT sur l'étape '%s' (échéance jalon le %s). Dépôt ANPP envisageable au plus tôt le %s (basé sur %d jours ouvrables/semaine%s, soit %d jours ouvrés incompressibles).", firstPendingMilestone.NameFR, milestoneDateFormatted, recDateFormatted, workingDaysPerWeek, holidaysSuffix, requiredWorkDays)
 		}
 	case HealthFatalBlock:
 		analysis.OverallHealthLabel = "Rupture réglementaire : Délais incompressibles dépassés"

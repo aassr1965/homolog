@@ -978,7 +978,11 @@
             const items = dossier.items || dossier.checklist_data || [];
             let totalMandatory = 0;
             let fulfilledMandatory = 0;
+            let naItemsCount = 0;
             items.forEach(it => {
+                if (it.requirement_level === 'NA') {
+                    naItemsCount++;
+                }
                 if (it.is_mandatory && it.requirement_level === 'E') {
                     totalMandatory++;
                     if (it.status === 'rattache' || it.status === 'valide_qualite' || it.status === 'approuve_dt') {
@@ -1109,7 +1113,7 @@
                             <div style="font-size:11px; color:var(--text-muted); margin-bottom:2px;">Complétude Réglementaire BPF</div>
                             <div style="display:flex; align-items:baseline; justify-content:flex-end; gap:6px;">
                                 <span style="font-size:20px; font-weight:800; color:${pct === 100 ? 'var(--accent-emerald)' : (pct >= 50 ? 'var(--accent-amber)' : 'var(--accent-red)')};">${pct}%</span>
-                                <span style="font-size:11px; color:var(--text-dim);">(${fulfilledMandatory} / ${totalMandatory} exigées)</span>
+                                <span style="font-size:11px; color:var(--text-dim);">(${fulfilledMandatory} / ${totalMandatory} exigées${naItemsCount > 0 ? ` • ${naItemsCount} NA` : ''})</span>
                             </div>
                             <div style="font-size:10px; color:var(--text-dim); margin-top:2px;">
                                 Cible Dépôt : <strong>${dossier.target_deposit_date ? dossier.target_deposit_date.substring(0, 10) : 'Non fixée'}</strong>
