@@ -227,6 +227,10 @@ func (h *DossierHandler) CreateDossier(w http.ResponseWriter, r *http.Request) {
 			req.ProductType = domain.ProductTypeMedicament
 		}
 	}
+	// Normalisation réglementaire : un dossier Dispositif Médical (hors Note 41-2026) relève toujours de HOMOLOG_DM
+	if req.ProductType == domain.ProductTypeDispositifMedical && req.ProcedureCode != domain.ProcedureClassification {
+		req.ProcedureCode = domain.ProcedureDM
+	}
 
 	dossier := &domain.Dossier{
 		ID:                uuid.New(),

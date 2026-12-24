@@ -668,7 +668,7 @@ func GenerateDMChecklist(dmClass string, isSterile bool, originType ...string) [
 		addDM("DM.L.2", "Validation des 3 lots pilotes / industriels & Certificats d'Analyse Produit Fini (CoA)", "المصادقة على 3 حصص تجريبية أو صناعية وشهادات التحليل", "Rapports QI/QO/QP des lignes de production locale et dossiers de lots complets sur 3 lots consécutifs", true)
 		addDM("DM.L.3", "Structure de Prix de Cession Sortie Usine (PCSU en DZD)", "هيكلة سعر البيع عند الخروج من المصنع (PCSU بالدينار الجزائري)", "Décomposition réglementaire des coûts de fabrication locale pour fixation du prix PCSU", true)
 		addDM("DM.L.4", "Dossier Maître du Site (SMF), Plan Salle Propre & Certificat / Rapport BPF Local", "الملف الرئيسي للموقع (SMF) ومخطط الغرف النظيفة وتقرير التفتيش للممارسات الحسنة للتصنيع", "Conformité BPF du site de fabrication local (zones à atmosphère contrôlée ISO 7/8) et du sous-traitant de stérilisation si externalisée", true)
-		addDM("DM.L.5", "Spécifications, CoA des Matières Premières Critiques & Fournisseurs Qualifiés", "مواصفات وشهادات تحليل المواد الأولية الحرجة والموردين المؤهلين", "Fiches techniques, certificats d'analyse (CoA) des matériaux en contact patient (polymères médicaux, canules, élastomères) et qualification fournisseurs", true)
+		addDM("DM.L.5", "Spécifications, CoA des Matières Premières Critiques & Fournisseurs Qualifiés", "مواصفات وشهادات تحليل المواد الأولية الحرجة والموردين المؤهلين", "Fiches techniques, certificats d'analyse (CoA) des matières premières critiques et matériaux en contact patient (polymères médicaux, bois/cellulose médicale, métaux/canules, colles/encres non toxiques, sachets/films de stérilisation) et qualification fournisseurs", true)
 	}
 
 	// 3. Dossier Technique (Conception & Spécifications)
@@ -683,7 +683,11 @@ func GenerateDMChecklist(dmClass string, isSterile bool, originType ...string) [
 		addDM("DM.S.2", "Preuve d'intégrité de la barrière stérile et durée de validité (ISO 11607)", "إثبات سلامة غلاف التعقيم ومدة الصلاحية", "Études de vieillissement accéléré et temps réel de l'emballage stérile", true)
 	}
 	if dmClass == "IIa" || dmClass == "IIb" || dmClass == "III" || isSterile {
-		addDM("DM.S.3", "Dossier d'évaluation biologique & Biocompatibilité (ISO 10993)", "ملف التقييم البيولوجي والتوافق الحيوي وفق المعيار إيزو 10993", "Évaluation biologique (cytotoxicité, sensibilisation, irritation, hémocompatibilité) selon la nature et la durée du contact patient", true)
+		bioDesc := "Évaluation biologique (cytotoxicité, sensibilisation, irritation et hémocompatibilité selon la nature et la durée du contact patient — ISO 10993)"
+		if dmClass == "I" {
+			bioDesc = "Évaluation biologique adaptée au contact cutané ou muqueux de Classe I (cytotoxicité, irritation et sensibilisation selon ISO 10993-1/5/10)"
+		}
+		addDM("DM.S.3", "Dossier d'évaluation biologique & Biocompatibilité (ISO 10993)", "ملف التقييم البيولوجي والتوافق الحيوي وفق المعيار إيزو 10993", bioDesc, true)
 	}
 
 	// 5. Informations Produit (Notices & Étiquetage Algérie)
