@@ -28,6 +28,7 @@ func renderESREG02DMHTML(
 	isSingleUse := true
 	intendedUse := "Usage médical et chirurgical spécialisé"
 	originType := "importé"
+	isLocalDM := d.MedicalDevice != nil && strings.Contains(strings.ToLower(d.MedicalDevice.OriginType), "local")
 	legalMfr := "Fabricant Légal International Certifié ISO 13485"
 	legalCountry := "DE"
 	ceCert := "CE-0123-MDR-2023-7749"
@@ -35,6 +36,19 @@ func renderESREG02DMHTML(
 	isoCert := "ISO13485-DE-TUV-9921"
 	clvCert := "FSC-DE-BFARM-2023-4410 (BfArM)"
 	gmdn := "34978"
+
+	if isLocalDM {
+		originType = domain.DMOriginLocal
+		legalMfr = estName
+		if legalMfr == "" {
+			legalMfr = "Établissement Pharmaceutique Fabricant Local (Algérie)"
+		}
+		legalCountry = "DZ"
+		ceCert = "Facultatif / Non revendiqué (Fabrication Locale)"
+		notifiedBody = "Non applicable (Fabrication Locale)"
+		isoCert = "ISO 13485 / BPF Fabrication Locale Algérie"
+		clvCert = "Non applicable — Fabrication Locale (Agrément MIPH)"
+	}
 
 	if d.MedicalDevice != nil {
 		if d.MedicalDevice.CommercialNameFR != "" {

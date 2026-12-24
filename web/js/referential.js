@@ -474,6 +474,8 @@ var currentRefSection = window.currentRefSection || 'establishments';
             const cifGroup = document.getElementById("dm-cif-group");
             const foreignGroup = document.getElementById("dm-foreign-group");
             const title = document.getElementById("dm-eco-title");
+            populateDMSitesDropdown();
+            populateDMEstablishmentsDropdown();
             if (origin === 'fabrication_locale') {
                 if (pcsuGroup) pcsuGroup.style.display = 'flex';
                 if (cifGroup) cifGroup.style.display = 'none';
@@ -482,11 +484,7 @@ var currentRefSection = window.currentRefSection || 'establishments';
             } else {
                 if (pcsuGroup) pcsuGroup.style.display = 'none';
                 if (cifGroup) cifGroup.style.display = 'flex';
-                if (foreignGroup) {
-                    foreignGroup.style.display = 'block';
-                    populateDMSitesDropdown();
-                    populateDMEstablishmentsDropdown();
-                }
+                if (foreignGroup) foreignGroup.style.display = 'block';
                 if (title) title.innerText = "💰 Volet Économique DM (Prix CIF & Facture d'Importation)";
             }
         }
@@ -965,14 +963,14 @@ var currentRefSection = window.currentRefSection || 'establishments';
             const currentItem = isEdit ? currentRefList.find(d => d.id === editingDeviceID) : null;
 
             const legalMfg = origin !== 'fabrication_locale' ? document.getElementById("dm-legal-manufacturer").value.trim() : null;
-            const mfgCountry = origin !== 'fabrication_locale' ? document.getElementById("dm-manufacturer-country").value.trim().toUpperCase() : null;
-            const siteID = (origin !== 'fabrication_locale' && document.getElementById("dm-manufacturer-site-id").value) ? document.getElementById("dm-manufacturer-site-id").value : null;
-            const estID = (origin !== 'fabrication_locale' && document.getElementById("dm-est-id").value) ? document.getElementById("dm-est-id").value : null;
+            const mfgCountry = origin !== 'fabrication_locale' ? document.getElementById("dm-manufacturer-country").value.trim().toUpperCase() : 'DZ';
+            const siteID = document.getElementById("dm-manufacturer-site-id").value || null;
+            const estID = document.getElementById("dm-est-id").value || null;
             const ceNum = origin !== 'fabrication_locale' ? document.getElementById("dm-ce-number").value.trim() : null;
             const nbName = origin !== 'fabrication_locale' ? document.getElementById("dm-notified-body-name").value.trim() : null;
             const nbNum = origin !== 'fabrication_locale' ? document.getElementById("dm-notified-body-number").value.trim() : null;
             const ceExp = (origin !== 'fabrication_locale' && document.getElementById("dm-ce-expiry").value) ? new Date(document.getElementById("dm-ce-expiry").value).toISOString() : null;
-            const isoNum = origin !== 'fabrication_locale' ? document.getElementById("dm-iso-number").value.trim() : null;
+            const isoNum = document.getElementById("dm-iso-number").value.trim() || null;
             const clvNum = origin !== 'fabrication_locale' ? document.getElementById("dm-clv-number").value.trim() : null;
             const clvAuth = origin !== 'fabrication_locale' ? document.getElementById("dm-clv-authority").value.trim() : null;
             const clvDate = (origin !== 'fabrication_locale' && document.getElementById("dm-clv-date").value) ? new Date(document.getElementById("dm-clv-date").value).toISOString() : null;

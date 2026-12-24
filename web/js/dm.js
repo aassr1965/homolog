@@ -427,15 +427,26 @@ function populateDMRecevabiliteModal(evalData, dossierID) {
 
 function updateRecevabiliteScoreUI() {
     let score = 0;
+    let applicable = 0;
+    let naCount = 0;
     let hasReserve = false;
     let hasNonConforme = false;
 
     for (let i = 1; i <= 13; i++) {
         const sel = document.getElementById(`dm-rec-item-${i}`);
         if (sel) {
-            if (sel.value === 'conforme') score++;
-            else if (sel.value === 'avec_reserve') hasReserve = true;
-            else hasNonConforme = true;
+            if (sel.value === 'non_applicable') {
+                naCount++;
+            } else if (sel.value === 'conforme') {
+                applicable++;
+                score++;
+            } else if (sel.value === 'avec_reserve') {
+                applicable++;
+                hasReserve = true;
+            } else {
+                applicable++;
+                hasNonConforme = true;
+            }
         }
     }
 
@@ -443,14 +454,17 @@ function updateRecevabiliteScoreUI() {
     const decisionEl = document.getElementById("dm-rec-decision-text");
 
     if (scoreEl) {
-        scoreEl.textContent = `${score} / 13 Points Conformes`;
-        scoreEl.style.background = score === 13 ? '#059669' : (hasNonConforme ? '#dc2626' : '#d97706');
+        const naSuffix = naCount > 0 ? ` (${naCount} NA)` : '';
+        scoreEl.textContent = `${score} / ${applicable} Points Conformes${naSuffix}`;
+        scoreEl.style.background = (!hasNonConforme && !hasReserve && applicable > 0 && score === applicable)
+            ? '#059669'
+            : (hasNonConforme || applicable === 0 ? '#dc2626' : '#d97706');
     }
 
     if (decisionEl) {
-        if (hasNonConforme || score < 10) {
+        if (hasNonConforme || applicable === 0) {
             decisionEl.innerHTML = `<span style="color:#dc2626; font-weight:800;">⛔ IRRECEVABLE</span> — Manquements majeurs constatés`;
-        } else if (hasReserve || score < 13) {
+        } else if (hasReserve || score < applicable) {
             decisionEl.innerHTML = `<span style="color:#d97706; font-weight:800;">⚠️ RECEVABLE AVEC RÉSERVES</span> — Compléments requis sous 30 jours`;
         } else {
             decisionEl.innerHTML = `<span style="color:#059669; font-weight:800;">✓ COMPLET ET RECEVABLE</span> — Conforme pour instruction DDM`;

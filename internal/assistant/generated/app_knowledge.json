@@ -266,6 +266,17 @@
       "content": "Procédure pas-à-pas « Vérification du cloisonnement strict des privilèges selon le rôle (RBAC). » (OQ-AUTH-03).\nÉtapes :\n1. Se connecter avec le profil **Chargé Réglementaire (Maker)**.\n   → Résultat attendu : Le profil accède à la création des dossiers. Le bouton de signature légale finale « Approuver \u0026 Signer DT » est grisé ou absent.\n2. Se déconnecter, puis se connecter avec le profil **Directeur Technique (DT)**.\n   → Résultat attendu : Le bouton de signature « Approuver \u0026 Signer DT » est actif et accessible.\n3. Tenter d'accéder directement par l'API à une route interdite au Maker (ex. validation DT).\n   → Résultat attendu : Le serveur répond systématiquement par un code HTTP `403 Forbidden` avec log d'alerte dans l'Audit Trail."
     },
     {
+      "key": "app:oq:oq-clf-41-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Note ANPP N° 41-2026 (10/05/2026) — Veille Réglementaire PDF \u0026 Parcours `CLASSIF_PRODUIT` dans le Cockpit Dossiers (OQ-CLF-41-01)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Note ANPP N° 41-2026 (10/05/2026) — Veille Réglementaire PDF \u0026 Parcours `CLASSIF_PRODUIT` dans le Cockpit Dossiers » (OQ-CLF-41-01).\nÉtapes :\n1. Ouvrir `📜 Veille \u0026 Base Réglementaire` et filtrer sur `41-2026` : vérifier la présence de la fiche `ANPP Note N° 41-2026` (10/05/2026) et l'ouverture du PDF officiel embarqué `anpp_note_41_2026_classification_produits.pdf`.\n2. Dans `📁 Dossiers CTD / DM`, cliquer sur `➕ Nouveau Dossier ANPP`, sélectionner `CLASSIF_PRODUIT — Demande de Classification Produit (Note ANPP 41-2026)` : vérifier l'affichage du panneau `#nd-classif-options` (`Régime d'Origine` + `Qualité du Demandeur`) et le caractère optionnel du produit référentiel.\n3. Créer un dossier en mode **Produit Importé + Établissement Pharmaceutique** : vérifier la génération des 7 exigences `CLF.1` à `CLF.7` avec `CLF.4` (`E`), `CLF.5` (`NA`) et `CLF.7` (`E`).\n4. Créer un second dossier en mode **Production Locale + Opérateur Économique** (sans produit lié) : vérifier `CLF.4` (`NA`), `CLF.5` (`F`), `CLF.6` (`E`) et `CLF.7` (`NA`), puis vérifier le filtre `Classif. 41-2026` dans la barre d'outils du Cockpit Dossiers."
+    },
+    {
       "key": "app:oq:oq-corp-02",
       "source_type": "app_procedure_oq",
       "title": "Procédure pas-à-pas : Vérification de l'alignement réglementaire Décret exécutif n° 21-82 (5ᵉ catégorie Exportation, parcours Fabrication en 2 étapes, baux notariés généralisés et Veille Juridique 9 Piliers). (OQ-CORP-02)",
@@ -352,6 +363,17 @@
       "visibility_scope": "super_admin",
       "required_permissions": [],
       "content": "Procédure pas-à-pas « Note ANPP n° 66-2026 (Parcours Transitoire ACP DM) \u0026 Interrupteur Super-Admin SaaS » (OQ-DM-ACP-01).\nÉtapes :\n1. En Super-Admin, ouvrir `🌐 SaaS Éditeur` → `📚 Base Juridique \u0026 Veille` et vérifier la présence du PDF officiel `ANPP Note N° 66-2026` ainsi que l'interrupteur `🎛️ Mesures Réglementaires Transitoires → Parcours ACP DM (✅ Active)`.\n2. En PDT, ouvrir `🩺 Dispositifs Médicaux` → `Régularisation DM` → `+ Nouveau suivi` : vérifier l'option `🏛️ ACP Octroyée (Note 66-2026)` et le champ `N° Décision ACP`.\n3. En Super-Admin, cliquer `⏸️ Désactiver cette mesure` et confirmer (`showConfirmModal`).\n4. Retourner en PDT : vérifier que l'option ACP disparaît du formulaire de création, qu'un `POST` direct avec `status=\"acp_octroyee\"` retourne `HTTP 403 ACP_MEASURE_DISABLED`, et que les anciens dossiers ACP restent consultables en historique."
+    },
+    {
+      "key": "app:oq:oq-dm-loc-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Fabrication Locale des Dispositifs Médicaux — Fiche DM, Checklist ANPP, Recevabilité 13 pts \u0026 Formulaire `ES-REG-02-DM` (Décret 20-324 \u0026 Arrêté 10/05/2021) (OQ-DM-LOC-01)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Fabrication Locale des Dispositifs Médicaux — Fiche DM, Checklist ANPP, Recevabilité 13 pts \u0026 Formulaire `ES-REG-02-DM` (Décret 20-324 \u0026 Arrêté 10/05/2021) » (OQ-DM-LOC-01).\nÉtapes :\n1. Dans `📚 Référentiels` → `Dispositifs Médicaux`, cliquer sur `➕ Nouveau DM`, choisir `Fabrication Locale (Volet Éco : PCSU DZD)` : vérifier que le bloc `🏭 Site de Fabrication, Établissement MIPH \u0026 Certification ISO 13485` reste visible (permettant d'associer le site local DZ, l'établissement MIPH et le N° ISO 13485) tandis que le bloc importation (`🌍 Fabricant Légal Étranger, CE \u0026 CLV`) est masqué.\n2. Créer un dossier `HOMOLOG_DM` pour ce DM local : vérifier dans la checklist générée que `DM.Q.3` (CLV/FSC) est **`NA`**, `DM.Q.2` (Marquage CE) est **`F`** (Facultatif) et que les 3 pièces locales `DM.L.1` (DMR/MDF), `DM.L.2` (Validation 3 lots pilotes/industriels + CoA) et `DM.L.3` (Structure PCSU DZD) sont **`E`** (Exigé).\n3. Ouvrir la grille `📑 Recevabilité (13 pts)` (`#modal-dm-recevabilite`), passer 2 points en `Non Applicable (NA)` et laisser les 11 autres en `Conforme (C)` : vérifier que le score affiche `11 / 11 Points Conformes (2 NA)` avec la décision `✓ COMPLET ET RECEVABLE` (et non `IRRECEVABLE`), puis enregistrer ([appel API interne]).\n4. Ouvrir le formulaire officiel `ES-REG-02-DM` : vérifier qu'aucune donnée de repli importation (`DE`, `TÜV SÜD`, `BfArM`) n'apparaît pour le DM de fabrication locale."
     },
     {
       "key": "app:oq:oq-dt-groupe-01",

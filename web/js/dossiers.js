@@ -278,6 +278,7 @@
                         <button class="btn-pill ${currentDossierFilterProc === 'NF' ? 'active' : ''}" style="height:26px; font-size:11px; font-weight:700; padding:2px 8px; flex-shrink:0;" onclick="loadDossiers('NF')">NF</button>
                         <button class="btn-pill ${currentDossierFilterProc === 'RI' ? 'active' : ''}" style="height:26px; font-size:11px; font-weight:700; padding:2px 8px; flex-shrink:0;" onclick="loadDossiers('RI')">RI/RF</button>
                         <button class="btn-pill ${currentDossierFilterProc === 'HOMOLOG_DM' ? 'active' : ''}" style="height:26px; font-size:11px; font-weight:700; padding:2px 8px; flex-shrink:0;" onclick="loadDossiers('HOMOLOG_DM')">DM</button>
+                        <button class="btn-pill ${currentDossierFilterProc === 'CLASSIF_PRODUIT' ? 'active' : ''}" style="height:26px; font-size:11px; font-weight:700; padding:2px 8px; flex-shrink:0;" onclick="loadDossiers('CLASSIF_PRODUIT')" title="Demandes de classification produit (Note ANPP n° 41-2026)">Classif. 41-2026</button>
                     </div>
                 </div>
                 <div style="padding:8px; overflow-y:auto; flex:1;">
@@ -2089,7 +2090,11 @@
         function onNewDossierProcChange() {
             const proc = document.getElementById("nd-procedure-code").value;
             const pTypeEl = document.getElementById("nd-product-type");
-            if (proc === 'HOMOLOG_DM') {
+            const classifBox = document.getElementById("nd-classif-options");
+            if (classifBox) {
+                classifBox.style.display = (proc === 'CLASSIF_PRODUIT') ? 'block' : 'none';
+            }
+            if (proc === 'HOMOLOG_DM' || proc === 'CLASSIF_PRODUIT') {
                 pTypeEl.value = 'dispositif_medical';
             } else {
                 pTypeEl.value = 'medicament';
@@ -2103,12 +2108,20 @@
 
         function updateProductSelectOptions() {
             const pType = document.getElementById("nd-product-type").value;
+            const proc = document.getElementById("nd-procedure-code") ? document.getElementById("nd-procedure-code").value : '';
             const selectEl = document.getElementById("nd-product-select");
             selectEl.innerHTML = '';
 
+            if (proc === 'CLASSIF_PRODUIT') {
+                const optNone = document.createElement("option");
+                optNone.value = "";
+                optNone.textContent = "-- Produit frontière / Non encore référencé (Optionnel Note 41-2026) --";
+                selectEl.appendChild(optNone);
+            }
+
             if (pType === 'medicament') {
                 const meds = window._cachedMeds || [];
-                if (meds.length === 0) {
+                if (meds.length === 0 && proc !== 'CLASSIF_PRODUIT') {
                     selectEl.innerHTML = '<option value="">Aucun médicament disponible dans le référentiel</option>';
                     return;
                 }
@@ -2120,14 +2133,15 @@
                 });
             } else {
                 const dms = window._cachedDMs || [];
-                if (dms.length === 0) {
+                if (dms.length === 0 && proc !== 'CLASSIF_PRODUIT') {
                     selectEl.innerHTML = '<option value="">Aucun dispositif médical disponible</option>';
                     return;
                 }
                 dms.forEach(dm => {
                     const opt = document.createElement("option");
                     opt.value = dm.id;
-                    opt.textContent = `${dm.commercial_name_fr} (Classe ${dm.dm_class} - ${dm.is_sterile ? 'Stérile' : 'Non stérile'})`;
+                    const originLbl = (dm.origin_type === 'fabrication_locale') ? 'Fabrication Locale' : 'Importé';
+                    opt.textContent = `${dm.commercial_name_fr} (Classe ${dm.dm_class} - ${dm.is_sterile ? 'Stérile' : 'Non stérile'} - ${originLbl})`;
                     selectEl.appendChild(opt);
                 });
             }
@@ -2146,7 +2160,7 @@
                 showNotifyModal("Champ Requis", "Le code unique du dossier est obligatoire.", "⚠️");
                 return;
             }
-            if (!productID) {
+            if (!productID && proc !== 'CLASSIF_PRODUIT') {
                 showNotifyModal("Champ Requis", "Veuillez sélectionner un produit du référentiel.", "⚠️");
                 return;
             }
@@ -2159,10 +2173,19 @@
                 submission_notes: notes || null
             };
 
-            if (pType === 'medicament') {
-                payload.medicine_id = productID;
-            } else {
-                payload.medical_device_id = productID;
+            if (proc === 'CLASSIF_PRODUIT') {
+                const classifOriginEl = document.getElementById("nd-classif-origin");
+                const classifPharmaEl = document.getElementById("nd-classif-pharma-est");
+                payload.origin_type = classifOriginEl ? classifOriginEl.value : 'fabrication_locale';
+                payload.is_pharma_establishment = classifPharmaEl ? (classifPharmaEl.value === 'true') : true;
+            }
+
+            if (productID) {
+                if (pType === 'medicament') {
+                    payload.medicine_id = productID;
+                } else {
+                    payload.medical_device_id = productID;
+                }
             }
 
             if (targetDate) {

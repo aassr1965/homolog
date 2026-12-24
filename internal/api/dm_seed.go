@@ -545,7 +545,7 @@ func SeedInitialDMData(ctx context.Context, pool *pgxpool.Pool, storageProvider 
 		}
 	}
 
-	itemsCath := domain.GenerateDMChecklist("IIa", true)
+	itemsCath := domain.GenerateDMChecklist("IIa", true, domain.DMOriginImporte)
 	_ = populateDossierChecklist(ctx, pool, dos1ID, itemsCath, mapCath, nil, nil, nil)
 
 	// Évaluation de recevabilité en 13 points scellée pour le Cathéter
@@ -661,7 +661,7 @@ func SeedInitialDMData(ctx context.Context, pool *pgxpool.Pool, storageProvider 
 		}
 	}
 
-	itemsStent := domain.GenerateDMChecklist("III", true)
+	itemsStent := domain.GenerateDMChecklist("III", true, domain.DMOriginImporte)
 	_ = populateDossierChecklist(ctx, pool, dos2ID, itemsStent, mapStent, nil, nil, nil)
 
 	// Évaluation de recevabilité en 13 points pour le Stent Classe III
@@ -769,7 +769,7 @@ func SeedInitialDMData(ctx context.Context, pool *pgxpool.Pool, storageProvider 
 		}
 	}
 
-	itemsSyr := domain.GenerateDMChecklist("IIa", true)
+	itemsSyr := domain.GenerateDMChecklist("IIa", true, domain.DMOriginLocal)
 	// Les items DM.I.1 et DM.I.2 sont rattachés mais laissés en attente de visa au Parapheur DT pour animer le cockpit
 	customStatusSyr := map[string]domain.ChecklistItemStatus{
 		"DM.I.1": domain.ItemStatusAttached,

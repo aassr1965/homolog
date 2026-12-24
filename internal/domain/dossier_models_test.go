@@ -248,6 +248,83 @@ func TestGenerateDMChecklist(t *testing.T) {
 			t.Fatal("DM.C.1 (Rapport d'évaluation clinique) obligatoire pour Classe III")
 		}
 	})
+
+	t.Run("Dispositif Médical Fabrication Locale : CLV NA, CE facultatif et pièces locales DM.L.1-3 exigées", func(t *testing.T) {
+		items := GenerateDMChecklist("IIa", true, DMOriginLocal)
+
+		byCode := make(map[string]ChecklistItem, len(items))
+		for _, it := range items {
+			byCode[it.ItemCode] = it
+		}
+
+		if it, ok := byCode["DM.Q.3"]; !ok || it.RequirementLevel != RequirementNotApplicable || it.IsMandatory {
+			t.Fatalf("DM.Q.3 (CLV/FSC) doit être NA et non obligatoire en fabrication locale, reçu: %+v", it)
+		}
+		if it, ok := byCode["DM.Q.2"]; !ok || it.RequirementLevel != RequirementFacultative || it.IsMandatory {
+			t.Fatalf("DM.Q.2 (Marquage CE) doit être Facultatif (F) en fabrication locale, reçu: %+v", it)
+		}
+		for _, code := range []string{"DM.L.1", "DM.L.2", "DM.L.3"} {
+			if it, ok := byCode[code]; !ok || it.RequirementLevel != RequirementExiged || !it.IsMandatory {
+				t.Fatalf("%s doit être Exigé (E) et obligatoire en fabrication locale, reçu: %+v", code, it)
+			}
+		}
+	})
+}
+
+func TestGenerateClassificationChecklist_Note41_2026(t *testing.T) {
+	t.Run("Produit Importé par Établissement Pharmaceutique", func(t *testing.T) {
+		items := GenerateClassificationChecklist(DMOriginImporte, true)
+		byCode := make(map[string]ChecklistItem, len(items))
+		for _, it := range items {
+			byCode[it.ItemCode] = it
+		}
+
+		if len(items) != 7 {
+			t.Fatalf("Attendu 7 items Note 41-2026, reçu %d", len(items))
+		}
+		if byCode["CLF.4"].RequirementLevel != RequirementExiged {
+			t.Fatalf("CLF.4 (statut pays d'origine) doit être Exigé pour un produit importé, reçu %s", byCode["CLF.4"].RequirementLevel)
+		}
+		if byCode["CLF.5"].RequirementLevel != RequirementNotApplicable {
+			t.Fatalf("CLF.5 (produit de référence local) doit être NA pour un produit importé, reçu %s", byCode["CLF.5"].RequirementLevel)
+		}
+		if byCode["CLF.7"].RequirementLevel != RequirementExiged {
+			t.Fatalf("CLF.7 (Agrément MIPH) doit être Exigé pour un établissement pharmaceutique, reçu %s", byCode["CLF.7"].RequirementLevel)
+		}
+	})
+
+	t.Run("Production Locale par Opérateur Économique", func(t *testing.T) {
+		items := GenerateClassificationChecklist(DMOriginLocal, false)
+		byCode := make(map[string]ChecklistItem, len(items))
+		for _, it := range items {
+			byCode[it.ItemCode] = it
+		}
+
+		if byCode["CLF.4"].RequirementLevel != RequirementNotApplicable {
+			t.Fatalf("CLF.4 doit être NA pour une production locale, reçu %s", byCode["CLF.4"].RequirementLevel)
+		}
+		if byCode["CLF.5"].RequirementLevel != RequirementFacultative {
+			t.Fatalf("CLF.5 (produit de référence) doit être Facultatif (F) en production locale, reçu %s", byCode["CLF.5"].RequirementLevel)
+		}
+		if byCode["CLF.6"].RequirementLevel != RequirementExiged {
+			t.Fatalf("CLF.6 (RC) doit toujours être Exigé, reçu %s", byCode["CLF.6"].RequirementLevel)
+		}
+		if byCode["CLF.7"].RequirementLevel != RequirementNotApplicable {
+			t.Fatalf("CLF.7 (Agrément MIPH) doit être NA pour un opérateur économique, reçu %s", byCode["CLF.7"].RequirementLevel)
+		}
+	})
+
+	t.Run("ValidateDossier autorise CLASSIF_PRODUIT sans produit référentiel lié", func(t *testing.T) {
+		d := &Dossier{
+			DossierCode:       "DOS-2026-CLF-001",
+			InternalReference: "REF-CLF-001",
+			ProcedureCode:     ProcedureClassification,
+			ProductType:       ProductTypeDispositifMedical,
+		}
+		if err := d.ValidateDossier(); err != nil {
+			t.Fatalf("ValidateDossier doit accepter CLASSIF_PRODUIT sans product ID lié, erreur: %v", err)
+		}
+	})
 }
 
 func TestCalculateCompletenessAndLock(t *testing.T) {
