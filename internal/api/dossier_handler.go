@@ -182,14 +182,16 @@ func (h *DossierHandler) GetDossier(w http.ResponseWriter, r *http.Request) {
 
 // CreateDossierRequest payload pour la création d'un dossier
 type CreateDossierRequest struct {
-	DossierCode       string               `json:"dossier_code"`
-	ProcedureCode     domain.ProcedureCode `json:"procedure_code"`
-	ProductType       domain.ProductType   `json:"product_type"` // "medicament" ou "dispositif_medical"
-	MedicineID        *uuid.UUID           `json:"medicine_id,omitempty"`
-	MedicalDeviceID   *uuid.UUID           `json:"medical_device_id,omitempty"`
-	InternalReference string               `json:"internal_reference"`
-	TargetDepositDate *string              `json:"target_deposit_date,omitempty"` // YYYY-MM-DD
-	SubmissionNotes   *string              `json:"submission_notes,omitempty"`
+	DossierCode           string               `json:"dossier_code"`
+	ProcedureCode         domain.ProcedureCode `json:"procedure_code"`
+	ProductType           domain.ProductType   `json:"product_type"` // "medicament" ou "dispositif_medical"
+	MedicineID            *uuid.UUID           `json:"medicine_id,omitempty"`
+	MedicalDeviceID       *uuid.UUID           `json:"medical_device_id,omitempty"`
+	InternalReference     string               `json:"internal_reference"`
+	TargetDepositDate     *string              `json:"target_deposit_date,omitempty"` // YYYY-MM-DD
+	SubmissionNotes       *string              `json:"submission_notes,omitempty"`
+	OriginType            string               `json:"origin_type,omitempty"`             // "fabrication_locale" ou "importe" (Note 41-2026)
+	IsPharmaEstablishment *bool                `json:"is_pharma_establishment,omitempty"` // true par défaut (Note 41-2026)
 }
 
 // CreateDossier crée un nouveau dossier réglementaire et auto-génère sa checklist complète
@@ -250,38 +252,58 @@ func (h *DossierHandler) CreateDossier(w http.ResponseWriter, r *http.Request) {
 	// Génération de la Checklist réglementaire selon la typologie officielle ANPP
 	var items []domain.ChecklistItem
 
-	switch req.ProductType {
-	case domain.ProductTypeMedicament:
-		if req.MedicineID == nil {
-			writeJSONError(w, http.StatusBadRequest, "L'identifiant du médicament (medicine_id) est obligatoire")
+	if req.ProcedureCode == domain.ProcedureClassification {
+		originType := strings.TrimSpace(req.OriginType)
+		if originType == "" {
+			if req.MedicalDeviceID != nil {
+				if dm, err := h.pharmaRepo.GetMedicalDeviceByID(r.Context(), user.OrganizationID, *req.MedicalDeviceID); err == nil {
+					originType = dm.OriginType
+				}
+			} else if req.MedicineID != nil {
+				if med, err := h.pharmaRepo.GetMedicineByID(r.Context(), user.OrganizationID, *req.MedicineID); err == nil {
+					originType = string(med.OriginType)
+				}
+			}
+		}
+		isPharmaEst := true
+		if req.IsPharmaEstablishment != nil {
+			isPharmaEst = *req.IsPharmaEstablishment
+		}
+		items = domain.GenerateClassificationChecklist(originType, isPharmaEst)
+	} else {
+		switch req.ProductType {
+		case domain.ProductTypeMedicament:
+			if req.MedicineID == nil {
+				writeJSONError(w, http.StatusBadRequest, "L'identifiant du médicament (medicine_id) est obligatoire")
+				return
+			}
+
+			// Récupération de la fiche médicament pour les règles spécifiques (princeps, origine, forme)
+			med, err := h.pharmaRepo.GetMedicineByID(r.Context(), user.OrganizationID, *req.MedicineID)
+			if err != nil {
+				writeJSONError(w, http.StatusBadRequest, "Médicament sélectionné introuvable dans le référentiel")
+				return
+			}
+
+			isPrinceps := med.OriginType == domain.OriginPrinceps
+			items = domain.GenerateCTDChecklist(req.ProcedureCode, med.OriginType, isPrinceps)
+		case domain.ProductTypeDispositifMedical:
+			if req.MedicalDeviceID == nil {
+				writeJSONError(w, http.StatusBadRequest, "L'identifiant du dispositif médical (medical_device_id) est obligatoire")
+				return
+			}
+
+			dm, err := h.pharmaRepo.GetMedicalDeviceByID(r.Context(), user.OrganizationID, *req.MedicalDeviceID)
+			if err != nil {
+				writeJSONError(w, http.StatusBadRequest, "Dispositif médical sélectionné introuvable")
+				return
+			}
+
+			items = domain.GenerateDMChecklist(dm.DMClass, dm.IsSterile, dm.OriginType)
+		default:
+			writeJSONError(w, http.StatusBadRequest, "Type de produit non pris en charge")
 			return
 		}
-
-		// Récupération de la fiche médicament pour les règles spécifiques (princeps, origine, forme)
-		med, err := h.pharmaRepo.GetMedicineByID(r.Context(), user.OrganizationID, *req.MedicineID)
-		if err != nil {
-			writeJSONError(w, http.StatusBadRequest, "Médicament sélectionné introuvable dans le référentiel")
-			return
-		}
-
-		isPrinceps := med.OriginType == domain.OriginPrinceps
-		items = domain.GenerateCTDChecklist(req.ProcedureCode, med.OriginType, isPrinceps)
-	case domain.ProductTypeDispositifMedical:
-		if req.MedicalDeviceID == nil {
-			writeJSONError(w, http.StatusBadRequest, "L'identifiant du dispositif médical (medical_device_id) est obligatoire")
-			return
-		}
-
-		dm, err := h.pharmaRepo.GetMedicalDeviceByID(r.Context(), user.OrganizationID, *req.MedicalDeviceID)
-		if err != nil {
-			writeJSONError(w, http.StatusBadRequest, "Dispositif médical sélectionné introuvable")
-			return
-		}
-
-		items = domain.GenerateDMChecklist(dm.DMClass, dm.IsSterile)
-	default:
-		writeJSONError(w, http.StatusBadRequest, "Type de produit non pris en charge")
-		return
 	}
 
 	created, err := h.repo.CreateDossier(r.Context(), dossier, items)

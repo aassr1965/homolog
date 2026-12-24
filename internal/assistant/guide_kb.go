@@ -65,14 +65,30 @@ Chaque signature calcule un scellement cryptographique SHA-256 immuable, horodat
 	{
 		Key:            "guide:dispositifs_medicaux",
 		SourceType:     "guide_sanad",
-		Title:          "Homologation des Dispositifs Médicaux (DM) & SMQ ISO 13485:2016",
-		LegalReference: "Guide SANAD — Dispositifs Médicaux (Décret 20-324 & Arrêtés Homologation DM)",
+		Title:          "Homologation des Dispositifs Médicaux (DM) — Importation, Fabrication Locale & SMQ ISO 13485:2016",
+		LegalReference: "Guide SANAD — Dispositifs Médicaux (Décret 20-324 & Arrêté du 10/05/2021)",
 		SectionLabel:   "Dispositifs Médicaux",
-		Content: `Le module « 🩺 Dispositifs Médicaux » couvre l'ensemble du cycle d'homologation ANPP :
-- Classification réglementaire : Classe I, IIa, IIb, III et Dispositifs de Diagnostic In Vitro (DIV).
-- Constitution du dossier technique (Déclaration de conformité, certificat CE / ISO 13485, analyse de risques ISO 14971, notice FR/AR, étiquetage).
-- Régularisation des DM et modifications post-homologation.
+		Content: `Le module « 🩺 Dispositifs Médicaux » couvre l'ensemble du cycle d'homologation ANPP (importation et fabrication locale) :
+- Classification réglementaire : Classe I, IIa, IIb, III et Dispositifs de Diagnostic In Vitro (DMDIV).
+- Fabrication locale DM : checklist adaptée (CLV pays d'origine non applicable, marquage CE facultatif, pièces locales exigées : Agrément de fabrication MIPH, Dossier Industriel/DMR, validation des 3 lots pilotes/industriels, structure de prix PCSU en DZD), rattachement du site de fabrication algérien et du certificat ISO 13485 local, grille de recevabilité 13 points avec statut Non Applicable.
+- Importation DM : certificat CE, organisme notifié, CLV/FSC pays d'origine, contrat de distribution et prix CIF.
+- Régularisation des DM (dont parcours transitoire ACP Note 66-2026) et modifications post-homologation.
 - SMQ ISO 13485 intégré : Dossier Dispositif Médical (MDF / Clause 4.2.3), Matériovigilance avec notifications d'incidents, Réclamations Clients et Non-Conformités / CAPA avec Vérification d'Efficacité (VOE).`,
+	},
+	{
+		Key:            "guide:note_41_2026_classification",
+		SourceType:     "guide_sanad",
+		Title:          "Demande de Classification des Produits (Note ANPP n° 41-2026 du 10/05/2026)",
+		LegalReference: "Note N° 41/MIP/ANPP/DG/NOTE/26 (10 mai 2026) — Demandes de classification des produits",
+		SectionLabel:   "Classification Produits (Note 41-2026)",
+		Content: `La Note ANPP n° 41-2026 encadre la constitution obligatoire de tout dossier de demande de classification d'un produit (pour statuer sur son statut légal : DM, Produit Pharmaceutique ou Autres) auprès de l'ANPP :
+1. Courrier officiel de demande de classification : motif, cadre de la demande, liste nominative des produits concernés et coordonnées fonctionnelles (téléphone, e-mail).
+2. Fiche technique identifiée et détaillée (6 rubriques) : informations générales (nom commercial, forme, présentation, fabricant, statut revendiqué, pays d'origine), composition qualitative et quantitative complète, population cible, cadre d'utilisation, mode d'action/d'emploi détaillé et finalité du produit.
+3. Documents supports : étiquetage, notice / IFU (Instructions for Use), brochures.
+4. Statut réglementaire dans le pays d'origine (cas d'un produit importé) : déclaration de conformité, certificat CE, statut FDA ou autres autorités, AMM.
+5. Renseignements sur le produit pris comme référence (cas d'une production locale, le cas échéant).
+6. Copie du Registre de Commerce (RC) du demandeur et de l'Agrément MIPH (pour les établissements pharmaceutiques).
+Dans SANAD PHARMA : créez un dossier avec la procédure « CLASSIF_PRODUIT » depuis le Cockpit Dossiers ; la checklist conditionnelle (importation vs production locale, établissement pharmaceutique vs opérateur économique) est générée automatiquement.`,
 	},
 	{
 		Key:            "guide:pharmacovigilance_bppv",

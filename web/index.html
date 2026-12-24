@@ -1375,10 +1375,33 @@
                         </div>
                     </div>
 
-                    <!-- Volet Traçabilité Fabricant Étranger & Conformité CE / CLV (Décret 20-324) -->
+                    <!-- Volet Site de Fabrication, Établissement MIPH & SMQ ISO 13485 (Local & Importé) -->
+                    <div id="dm-manufacturing-qms-group" style="background:var(--bg-surface); border:1px solid var(--border-color); border-radius:6px; padding:10px;">
+                        <h4 style="font-size:11px; margin-bottom:8px; color:var(--accent-blue);">🏭 Site de Fabrication, Établissement MIPH &amp; Certification ISO 13485</h4>
+                        <div class="mf-grid-3" style="gap:10px;">
+                            <div>
+                                <label style="display:block; margin-bottom:4px; font-weight:600; font-size:11px;">Site Fabricant / Stérilisation (1.M) :</label>
+                                <select id="dm-manufacturer-site-id" style="width:100%; padding:6px; background:var(--bg-panel); border:1px solid var(--border-color); color:var(--text-main); border-radius:4px; font-size:12px;">
+                                    <option value="">-- Aucun ou site non répertorié --</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label style="display:block; margin-bottom:4px; font-weight:600; font-size:11px;">Établissement Fabricant / Déclarant (MIPH) :</label>
+                                <select id="dm-est-id" style="width:100%; padding:6px; background:var(--bg-panel); border:1px solid var(--border-color); color:var(--text-main); border-radius:4px; font-size:12px;">
+                                    <option value="">-- Sélectionner l'établissement agréé --</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label style="display:block; margin-bottom:4px; font-weight:600; font-size:11px;">Certificat Système Qualité ISO 13485 :</label>
+                                <input type="text" id="dm-iso-number" placeholder="Ex: ISO13485-DZ-2026 / TUV-9921" style="width:100%; padding:6px; background:var(--bg-panel); border:1px solid var(--border-color); color:var(--text-main); border-radius:4px; font-size:12px;">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Volet Traçabilité Fabricant Étranger & Conformité CE / CLV (Importation — Décret 20-324) -->
                     <div id="dm-foreign-group" style="display:none; background:var(--bg-surface); border:1px solid var(--border-color); border-radius:6px; padding:10px;">
                         <h4 style="font-size:11px; margin-bottom:8px; color:var(--accent-blue);">🌍 Fabricant Légal Étranger, Marquage CE &amp; Certificat CLV/FSC</h4>
-                        <div style="display:grid; grid-template-columns: 2fr 1fr; gap:10px; margin-bottom:10px;">
+                        <div class="mf-grid-2" style="gap:10px; margin-bottom:10px;">
                             <div>
                                 <label style="display:block; margin-bottom:4px; font-weight:600; font-size:11px;">Fabricant Légal Étranger (Legal Manufacturer) :</label>
                                 <input type="text" id="dm-legal-manufacturer" placeholder="Ex: B. Braun Melsungen AG, Terumo Corporation" style="width:100%; padding:6px; background:var(--bg-panel); border:1px solid var(--border-color); color:var(--text-main); border-radius:4px; font-size:12px;">
@@ -1388,21 +1411,7 @@
                                 <input type="text" id="dm-manufacturer-country" maxlength="2" placeholder="Ex: DE, FR, JP, US" style="width:100%; padding:6px; text-transform:uppercase; background:var(--bg-panel); border:1px solid var(--border-color); color:var(--text-main); border-radius:4px; font-size:12px;">
                             </div>
                         </div>
-                        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-bottom:10px;">
-                            <div>
-                                <label style="display:block; margin-bottom:4px; font-weight:600; font-size:11px;">Site Fabricant Réel / Stérilisation (1.M) :</label>
-                                <select id="dm-manufacturer-site-id" style="width:100%; padding:6px; background:var(--bg-panel); border:1px solid var(--border-color); color:var(--text-main); border-radius:4px; font-size:12px;">
-                                    <option value="">-- Aucun ou site non répertorié --</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label style="display:block; margin-bottom:4px; font-weight:600; font-size:11px;">Établissement Mandataire / Déclarant Local (MIPH) :</label>
-                                <select id="dm-est-id" style="width:100%; padding:6px; background:var(--bg-panel); border:1px solid var(--border-color); color:var(--text-main); border-radius:4px; font-size:12px;">
-                                    <option value="">-- Sélectionner l'établissement agréé --</option>
-                                </select>
-                            </div>
-                        </div>
-                        <div style="display:grid; grid-template-columns: 1.2fr 1.2fr 0.8fr; gap:10px; margin-bottom:10px;">
+                        <div class="mf-grid-3" style="gap:10px; margin-bottom:10px;">
                             <div>
                                 <label style="display:block; margin-bottom:4px; font-weight:600; font-size:11px;">N° Certificat Marquage CE :</label>
                                 <input type="text" id="dm-ce-number" placeholder="Ex: CE-0123-MDR-2023-7749" style="width:100%; padding:6px; background:var(--bg-panel); border:1px solid var(--border-color); color:var(--text-main); border-radius:4px; font-size:12px;">
@@ -1416,17 +1425,17 @@
                                 <input type="text" id="dm-notified-body-number" placeholder="Ex: 0123" style="width:100%; padding:6px; background:var(--bg-panel); border:1px solid var(--border-color); color:var(--text-main); border-radius:4px; font-size:12px;">
                             </div>
                         </div>
-                        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-bottom:10px;">
+                        <div class="mf-grid-2" style="gap:10px; margin-bottom:10px;">
                             <div>
                                 <label style="display:block; margin-bottom:4px; font-weight:600; font-size:11px;">Date d'Expiration Certificat CE :</label>
                                 <input type="date" id="dm-ce-expiry" style="width:100%; padding:6px; background:var(--bg-panel); border:1px solid var(--border-color); color:var(--text-main); border-radius:4px; font-size:12px;">
                             </div>
                             <div>
-                                <label style="display:block; margin-bottom:4px; font-weight:600; font-size:11px;">Certificat Système Qualité ISO 13485 :</label>
-                                <input type="text" id="dm-iso-number" placeholder="Ex: ISO13485-DE-TUV-9921" style="width:100%; padding:6px; background:var(--bg-panel); border:1px solid var(--border-color); color:var(--text-main); border-radius:4px; font-size:12px;">
+                                <label style="display:block; margin-bottom:4px; font-weight:600; font-size:11px;">Date Délivrance CLV :</label>
+                                <input type="date" id="dm-clv-date" style="width:100%; padding:6px; background:var(--bg-panel); border:1px solid var(--border-color); color:var(--text-main); border-radius:4px; font-size:12px;">
                             </div>
                         </div>
-                        <div style="display:grid; grid-template-columns: 1fr 1.2fr 0.8fr; gap:10px;">
+                        <div class="mf-grid-2" style="gap:10px;">
                             <div>
                                 <label style="display:block; margin-bottom:4px; font-weight:600; font-size:11px;">N° Certificat Libre Vente (CLV / FSC) :</label>
                                 <input type="text" id="dm-clv-number" placeholder="Ex: FSC-DE-BFARM-2023-4410" style="width:100%; padding:6px; background:var(--bg-panel); border:1px solid var(--border-color); color:var(--text-main); border-radius:4px; font-size:12px;">
@@ -1434,10 +1443,6 @@
                             <div>
                                 <label style="display:block; margin-bottom:4px; font-weight:600; font-size:11px;">Autorité Émettrice du CLV :</label>
                                 <input type="text" id="dm-clv-authority" placeholder="Ex: BfArM (Allemagne), ANSM (France)" style="width:100%; padding:6px; background:var(--bg-panel); border:1px solid var(--border-color); color:var(--text-main); border-radius:4px; font-size:12px;">
-                            </div>
-                            <div>
-                                <label style="display:block; margin-bottom:4px; font-weight:600; font-size:11px;">Date Délivrance CLV :</label>
-                                <input type="date" id="dm-clv-date" style="width:100%; padding:6px; background:var(--bg-panel); border:1px solid var(--border-color); color:var(--text-main); border-radius:4px; font-size:12px;">
                             </div>
                         </div>
                     </div>
@@ -1742,6 +1747,7 @@
                             <option value="MI">MI — Modification / Variation Importé</option>
                             <option value="MF">MF — Modification / Variation Locale</option>
                             <option value="HOMOLOG_DM">HOMOLOG_DM — Homologation Dispositif Médical</option>
+                            <option value="CLASSIF_PRODUIT">CLASSIF_PRODUIT — Demande de Classification Produit (Note ANPP 41-2026)</option>
                         </select>
                     </div>
                     <div style="flex:1;">
@@ -1750,6 +1756,25 @@
                             <option value="medicament">Médicament (CTD Modules 1 à 5)</option>
                             <option value="dispositif_medical">Dispositif Médical (Décret 20-324)</option>
                         </select>
+                    </div>
+                </div>
+                <div id="nd-classif-options" style="display:none; background:var(--bg-surface); border:1px solid var(--border-color); border-left:3px solid var(--accent-blue); border-radius:6px; padding:10px;">
+                    <div style="font-size:11px; font-weight:700; color:var(--accent-blue); margin-bottom:8px;">📋 Paramètres Note ANPP n° 41-2026 (Demande de Classification Produit)</div>
+                    <div class="mf-grid-2" style="gap:10px;">
+                        <div>
+                            <label style="display:block; margin-bottom:4px; font-weight:600; font-size:11px;">Régime d'Origine du Produit :</label>
+                            <select id="nd-classif-origin" style="width:100%; padding:6px; background:var(--bg-panel); border:1px solid var(--border-color); color:var(--text-main); border-radius:4px; font-size:12px;">
+                                <option value="fabrication_locale">Production Locale (Produit de référence si applicable)</option>
+                                <option value="importe">Produit Importé (Statut réglementaire pays d'origine exigé)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style="display:block; margin-bottom:4px; font-weight:600; font-size:11px;">Qualité du Demandeur :</label>
+                            <select id="nd-classif-pharma-est" style="width:100%; padding:6px; background:var(--bg-panel); border:1px solid var(--border-color); color:var(--text-main); border-radius:4px; font-size:12px;">
+                                <option value="true">Établissement Pharmaceutique (RC + Agrément MIPH)</option>
+                                <option value="false">Opérateur Économique (RC uniquement)</option>
+                            </select>
+                        </div>
                     </div>
                 </div>
                 <div>

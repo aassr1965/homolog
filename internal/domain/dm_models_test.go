@@ -77,6 +77,26 @@ func TestDMRecevabiliteEvaluation_CalculateConformity(t *testing.T) {
 			wantScore:    12,
 			wantDecision: domain.RecevabiliteDecisionIrrecevable,
 		},
+		{
+			name: "Fabrication locale : 11 conformes + 2 non_applicable (CLV & CE) donne complet_et_recevable",
+			setup: func(e *domain.DMRecevabiliteEvaluation) {
+				e.Item1Status = domain.RecevabiliteStatusConforme
+				e.Item2Status = domain.RecevabiliteStatusConforme
+				e.Item3Status = domain.RecevabiliteStatusConforme
+				e.Item4Status = domain.RecevabiliteStatusConforme
+				e.Item5Status = domain.RecevabiliteStatusNonApplicable // CLV pays d'origine NA
+				e.Item6Status = domain.RecevabiliteStatusNonApplicable // CE NA en fabrication locale
+				e.Item7Status = domain.RecevabiliteStatusConforme
+				e.Item8Status = domain.RecevabiliteStatusConforme
+				e.Item9Status = domain.RecevabiliteStatusConforme
+				e.Item10Status = domain.RecevabiliteStatusConforme
+				e.Item11Status = domain.RecevabiliteStatusConforme
+				e.Item12Status = domain.RecevabiliteStatusConforme
+				e.Item13Status = domain.RecevabiliteStatusConforme
+			},
+			wantScore:    11,
+			wantDecision: domain.RecevabiliteDecisionComplet,
+		},
 	}
 
 	for _, tc := range tests {

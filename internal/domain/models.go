@@ -54,6 +54,7 @@ const (
 	ProcHomologationDM        ProcedureType = "homologation_dm"
 	ProcRegularisationDM      ProcedureType = "regularisation_dm"
 	ProcHomologationExportDM  ProcedureType = "homologation_export_dm"
+	ProcClassificationProduit ProcedureType = "classification_produit"
 )
 
 // GEDDocumentStatus defines the GxP lifecycle status of an EDMS document

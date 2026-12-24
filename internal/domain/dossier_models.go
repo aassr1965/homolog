@@ -15,13 +15,14 @@ import (
 type ProcedureCode string
 
 const (
-	ProcedureNI ProcedureCode = "NI"         // Enregistrement Initial d'un produit Importé
-	ProcedureRI ProcedureCode = "RI"         // Renouvellement de la DE d'un produit Importé
-	ProcedureMI ProcedureCode = "MI"         // Modification relative à un produit Importé
-	ProcedureNF ProcedureCode = "NF"         // Enregistrement Initial d'un produit Fabriqué localement
-	ProcedureRF ProcedureCode = "RF"         // Renouvellement de la DE d'un produit Fabriqué localement
-	ProcedureMF ProcedureCode = "MF"         // Modification relative à un produit Fabriqué localement
-	ProcedureDM ProcedureCode = "HOMOLOG_DM" // Homologation Dispositif Médical
+	ProcedureNI             ProcedureCode = "NI"              // Enregistrement Initial d'un produit Importé
+	ProcedureRI             ProcedureCode = "RI"              // Renouvellement de la DE d'un produit Importé
+	ProcedureMI             ProcedureCode = "MI"              // Modification relative à un produit Importé
+	ProcedureNF             ProcedureCode = "NF"              // Enregistrement Initial d'un produit Fabriqué localement
+	ProcedureRF             ProcedureCode = "RF"              // Renouvellement de la DE d'un produit Fabriqué localement
+	ProcedureMF             ProcedureCode = "MF"              // Modification relative à un produit Fabriqué localement
+	ProcedureDM             ProcedureCode = "HOMOLOG_DM"      // Homologation Dispositif Médical
+	ProcedureClassification ProcedureCode = "CLASSIF_PRODUIT" // Demande de classification produit (Note ANPP n° 41-2026)
 )
 
 // DossierStatus represents the BPF lifecycle stages of an ANPP registration dossier
@@ -199,17 +200,19 @@ func (d *Dossier) ValidateDossier() error {
 	validProcedures := map[ProcedureCode]bool{
 		ProcedureNI: true, ProcedureRI: true, ProcedureMI: true,
 		ProcedureNF: true, ProcedureRF: true, ProcedureMF: true,
-		ProcedureDM: true,
+		ProcedureDM: true, ProcedureClassification: true,
 	}
 	if !validProcedures[d.ProcedureCode] {
 		return fmt.Errorf("procédure réglementaire invalide: %s", d.ProcedureCode)
 	}
 
-	if d.ProductType == ProductTypeMedicine && d.MedicineID == nil {
-		return errors.New("l'identifiant du médicament est obligatoire pour un dossier CTD médicament")
-	}
-	if d.ProductType == ProductTypeMedicalDevice && d.MedicalDeviceID == nil {
-		return errors.New("l'identifiant du dispositif médical est obligatoire pour un dossier d'homologation DM")
+	if d.ProcedureCode != ProcedureClassification {
+		if d.ProductType == ProductTypeMedicine && d.MedicineID == nil {
+			return errors.New("l'identifiant du médicament est obligatoire pour un dossier CTD médicament")
+		}
+		if d.ProductType == ProductTypeMedicalDevice && d.MedicalDeviceID == nil {
+			return errors.New("l'identifiant du dispositif médical est obligatoire pour un dossier d'homologation DM")
+		}
 	}
 
 	return nil
@@ -597,16 +600,19 @@ func GenerateCTDChecklist(proc ProcedureCode, origin MedicineOriginType, isPrinc
 	return items
 }
 
-// GenerateDMChecklist generates the checklist for Medical Devices according to Décret 20-324 & Arrêté 10/05/2021
-func GenerateDMChecklist(dmClass string, isSterile bool) []ChecklistItem {
+// GenerateDMChecklist generates the checklist for Medical Devices according to Décret 20-324 & Arrêté 10/05/2021.
+// originType est optionnel pour compatibilité ascendante : "fabrication_locale" adapte les exigences locales
+// (CLV NA, CE facultatif, ajout DMR/3 lots/PCSU), toute autre valeur applique le régime importation.
+func GenerateDMChecklist(dmClass string, isSterile bool, originType ...string) []ChecklistItem {
 	var items []ChecklistItem
 	order := 10
 
-	addDM := func(code, titleFR, titleAR, desc string, mandatory bool) {
-		req := RequirementExiged
-		if !mandatory {
-			req = RequirementFacultative
-		}
+	isLocal := false
+	if len(originType) > 0 && strings.Contains(strings.ToLower(strings.TrimSpace(originType[0])), "local") {
+		isLocal = true
+	}
+
+	addDMReq := func(code, titleFR, titleAR, desc string, req RequirementLevel) {
 		items = append(items, ChecklistItem{
 			ModuleNumber:     0,
 			SubModule:        "DM_TECH",
@@ -615,25 +621,53 @@ func GenerateDMChecklist(dmClass string, isSterile bool) []ChecklistItem {
 			TitleAR:          titleAR,
 			DescriptionFR:    desc,
 			RequirementLevel: req,
-			IsMandatory:      mandatory,
+			IsMandatory:      req == RequirementExiged,
 			Status:           ItemStatusMissing,
 			SortOrder:        order,
 		})
 		order += 10
 	}
 
+	addDM := func(code, titleFR, titleAR, desc string, mandatory bool) {
+		req := RequirementExiged
+		if !mandatory {
+			req = RequirementFacultative
+		}
+		addDMReq(code, titleFR, titleAR, desc, req)
+	}
+
 	// 1. Partie Administrative & Juridique
 	addDM("DM.A.1", "Formulaire officiel de demande d'homologation DM paraphé et signé", "استمارة طلب المصادقة على المستلزم الطبي رسمية وموقعة", "Formulaire officiel ANPP visé par le Pharmacien Directeur Technique", true)
-	addDM("DM.A.2", "Agrément de l'établissement importateur ou fabricant MIPH", "اعتماد المؤسسة المستوردة أو المصنعة من وزارة الصناعة الصيدلانية", "Agrément ministériel en cours de validité", true)
+	if isLocal {
+		addDM("DM.A.2", "Agrément d'établissement pharmaceutique de fabrication MIPH (Algérie)", "اعتماد المؤسسة الصيدلانية المصنعة من وزارة الصناعة الصيدلانية", "Agrément ministériel de fabrication de dispositifs médicaux en cours de validité", true)
+	} else {
+		addDM("DM.A.2", "Agrément de l'établissement importateur ou fabricant MIPH", "اعتماد المؤسسة المستوردة أو المصنعة من وزارة الصناعة الصيدلانية", "Agrément ministériel en cours de validité", true)
+	}
 	addDM("DM.A.3", "Décision nominative d'exercice du Pharmacien Directeur Technique", "قرار ممارسة الصيدلي المدير التقني المسؤول", "Décision officielle nominative délivrée par le MIPH", true)
-	addDM("DM.A.4", "Contrat liant le fabricant au demandeur et accords de vigilance", "عقد التوزيع والوكالة مع المصنع واتفاقية اليقظة", "Mandat exclusif ou contrat commercial en cours de validité", true)
+	if isLocal {
+		addDM("DM.A.4", "Charte interne de matériovigilance et contrat de sous-traitance (le cas échéant)", "ميثاق اليقظة والتتبع الداخلي وعقد المناولة عند الاقتضاء", "Engagement de matériovigilance du fabricant local et accord qualité de sous-traitance / stérilisation", true)
+	} else {
+		addDM("DM.A.4", "Contrat liant le fabricant au demandeur et accords de vigilance", "عقد التوزيع والوكالة مع المصنع واتفاقية اليقظة", "Mandat exclusif ou contrat commercial en cours de validité", true)
+	}
 	addDM("DM.A.5", "Quittance de paiement des redevances d'homologation ANPP", "وصل دفع الأتعاب والرسوم الخاصة بالمصادقة", "Justificatif bancaire conforme à la nomenclature financière", true)
 	addDM("DM.A.6", "Attestation de situation fiscale apurée des taxes (Note ANPP n° 44-2026)", "شهادة تسوية الوضعية الجبائية الخالية من الديون (مذكرة الوكالة رقم 44-2026)", "Extrait de rôle / attestation fiscale apurée (< 3 mois) obligatoire pour tout dépôt DM auprès de l'ANPP", true)
 
 	// 2. Conformité Qualité & Certifications (ISO 13485 & CE)
-	addDM("DM.Q.1", "Certificat de Système de Management de la Qualité ISO 13485", "شهادة نظام إدارة الجودة إيزو 13485 للمصنع", "Certificat ISO 13485 valide délivré par un organisme notifié reconnu", true)
-	addDM("DM.Q.2", "Déclaration de conformité CE / Certificat de conformité CE", "إعلان المطابقة للمواصفات الأوروبية أو الدولية", "Déclaration de conformité selon la directive 93/42/CEE ou règlement 2017/745", true)
-	addDM("DM.Q.3", "Certificat de Vente Libre (FSC / Free Sale Certificate)", "شهادة البيع الحر في بلد المنشأ", "Certificat délivré par l'autorité sanitaire du pays fabricant", true)
+	addDM("DM.Q.1", "Certificat de Système de Management de la Qualité ISO 13485", "شهادة نظام إدارة الجودة إيزو 13485 للمصنع", "Certificat ISO 13485 valide délivré par un organisme certificateur reconnu (ou BPF fabrication locale)", true)
+	if isLocal {
+		addDMReq("DM.Q.2", "Déclaration de conformité CE / Certificat de conformité CE (si applicable)", "إعلان المطابقة للمواصفات الأوروبية أو الدولية (إن وجد)", "Facultatif en fabrication locale ; exigé si le DM revendique le marquage CE", RequirementFacultative)
+		addDMReq("DM.Q.3", "Certificat de Vente Libre (FSC / Free Sale Certificate) — Non applicable en fabrication locale", "شهادة البيع الحر في بلد المنشأ — غير مطبقة في الإنتاج المحلي", "Non applicable pour un dispositif médical fabriqué sur le territoire national (Algérie)", RequirementNotApplicable)
+	} else {
+		addDM("DM.Q.2", "Déclaration de conformité CE / Certificat de conformité CE", "إعلان المطابقة للمواصفات الأوروبية أو الدولية", "Déclaration de conformité selon la directive 93/42/CEE ou règlement 2017/745", true)
+		addDM("DM.Q.3", "Certificat de Vente Libre (FSC / Free Sale Certificate)", "شهادة البيع الحر في بلد المنشأ", "Certificat délivré par l'autorité sanitaire du pays fabricant", true)
+	}
+
+	// 2bis. Pièces Spécifiques Fabrication Locale DM (Décret 20-324 & Arrêté 10/05/2021)
+	if isLocal {
+		addDM("DM.L.1", "Dossier Industriel & Dossier du Dispositif Médical (DMR / MDF)", "الملف الصناعي وملف المستلزم الطبي (DMR / MDF)", "Procédé complet de fabrication en Algérie, nomenclature matières premières, contrôles IPC et qualification salle propre", true)
+		addDM("DM.L.2", "Validation des 3 lots pilotes / industriels & Certificats d'Analyse (CoA)", "المصادقة على 3 حصص تجريبية أو صناعية وشهادات التحليل", "Rapports QI/QO/QP des lignes de production locale et dossiers de lots complets sur 3 lots consécutifs", true)
+		addDM("DM.L.3", "Structure de Prix de Cession Sortie Usine (PCSU en DZD)", "هيكلة سعر البيع عند الخروج من المصنع (PCSU بالدينار الجزائري)", "Décomposition réglementaire des coûts de fabrication locale pour fixation du prix PCSU", true)
+	}
 
 	// 3. Dossier Technique (Conception & Spécifications)
 	addDM("DM.T.1", "Descriptif technique complet, indications et principes de fonctionnement", "الوصف التقني الكامل ودواعي الاستعمال وطريقة العمل", "Fiche technique détaillée, schémas, nomenclature des composants et matériaux", true)
@@ -655,6 +689,108 @@ func GenerateDMChecklist(dmClass string, isSterile bool) []ChecklistItem {
 	if dmClass == "III" || dmClass == "IIb" || dmClass == "DMDIV" {
 		addDM("DM.C.1", "Rapport d'évaluation clinique ou performances diagnostiques (DMDIV)", "تقرير التقييم السريري أو الأداء التشخيصي للمستلزمات المخبرية", "Données cliniques ou études de sensibilité/spécificité analytique et clinique", true)
 	}
+
+	return items
+}
+
+// GenerateClassificationChecklist génère la checklist officielle de demande de classification produit
+// conformément à la Note ANPP N° 41/MIP/ANPP/DG/NOTE/26 du 10 mai 2026.
+func GenerateClassificationChecklist(originType string, isPharmaEstablishment bool) []ChecklistItem {
+	isLocal := strings.Contains(strings.ToLower(strings.TrimSpace(originType)), "local")
+
+	var items []ChecklistItem
+	order := 10
+	addCLF := func(code, titleFR, titleAR, desc string, req RequirementLevel) {
+		items = append(items, ChecklistItem{
+			ModuleNumber:     0,
+			SubModule:        "CLASSIF_41_2026",
+			ItemCode:         code,
+			TitleFR:          titleFR,
+			TitleAR:          titleAR,
+			DescriptionFR:    desc,
+			RequirementLevel: req,
+			IsMandatory:      req == RequirementExiged,
+			Status:           ItemStatusMissing,
+			SortOrder:        order,
+		})
+		order += 10
+	}
+
+	addCLF(
+		"CLF.1",
+		"Courrier officiel de demande de classification (Note ANPP n° 41-2026)",
+		"رسالة طلب التصنيف الرسمية (مذكرة الوكالة رقم 41-2026)",
+		"Précise le motif et le cadre de la demande, la liste nominative du ou des produits concernés ainsi que les coordonnées de contact fonctionnelles du demandeur (téléphone, e-mail).",
+		RequirementExiged,
+	)
+	addCLF(
+		"CLF.2",
+		"Fiche technique identifiée et détaillée du produit (6 rubriques obligatoires)",
+		"البطاقة التقنية المفصلة للمنتج (6 عناصر إلزامية)",
+		"Informations générales (nom commercial, forme, présentation, fabricant, statut revendiqué DM/PP/Autres, pays d'origine), composition qualitative et quantitative complète, population cible, cadre d'utilisation, mode d'action/d'emploi détaillé et finalité du produit.",
+		RequirementExiged,
+	)
+	addCLF(
+		"CLF.3",
+		"Documents supports produit (Étiquetage, Notice / IFU, Brochures)",
+		"الوثائق الداعمة للمنتج (الوسم، دليل الاستعمال IFU، الكتيبات)",
+		"Projets ou exemplaires d'étiquetage, notice d'utilisation / IFU (Instructions for Use) et brochures techniques ou commerciales.",
+		RequirementExiged,
+	)
+
+	if isLocal {
+		addCLF(
+			"CLF.4",
+			"Statut réglementaire dans le pays d'origine — Non applicable (Production locale)",
+			"الوضعية التنظيمية في بلد المنشأ — غير مطبقة (إنتاج محلي)",
+			"Exigé uniquement pour un produit importé (Déclaration de conformité, Certificat CE, statut FDA ou autres autorités, AMM).",
+			RequirementNotApplicable,
+		)
+		addCLF(
+			"CLF.5",
+			"Renseignements sur le produit pris comme référence (Production locale, le cas échéant)",
+			"معلومات حول المنتج المرجعي (في حالة الإنتاج المحلي عند الاقتضاء)",
+			"Identification et caractéristiques techniques/réglementaires du produit de référence sur lequel s'appuie le développement local.",
+			RequirementFacultative,
+		)
+	} else {
+		addCLF(
+			"CLF.4",
+			"Statut réglementaire du produit dans le pays d'origine (Produit importé)",
+			"الوضعية التنظيمية للمنتج في بلد المنشأ (منتج مستورد)",
+			"Selon la catégorie revendiquée : déclaration de conformité, certificat CE, statut FDA ou autres autorités réglementaires, autorisation de mise sur le marché (AMM).",
+			RequirementExiged,
+		)
+		addCLF(
+			"CLF.5",
+			"Renseignements sur le produit pris comme référence — Non applicable (Produit importé)",
+			"معلومات حول المنتج المرجعي — غير مطبقة (منتج مستورد)",
+			"Applicable uniquement dans le cas d'une production locale le cas échéant.",
+			RequirementNotApplicable,
+		)
+	}
+
+	addCLF(
+		"CLF.6",
+		"Copie du Registre de Commerce (RC) du demandeur",
+		"نسخة من السجل التجاري لطالب التصنيف",
+		"Extrait du Registre de Commerce en cours de validité de l'établissement pharmaceutique ou de l'opérateur économique.",
+		RequirementExiged,
+	)
+
+	reqAgrement := RequirementNotApplicable
+	descAgrement := "Non applicable pour un opérateur économique hors établissement pharmaceutique."
+	if isPharmaEstablishment {
+		reqAgrement = RequirementExiged
+		descAgrement = "Copie de l'agrément ministériel (MIPH) d'exploitation, de fabrication ou d'importation en cours de validité."
+	}
+	addCLF(
+		"CLF.7",
+		"Copie de l'Agrément MIPH (Établissements pharmaceutiques)",
+		"نسخة من اعتماد المؤسسة الصيدلانية (وزارة الصناعة الصيدلانية)",
+		descAgrement,
+		reqAgrement,
+	)
 
 	return items
 }

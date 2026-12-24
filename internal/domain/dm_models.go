@@ -13,9 +13,10 @@ import (
 
 // Constantes pour l'évaluation de recevabilité DM (Arrêté du 10 mai 2021)
 const (
-	RecevabiliteStatusConforme    = "conforme"
-	RecevabiliteStatusNonConforme = "non_conforme"
-	RecevabiliteStatusReserve     = "avec_reserve"
+	RecevabiliteStatusConforme      = "conforme"
+	RecevabiliteStatusNonConforme   = "non_conforme"
+	RecevabiliteStatusReserve       = "avec_reserve"
+	RecevabiliteStatusNonApplicable = "non_applicable"
 
 	RecevabiliteDecisionComplet     = "complet_et_recevable"
 	RecevabiliteDecisionReserves    = "incomplet_avec_reserves"
@@ -64,9 +65,11 @@ type DMRecevabiliteEvaluation struct {
 	PDTFullName   string         `json:"pdt_full_name,omitempty"`
 }
 
-// CalculateConformity recalcule le score de conformité sur 13 points et la décision
+// CalculateConformity recalcule le score de conformité sur les points applicables (jusqu'à 13) et la décision.
+// Le statut "non_applicable" (ex: CLV / CE pour un DM de fabrication locale) est exclu des points bloquants.
 func (e *DMRecevabiliteEvaluation) CalculateConformity() {
 	score := 0
+	applicable := 0
 	items := []string{
 		e.Item1Status, e.Item2Status, e.Item3Status, e.Item4Status,
 		e.Item5Status, e.Item6Status, e.Item7Status, e.Item8Status,
@@ -80,20 +83,26 @@ func (e *DMRecevabiliteEvaluation) CalculateConformity() {
 	for _, s := range items {
 		st := strings.ToLower(strings.TrimSpace(s))
 		switch st {
+		case RecevabiliteStatusNonApplicable:
+			// Point non applicable (ex: CLV/FSC en fabrication locale) — non bloquant
+			continue
 		case RecevabiliteStatusConforme:
+			applicable++
 			score++
 		case RecevabiliteStatusReserve:
+			applicable++
 			hasReserve = true
 		default:
+			applicable++
 			hasNonConforme = true
 		}
 	}
 
 	e.ConformityScore = score
 
-	if hasNonConforme || score < 10 {
+	if hasNonConforme || applicable == 0 {
 		e.Decision = RecevabiliteDecisionIrrecevable
-	} else if hasReserve || score < 13 {
+	} else if hasReserve || score < applicable {
 		e.Decision = RecevabiliteDecisionReserves
 	} else {
 		e.Decision = RecevabiliteDecisionComplet
