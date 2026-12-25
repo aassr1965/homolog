@@ -327,6 +327,128 @@ func TestGenerateClassificationChecklist_Note41_2026(t *testing.T) {
 	})
 }
 
+func TestGEDExpiryGuard_CanValidateInternalAndPreSubmission(t *testing.T) {
+	now := time.Now().UTC()
+	past := now.AddDate(0, 0, -5)
+	soon := now.AddDate(0, 0, 20)
+	future := now.AddDate(0, 6, 0)
+	docID := uuid.New()
+	dtID := uuid.New()
+	seal := "SEAL-TEST-VALID"
+
+	t.Run("CanValidateInternal bloque si une pièce obligatoire [E] est expirée", func(t *testing.T) {
+		d := &Dossier{
+			ID:               uuid.New(),
+			PDTSignedAt:      &now,
+			PDTSignedBy:      &dtID,
+			PDTSignatureSeal: &seal,
+		}
+		items := []ChecklistItem{
+			{
+				ItemCode:         "DM.A.6",
+				TitleFR:          "Attestation fiscale apurée",
+				IsMandatory:      true,
+				RequirementLevel: RequirementExiged,
+				GEDDocumentID:    &docID,
+				Status:           ItemStatusAttached,
+				GEDDocument:      &GEDDocument{ID: docID, TitleFR: "Extrait de rôle", ExpiryDate: &past},
+			},
+		}
+		err := CanValidateInternal(d, items)
+		if err == nil {
+			t.Fatal("CanValidateInternal doit bloquer lorsqu'une pièce obligatoire [E] est expirée")
+		}
+	})
+
+	t.Run("CanValidateInternal autorise une pièce sans expiry_date ou valide", func(t *testing.T) {
+		d := &Dossier{
+			ID:               uuid.New(),
+			PDTSignedAt:      &now,
+			PDTSignedBy:      &dtID,
+			PDTSignatureSeal: &seal,
+		}
+		items := []ChecklistItem{
+			{
+				ItemCode:         "DM.A.3",
+				TitleFR:          "Décision PDT",
+				IsMandatory:      true,
+				RequirementLevel: RequirementExiged,
+				GEDDocumentID:    &docID,
+				Status:           ItemStatusAttached,
+				GEDDocument:      &GEDDocument{ID: docID, TitleFR: "Décision PDT", ExpiryDate: nil},
+			},
+			{
+				ItemCode:         "DM.Q.1",
+				TitleFR:          "ISO 13485",
+				IsMandatory:      true,
+				RequirementLevel: RequirementExiged,
+				GEDDocumentID:    &docID,
+				Status:           ItemStatusAttached,
+				GEDDocument:      &GEDDocument{ID: docID, TitleFR: "Certificat ISO 13485", ExpiryDate: &future},
+			},
+		}
+		if err := CanValidateInternal(d, items); err != nil {
+			t.Fatalf("CanValidateInternal ne doit pas bloquer pour des pièces valides ou sans expiry_date: %v", err)
+		}
+	})
+
+	t.Run("EvaluatePreSubmission remonte GED_DOCUMENTS_VALIDITY bloquant ou avertissement", func(t *testing.T) {
+		dExpired := &Dossier{
+			ID:            uuid.New(),
+			DossierCode:   "DOS-EXP-01",
+			ProcedureCode: ProcedureDM,
+			Items: []ChecklistItem{
+				{
+					ItemCode:         "DM.A.6",
+					TitleFR:          "Attestation fiscale apurée",
+					IsMandatory:      true,
+					RequirementLevel: RequirementExiged,
+					GEDDocumentID:    &docID,
+					Status:           ItemStatusAttached,
+					GEDDocument:      &GEDDocument{ID: docID, TitleFR: "Extrait de rôle", ExpiryDate: &past},
+				},
+			},
+		}
+		repExp := EvaluatePreSubmission(dExpired, nil, nil, "pdt@test.dz")
+		foundBlocking := false
+		for _, c := range repExp.Checks {
+			if c.Code == "GED_DOCUMENTS_VALIDITY" && c.Status == CheckStatusBloquant {
+				foundBlocking = true
+			}
+		}
+		if !foundBlocking {
+			t.Fatalf("EvaluatePreSubmission doit marquer GED_DOCUMENTS_VALIDITY BLOQUANT pour une pièce [E] expirée")
+		}
+
+		dSoon := &Dossier{
+			ID:            uuid.New(),
+			DossierCode:   "DOS-SOON-01",
+			ProcedureCode: ProcedureDM,
+			Items: []ChecklistItem{
+				{
+					ItemCode:         "DM.Q.1",
+					TitleFR:          "ISO 13485",
+					IsMandatory:      true,
+					RequirementLevel: RequirementExiged,
+					GEDDocumentID:    &docID,
+					Status:           ItemStatusAttached,
+					GEDDocument:      &GEDDocument{ID: docID, TitleFR: "Certificat ISO 13485", ExpiryDate: &soon},
+				},
+			},
+		}
+		repSoon := EvaluatePreSubmission(dSoon, nil, nil, "pdt@test.dz")
+		foundWarn := false
+		for _, c := range repSoon.Checks {
+			if c.Code == "GED_DOCUMENTS_VALIDITY" && c.Status == CheckStatusAvertissement {
+				foundWarn = true
+			}
+		}
+		if !foundWarn {
+			t.Fatalf("EvaluatePreSubmission doit marquer GED_DOCUMENTS_VALIDITY AVERTISSEMENT pour une pièce expirant dans < 60 jours")
+		}
+	})
+}
+
 func TestCalculateCompletenessAndLock(t *testing.T) {
 	dossierID := uuid.New()
 	docID := uuid.New()

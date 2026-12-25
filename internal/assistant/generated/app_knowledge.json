@@ -464,6 +464,17 @@
       "content": "Procédure pas-à-pas « Cloisonnement Étanche des Consultants Externes \u0026 Expiration Automatique (Jalon 2.5) » (OQ-EXT-01).\nÉtapes :\n1. Connecté en PDT ou RA, ouvrir `🔐 Extranet / ASMF / QTA` → onglet `👤 Consultants \u0026 Accès`, sélectionner un dossier CTD et affecter un compte `consultant_externe` ou `partenaire_fournisseur_api` avec une date d'expiration contractuelle obligatoire.\n2. Connecté sous le compte externe affecté, vérifier qu'il ne voit que le dossier assigné (zéro accès à la GED transverse, à la recherche plein texte et aux dossiers non assignés) et que le fournisseur API ne visualise que les items `3.2.S`.\n3. En PDT, cliquer sur `Révoquer` (via `showConfirmModal`) ou définir `contract_expires_at` dans le passé : vérifier la coupure immédiate d'accès (`HTTP 403`) et l'enregistrement dans l'Audit Trail (`EXTERNAL_ACCESS_GRANTED`, `EXTERNAL_ACCESS_REVOKED`, `CONTRACT_EXPIRED_BLOCKED`)."
     },
     {
+      "key": "app:oq:oq-ged-exp-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Contrôle de Validité des Pièces GED Rattachées — Badges Checklist, Audit Pré-Dépôt \u0026 Verrou Visa PDT (21 CFR Part 11) (OQ-GED-EXP-01)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Contrôle de Validité des Pièces GED Rattachées — Badges Checklist, Audit Pré-Dépôt \u0026 Verrou Visa PDT (21 CFR Part 11) » (OQ-GED-EXP-01).\nÉtapes :\n1. Rattacher à une exigence `[E]` (ex. `DM.A.6` attestation fiscale \u003c 3 mois ou `DM.Q.1` ISO 13485) une pièce GED dont `expiry_date` est **dépassée** : vérifier l'affichage du badge `🔴 EXPIRÉ (JJ/MM/AAAA)` sur la ligne de checklist et du compteur `🔴 1 pièce(s) [E] expirée(s)` dans l'en-tête du dossier.\n2. Rattacher une pièce dont `expiry_date` est dans **≤ 60 jours** (ou antérieure à la date cible de dépôt) : vérifier le badge `🟠 Expire dans X j` / `🟠 Expire avant dépôt`. Vérifier qu'une pièce sans `expiry_date` (ex. `DM.A.3` Décision PDT) n'affiche aucune fausse alerte.\n3. Lancer `🔍 Audit Pré-Dépôt` ([appel API interne]) : vérifier que le contrôle **`GED_DOCUMENTS_VALIDITY`** ressort `BLOQUANT` (rouge) si une pièce `[E]` est expirée, `AVERTISSEMENT` (orange) si proche de l'échéance, et `CONFORME` sinon.\n4. En tant que Pharmacien DT, tenter d'apposer le visa final ([appel API interne]) sur un dossier à 100 % contenant une pièce `[E]` expirée : vérifier le refus serveur strict mentionnant le code de la pièce expirée à renouveler."
+    },
+    {
       "key": "app:oq:oq-insp-room-01",
       "source_type": "app_procedure_oq",
       "title": "Procédure pas-à-pas : Salle d'Inspection Virtuelle — Ouverture 48h, Cloisonnement \u0026 Masquage Secret Commercial (Jalon 2.14) (OQ-INSP-ROOM-01)",

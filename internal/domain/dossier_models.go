@@ -239,6 +239,27 @@ func CalculateCompleteness(items []ChecklistItem) int {
 	return (fulfilledMandatory * 100) / totalMandatory
 }
 
+// FindExpiredMandatoryGEDItems retourne la liste des pièces obligatoires [E] rattachées
+// dont la date de validité GED (expiry_date) est dépassée à la date de référence.
+func FindExpiredMandatoryGEDItems(items []ChecklistItem, now time.Time) []string {
+	today := time.Date(now.UTC().Year(), now.UTC().Month(), now.UTC().Day(), 0, 0, 0, 0, time.UTC)
+	var expired []string
+	for _, item := range items {
+		if !item.IsMandatory || item.RequirementLevel != RequirementExiged {
+			continue
+		}
+		if item.GEDDocument == nil || item.GEDDocument.ExpiryDate == nil {
+			continue
+		}
+		exp := item.GEDDocument.ExpiryDate.UTC()
+		expDay := time.Date(exp.Year(), exp.Month(), exp.Day(), 0, 0, 0, 0, time.UTC)
+		if expDay.Before(today) {
+			expired = append(expired, fmt.Sprintf("[%s] %s (expiré le %s)", item.ItemCode, item.TitleFR, exp.Format("02/01/2006")))
+		}
+	}
+	return expired
+}
+
 // CanValidateInternal enforces strict 21 CFR Part 11 & BPF integrity before internal validation or deposit
 func CanValidateInternal(d *Dossier, items []ChecklistItem) error {
 	completeness := CalculateCompleteness(items)
@@ -253,6 +274,11 @@ func CanValidateInternal(d *Dossier, items []ChecklistItem) error {
 				return fmt.Errorf("pièce obligatoire manquante ou rejetée: [%s] %s", item.ItemCode, item.TitleFR)
 			}
 		}
+	}
+
+	// Vérification de validité des pièces obligatoires [E] portant une date d'expiration GED
+	if expired := FindExpiredMandatoryGEDItems(items, time.Now().UTC()); len(expired) > 0 {
+		return fmt.Errorf("verrouillage de conformité BPF: %d pièce(s) obligatoire(s) [E] expirée(s) — renouvellement requis avant validation : %s", len(expired), strings.Join(expired, " ; "))
 	}
 
 	// Vérification du visa légal du Pharmacien Directeur Technique

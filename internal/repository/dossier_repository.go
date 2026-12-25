@@ -272,7 +272,7 @@ func (r *DossierRepository) GetDossierByID(ctx context.Context, orgID, dossierID
 			i.checker_user_id, i.checker_reviewed_at, i.checker_decision, i.checker_notes,
 			i.approver_user_id, i.approver_signed_at, i.approver_signature_seal,
 			i.authored_content, i.template_code, i.created_at, i.updated_at,
-			g.id, g.title_fr, g.document_code, g.current_version, g.status, g.taxonomy_path,
+			g.id, g.title_fr, g.document_code, g.current_version, g.status, g.taxonomy_path, g.expiry_date,
 			COALESCE(u_asg.first_name || ' ' || u_asg.last_name, ''),
 			COALESCE(u_lck.first_name || ' ' || u_lck.last_name, ''),
 			COALESCE(u_mkr.first_name || ' ' || u_mkr.last_name, ''),
@@ -301,6 +301,7 @@ func (r *DossierRepository) GetDossierByID(ctx context.Context, orgID, dossierID
 		var titleAR, descFR string
 		var gedID *uuid.UUID
 		var gTitle, gCode, gVer, gStatus, gTaxo *string
+		var gExpiryDate *time.Time
 		var asgName, lckName, mkrName, chkName, appName string
 
 		err := rows.Scan(
@@ -314,7 +315,7 @@ func (r *DossierRepository) GetDossierByID(ctx context.Context, orgID, dossierID
 			&it.CheckerUserID, &it.CheckerReviewedAt, &it.CheckerDecision, &it.CheckerNotes,
 			&it.ApproverUserID, &it.ApproverSignedAt, &it.ApproverSignatureSeal,
 			&it.AuthoredContent, &it.TemplateCode, &it.CreatedAt, &it.UpdatedAt,
-			&gedID, &gTitle, &gCode, &gVer, &gStatus, &gTaxo,
+			&gedID, &gTitle, &gCode, &gVer, &gStatus, &gTaxo, &gExpiryDate,
 			&asgName, &lckName, &mkrName, &chkName, &appName,
 		)
 		if err != nil {
@@ -358,6 +359,7 @@ func (r *DossierRepository) GetDossierByID(ctx context.Context, orgID, dossierID
 				CurrentVersion: currVer,
 				Status:         docStatus,
 				TaxonomyPath:   taxo,
+				ExpiryDate:     gExpiryDate,
 			}
 		}
 
@@ -758,6 +760,11 @@ func (r *DossierRepository) SignDossierPDT(ctx context.Context, orgID, dossierID
 				return nil, fmt.Errorf("pièce obligatoire manquante ou rejetée : [%s] %s", it.ItemCode, it.TitleFR)
 			}
 		}
+	}
+
+	// Contrôle strict de validité : aucune pièce obligatoire [E] rattachée ne doit être expirée
+	if expiredItems := domain.FindExpiredMandatoryGEDItems(d.Items, time.Now().UTC()); len(expiredItems) > 0 {
+		return nil, fmt.Errorf("verrouillage de conformité BPF : %d pièce(s) obligatoire(s) [E] expirée(s) — renouvellement requis avant visa PDT : %s", len(expiredItems), strings.Join(expiredItems, " ; "))
 	}
 
 	now := time.Now().UTC()
