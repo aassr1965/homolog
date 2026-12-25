@@ -299,6 +299,17 @@
       "content": "Procédure pas-à-pas « Revue \u0026 Approbation du Pack de Validation Logicielle CSV GAMP 5 / ISO 13485 Clause 4.1.6 (Jalon 2.13) » (OQ-CSV-01).\nÉtapes :\n1. Ouvrir `docs/validation/PACK_VALIDATION_CSV_GAMP5_ISO13485.md` et vérifier la présence des 6 chapitres opposables : URS, FS/DS + déclaration ISO 13485 Clause 4.1.6, Plan IQ/OQ/PQ, Matrice de Traçabilité RTM, Analyse FMEA GAMP 5 et Politique Change Control.\n2. Exécuter `scripts/verify.ps1` et vérifier que les 5 contrôles (`gofmt`, `go vet`, JS syntax, `go test ./...`, `go build`) réussissent à 100 %."
     },
     {
+      "key": "app:oq:oq-ctd-nf-01",
+      "source_type": "app_procedure_oq",
+      "title": "Procédure pas-à-pas : Matrice CTD Fabrication Locale (`NF` / `RF` / `MF`) — Neutralisation des Pièces « Pays d'Origine » \u0026 Variations (OQ-CTD-NF-01)",
+      "legal_reference": "",
+      "section_label": "Procédures pas-à-pas",
+      "domain_module": "",
+      "visibility_scope": "all",
+      "required_permissions": [],
+      "content": "Procédure pas-à-pas « Matrice CTD Fabrication Locale (`NF` / `RF` / `MF`) — Neutralisation des Pièces « Pays d'Origine » \u0026 Variations » (OQ-CTD-NF-01).\nÉtapes :\n1. Créer un nouveau dossier CTD Médicament en procédure **`NF`** (Fabrication Locale) : vérifier que les pièces spécifiques importation (`1.H.2` AMM pays d'origine, `1.H.3` CPP OMS, `1.H.5` Benchmark international, `1.P.1.1`–`1.P.1.3` RCP/Notice/Étiquetage pays d'origine) et les pièces variation (`1.H.6`, `1.H.7`, `1.H.11`, `1.H.12`) sont générées en **`[NA]`** (exclues du dénominateur de complétude), et que `1.H.1` (Courrier détenteur) est en **`[F]`**.\n2. Créer un dossier **`NI`** (Importé) : vérifier que `1.H.1`–`1.H.3`, `1.H.5` et `1.P.1.1`–`1.P.1.3` restent bien **`[E]`** (Exigé)."
+    },
+    {
       "key": "app:oq:oq-dce-02",
       "source_type": "app_procedure_oq",
       "title": "Procédure pas-à-pas : Atelier DCE : Calculateur Fr-DCE02-F/V01, Référentiel LCQ, Checklist 1er Lot vs Routine \u0026 Bordereau ES-REG-05 (OQ-DCE-02)",
