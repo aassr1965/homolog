@@ -380,9 +380,16 @@ func GenerateCTDChecklist(proc ProcedureCode, origin MedicineOriginType, isPrinc
 		order += 10
 	}
 
-	add1H("1.H.1", "Courrier de demande du détenteur", "رسالة طلب الحائز", "Mandat ou courrier officiel du détenteur autorisant le demandeur local à déposer", RequirementExiged)
-	add1H("1.H.2", "Autorisation de Mise sur le Marché (AMM pays d'origine)", "رخصة التسويق في بلد المنشأ", "AMM délivrée dans le pays d'origine par l'autorité sanitaire compétente", RequirementExiged)
-	add1H("1.H.3", "Certificat de Produit Pharmaceutique (CPP - Modèle OMS)", "شهادة المنتوج الصيدلاني (نموذج منظمة الصحة العالمية)", "CPP valide, légalisé/apostillé conforme aux directives OMS", RequirementExiged)
+	reqImportOnly := RequirementExiged
+	req1H1 := RequirementExiged
+	if isLocal {
+		reqImportOnly = RequirementNotApplicable
+		req1H1 = RequirementFacultative
+	}
+
+	add1H("1.H.1", "Courrier de demande du détenteur", "رسالة طلب الحائز", "Mandat ou courrier officiel du détenteur autorisant le demandeur local à déposer (facultatif en fabrication locale si le fabricant est lui-même détenteur)", req1H1)
+	add1H("1.H.2", "Autorisation de Mise sur le Marché (AMM pays d'origine)", "رخصة التسويق في بلد المنشأ", "AMM délivrée dans le pays d'origine par l'autorité sanitaire compétente (non applicable en fabrication locale)", reqImportOnly)
+	add1H("1.H.3", "Certificat de Produit Pharmaceutique (CPP - Modèle OMS)", "شهادة المنتوج الصيدلاني (نموذج منظمة الصحة العالمية)", "CPP valide, légalisé/apostillé conforme aux directives OMS (non applicable en fabrication locale)", reqImportOnly)
 
 	// 1.H.4 : Structure PCSU (Local) ou Attestation FOB Chambre de Commerce (Import)
 	desc1H4 := "Structure PCSU détaillée (Prix de Revient et Sortie Usine)"
@@ -422,8 +429,12 @@ func GenerateCTDChecklist(proc ProcedureCode, origin MedicineOriginType, isPrinc
 	}
 	add1H("1.H.10", "Déclaration de non-modification", "تصريح بعدم إجراء أي تعديل غير مرخص", "Attestation formelle certifiant qu'aucune modification non autorisée n'a été opérée", reqNonMod)
 
-	add1H("1.H.11", "Accord de transfert de DE le cas échéant", "اتفاق التنازل أو تحويل قرار التسجيل", "Requis uniquement si la variation implique un changement de titulaire de la DE", RequirementFacultative)
-	add1H("1.H.12", "Attestation de date d’implémentation de la variation", "شهادة تاريخ تطبيق التعديل في بلد المنشأ", "Date d'effet industriel de la modification", RequirementFacultative)
+	reqVarFacultative := RequirementNotApplicable
+	if isVariation {
+		reqVarFacultative = RequirementFacultative
+	}
+	add1H("1.H.11", "Accord de transfert de DE le cas échéant", "اتفاق التنازل أو تحويل قرار التسجيل", "Requis uniquement si la variation implique un changement de titulaire de la DE", reqVarFacultative)
+	add1H("1.H.12", "Attestation de date d’implémentation de la variation", "شهادة تاريخ تطبيق التعديل في بلد المنشأ", "Date d'effet industriel de la modification (applicable aux variations)", reqVarFacultative)
 
 	// --- Sous-Module 1.M : Fabricants SA et Produit Fini (Manufacturers) ---
 	add1M := func(code, titleFR, titleAR, desc string, req RequirementLevel) {
@@ -472,9 +483,9 @@ func GenerateCTDChecklist(proc ProcedureCode, origin MedicineOriginType, isPrinc
 		order += 10
 	}
 
-	add1P("1.P.1.1", "RCP officiel pays d'origine", "ملخص خصائص المنتوج في بلد المنشأ", "Résumé des Caractéristiques du Produit approuvé à l'origine", RequirementExiged)
-	add1P("1.P.1.2", "Notice officielle pays d'origine", "النشرة الرسمية في بلد المنشأ", "Notice patient approuvée dans le pays exportateur", RequirementExiged)
-	add1P("1.P.1.3", "Étiquetage officiel pays d'origine", "الوسم واللصاقات الرسمية في بلد المنشأ", "Étiquettes de conditionnement primaire et secondaire d'origine", RequirementExiged)
+	add1P("1.P.1.1", "RCP officiel pays d'origine", "ملخص خصائص المنتوج في بلد المنشأ", "Résumé des Caractéristiques du Produit approuvé à l'origine (non applicable en fabrication locale)", reqImportOnly)
+	add1P("1.P.1.2", "Notice officielle pays d'origine", "النشرة الرسمية في بلد المنشأ", "Notice patient approuvée dans le pays exportateur (non applicable en fabrication locale)", reqImportOnly)
+	add1P("1.P.1.3", "Étiquetage officiel pays d'origine", "الوسم واللصاقات الرسمية في بلد المنشأ", "Étiquettes de conditionnement primaire et secondaire d'origine (non applicable en fabrication locale)", reqImportOnly)
 
 	add1P("1.P.2.1", "RCP Modèle Algérie (visé par le PDT)", "ملخص خصائص المنتوج - نموذج الجزائر مؤشر من المدير التقني", "Projet de RCP conforme aux exigences médicales et réglementaires nationales", RequirementExiged)
 	add1P("1.P.2.2", "Notice Modèle Algérie (Bilingue FR/AR visée PDT)", "نشرة المريض نموذج الجزائر (ثنائية اللغة فرنسي/عربي مؤشرة)", "Notice patient obligatoire en arabe et en français, relue et visée par le DT", RequirementExiged)

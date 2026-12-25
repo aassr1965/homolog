@@ -113,6 +113,19 @@ func TestGenerateCTDChecklist_Specificites(t *testing.T) {
 		if item32P35 == nil || item32P35.RequirementLevel != RequirementExiged {
 			t.Fatalf("3.2.P.3.5 (Lots de validation sur site national) doit être exigé [E] pour fabrication locale, reçu: %+v", item32P35)
 		}
+
+		byCode := make(map[string]ChecklistItem, len(items))
+		for _, it := range items {
+			byCode[it.ItemCode] = it
+		}
+		if byCode["1.H.1"].RequirementLevel != RequirementFacultative || byCode["1.H.1"].IsMandatory {
+			t.Fatalf("1.H.1 doit être Facultatif [F] en fabrication locale NF, reçu: %+v", byCode["1.H.1"])
+		}
+		for _, naCode := range []string{"1.H.2", "1.H.3", "1.H.5", "1.H.11", "1.H.12", "1.P.1.1", "1.P.1.2", "1.P.1.3"} {
+			if byCode[naCode].RequirementLevel != RequirementNotApplicable || byCode[naCode].IsMandatory {
+				t.Fatalf("%s doit être Non Applicable [NA] en fabrication locale initiale NF, reçu: %+v", naCode, byCode[naCode])
+			}
+		}
 	})
 
 	t.Run("Importation Générique (NI) : Benchmark 1.H.5 exigé, 1.P.8 non applicable", func(t *testing.T) {
