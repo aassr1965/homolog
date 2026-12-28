@@ -2030,15 +2030,6 @@
             #tb-btn-export {
                 display: none;
             }
-            .login-card {
-                width: 100%;
-                border-radius: 8px;
-            }
-            .login-screen {
-                padding: 12px;
-                justify-content: flex-start;
-                overflow-y: auto;
-            }
 
             /* --- Transformation Table-to-Cards (ciblée sur la checklist #doc-table) --- */
             .table-container {
@@ -2367,10 +2358,18 @@
             display: flex;
             flex-direction: column;
             align-items: center;
-            justify-content: center;
-            min-height: 100vh;
+            justify-content: flex-start;
+            flex: 1 1 auto;
+            min-height: 0;
+            height: 100vh;
+            height: 100dvh;
+            width: 100%;
+            overflow-y: auto;
+            overflow-x: hidden;
+            -webkit-overflow-scrolling: touch;
             background: var(--bg-app);
             padding: 20px;
+            padding-bottom: max(20px, env(safe-area-inset-bottom));
             box-sizing: border-box;
         }
         .login-card {
@@ -2378,9 +2377,21 @@
             border: 1px solid var(--border-color);
             border-radius: 10px;
             width: 460px;
-            max-width: 95%;
+            max-width: 100%;
+            margin: auto 0;
+            flex-shrink: 0;
             box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
             overflow: hidden;
+        }
+        @media (max-width: 768px) {
+            .login-screen {
+                padding: 12px;
+                padding-bottom: max(16px, env(safe-area-inset-bottom));
+            }
+            .login-card {
+                width: 100%;
+                border-radius: 8px;
+            }
         }
         .login-header {
             background: var(--bg-header);
