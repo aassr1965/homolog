@@ -1527,59 +1527,69 @@ type TenantOnboardingStatus struct {
 	Steps          []OnboardingStep `json:"steps"`
 }
 
-// GetTenantOnboardingStatus calcule dynamiquement l'avancement des 5 étapes de démarrage du laboratoire.
+// GetTenantOnboardingStatus calcule dynamiquement l'avancement des 5 étapes GxP de mise en service (Jalon 3.11).
 func (r *SaaSRepository) GetTenantOnboardingStatus(ctx context.Context, orgID, userID uuid.UUID) (*TenantOnboardingStatus, error) {
-	var hasEst, has2FA, hasTeam, hasProd, hasGED bool
+	var hasSecurity, hasEstAndDocs, hasPortfolioPack, hasPVOrDCE, hasGoLivePV bool
 	err := r.pool.QueryRow(ctx, `
 		SELECT
-			EXISTS (SELECT 1 FROM establishments WHERE organization_id = $1 AND COALESCE(name_fr, '') <> ''),
 			COALESCE((SELECT totp_enabled FROM users WHERE id = $2), FALSE),
 			(
-				(SELECT COUNT(*) FROM users WHERE organization_id = $1 AND is_active = TRUE) >= 2
-				OR EXISTS (
-					SELECT 1 FROM users WHERE organization_id = $1 AND is_active = TRUE AND role = 'directeur_technique'
+				EXISTS (SELECT 1 FROM establishments WHERE organization_id = $1 AND COALESCE(name_fr, '') <> '')
+				AND (
+					(SELECT COUNT(*) FROM users WHERE organization_id = $1 AND is_active = TRUE) >= 2
+					OR EXISTS (SELECT 1 FROM users WHERE organization_id = $1 AND is_active = TRUE AND role = 'directeur_technique')
 				)
 			),
 			(
-				EXISTS (SELECT 1 FROM medicines WHERE organization_id = $1)
-				OR EXISTS (SELECT 1 FROM medical_devices WHERE organization_id = $1)
+				(EXISTS (SELECT 1 FROM medicines WHERE organization_id = $1) OR EXISTS (SELECT 1 FROM medical_devices WHERE organization_id = $1))
+				AND EXISTS (SELECT 1 FROM ged_documents WHERE organization_id = $1)
 			),
-			EXISTS (SELECT 1 FROM ged_documents WHERE organization_id = $1)
-	`, orgID, userID).Scan(&hasEst, &has2FA, &hasTeam, &hasProd, &hasGED)
+			(
+				EXISTS (SELECT 1 FROM pv_qppv_profiles WHERE organization_id = $1)
+				OR EXISTS (SELECT 1 FROM pv_psmf_records WHERE organization_id = $1)
+				OR EXISTS (SELECT 1 FROM pv_icsr_cases WHERE organization_id = $1)
+				OR EXISTS (SELECT 1 FROM import_lot_releases WHERE organization_id = $1)
+			),
+			EXISTS (
+				SELECT 1 FROM audit_logs
+				WHERE organization_id = $1
+				  AND action IN ('ONBOARDING_GOLIVE_PV_GENERATED', 'LEGACY_PORTFOLIO_IMPORTED')
+			)
+	`, orgID, userID).Scan(&hasSecurity, &hasEstAndDocs, &hasPortfolioPack, &hasPVOrDCE, &hasGoLivePV)
 	if err != nil {
 		return nil, err
 	}
 
 	steps := []OnboardingStep{
 		{
+			Key:         "security",
+			Title:       "Socle Vierge, 2FA & Clés AES-256-GCM / Shamir",
+			Description: "Activez la double authentification TOTP (21 CFR Part 11) et vérifiez le chiffrement de votre coffre-fort.",
+			Completed:   hasSecurity,
+		},
+		{
 			Key:         "establishment",
-			Title:       "Profil Établissement / Projet MIPH",
-			Description: "Renseignez votre laboratoire (ou projet en cours d'agrément MIPH) dans le référentiel.",
-			Completed:   hasEst,
+			Title:       "Reprise Agrément MIPH, Équipe PDT, SOP & QTA",
+			Description: "Renseignez votre établissement MIPH, rattachez le Pharmacien DT (1.A.7) et déposez vos SOP/QTA.",
+			Completed:   hasEstAndDocs,
 		},
 		{
-			Key:         "2fa",
-			Title:       "Sécurité 2FA TOTP (21 CFR Part 11)",
-			Description: "Activez la double authentification TOTP hors-ligne sur votre compte.",
-			Completed:   has2FA,
+			Key:         "portfolio_import",
+			Title:       "Import Massif DE/DH & « Pack Vivant » GED",
+			Description: "Importez votre portefeuille existant (.xlsx/.csv + .zip) et rattachez DE/DH, RCP (1.P.1), Notice (1.P.2), Spécifications & CoA.",
+			Completed:   hasPortfolioPack,
 		},
 		{
-			Key:         "team",
-			Title:       "Équipe RBAC & Directeur Technique (1.A.7)",
-			Description: "Créez au moins un collaborateur ou rattachez votre Pharmacien Directeur Technique.",
-			Completed:   hasTeam,
+			Key:         "pv_dce",
+			Title:       "Activation Pharmacovigilance (QPPV/PSMF) & DCE (LCQ)",
+			Description: "Initialisez votre PSMF / QPPV (BPPV v2.0) et paramétrez votre circuit de libération de lots DCE.",
+			Completed:   hasPVOrDCE,
 		},
 		{
-			Key:         "product",
-			Title:       "Premier Produit ou Dispositif Médical",
-			Description: "Enregistrez votre premier médicament ou dispositif médical au référentiel.",
-			Completed:   hasProd,
-		},
-		{
-			Key:         "ged",
-			Title:       "Premier Document dans le Coffre-Fort GED",
-			Description: "Déposez une première pièce maîtresse (BPF / SMF / agrément) en GED.",
-			Completed:   hasGED,
+			Key:         "golive_pq",
+			Title:       "Qualification Pilote (PQ) & PV de Mise en Production GxP",
+			Description: "Validez la reprise sur un produit pilote et téléchargez le Procès-Verbal PDF de mise en production GxP.",
+			Completed:   hasGoLivePV,
 		},
 	}
 
