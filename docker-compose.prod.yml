@@ -47,9 +47,23 @@ services:
       - "traefik.http.routers.homolog.tls.certresolver=myresolver"
       - "traefik.http.services.homolog.loadbalancer.server.port=8090"
 
+  ollama:
+    image: ollama/ollama:latest
+    container_name: homolog_ollama
+    restart: unless-stopped
+    profiles: ["ai"]
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - homolog-net
+    environment:
+      - OLLAMA_KEEP_ALIVE=10m
+      - OLLAMA_NUM_PARALLEL=2
+
 volumes:
   homolog_pgdata:
   homolog_storage:
+  ollama_data:
 
 networks:
   homolog-net:

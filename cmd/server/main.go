@@ -91,6 +91,7 @@ func main() {
 	var eqmsHandler *api.EQMSHandler
 	var copilotHandler *api.CopilotHandler
 	var stockHandler *api.StockHandler
+	var onboardingImportHandler *api.OnboardingImportHandler
 
 	db, err = database.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -238,6 +239,7 @@ func main() {
 		regulatoryFlagsHandler = api.NewRegulatoryFlagsHandler(db.Pool, auditService)
 		copilotHandler = api.NewCopilotHandler(db.Pool, auditService, gedRepo, storageProvider, []byte(cfg.JWTSecret))
 		stockHandler = api.NewStockHandler(db.Pool, repository.NewSaaSRepository(db.Pool), auditService, cfg)
+		onboardingImportHandler = api.NewOnboardingImportHandler(db.Pool, storageProvider, auditService)
 
 		extranetRepo := repository.NewExtranetRepository(db.Pool)
 		extranetHandler = api.NewExtranetHandler(extranetRepo, storageProvider, auditService)
@@ -1074,6 +1076,20 @@ func main() {
 
 				protected.Get("/api/v1/dt-groupe/units", superAdminHandler.ListDTGroupeUnits)
 				protected.Post("/api/v1/auth/switch-unit", superAdminHandler.SwitchUnit)
+			}
+
+			// Jalon 3.11 : Assistant & Import Massif de Reprise d'Existant (Pack Vivant DE/DH & PV Go-Live GxP)
+			if onboardingImportHandler != nil {
+				protected.Group(func(onbRouter chi.Router) {
+					onbRouter.Use(api.DenyRoles(domain.RoleAuditeurInspecteur))
+					onbGuard := api.RequireAnyPermission(auditService, domain.PermRefEdit, domain.PermDossierCreate, domain.PermUserManage, domain.PermDocApprovePDT)
+					onbRouter.With(onbGuard).Get("/api/v1/onboarding/import/template", onboardingImportHandler.DownloadTemplate)
+					onbRouter.With(onbGuard).Post("/api/v1/onboarding/import/preview", onboardingImportHandler.PreviewImport)
+					onbRouter.With(onbGuard).Post("/api/v1/onboarding/import/commit", onboardingImportHandler.CommitImport)
+					onbRouter.With(onbGuard).Get("/api/v1/onboarding/pack-vivant", onboardingImportHandler.ListPackVivant)
+					onbRouter.With(onbGuard).Post("/api/v1/onboarding/pack-vivant/upload", onboardingImportHandler.UploadPackVivantDoc)
+					onbRouter.With(onbGuard).Get("/api/v1/onboarding/golive-pv/pdf", onboardingImportHandler.GenerateGoLivePV)
+				})
 			}
 
 			// Libération de Lots Importés (DCE) & Base PDT/QPPV (DVTIV)
