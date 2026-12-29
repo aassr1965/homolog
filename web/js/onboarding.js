@@ -32,9 +32,9 @@ async function refreshTenantOnboardingBadge() {
         latestOnboardingStatus = st;
         btn.style.display = '';
         if (st.all_done) {
-            btn.innerHTML = '🚀 Onboarding GxP (5/5)';
+            btn.innerHTML = '🚀 <span class="hdr-btn-label">Onboarding GxP (5/5)</span>';
         } else {
-            btn.innerHTML = `🚀 Démarrage GxP (${st.completed_count}/${st.total_count})`;
+            btn.innerHTML = `🚀 <span class="hdr-btn-label">Démarrage GxP (${st.completed_count}/${st.total_count})</span>`;
             if (!sessionStorage.getItem('sanad_onb_shown')) {
                 sessionStorage.setItem('sanad_onb_shown', '1');
                 openTenantOnboardingModal(st);

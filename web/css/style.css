@@ -95,25 +95,29 @@
         /* Top Bar */
         header {
             height: 44px;
+            width: 100%;
+            max-width: 100vw;
             background: var(--bg-header);
             border-bottom: 1px solid var(--border-color);
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 0 12px;
+            padding: 0 10px;
             flex-shrink: 0;
-            gap: 12px;
+            gap: 8px;
             position: relative;
             z-index: 50;
+            box-sizing: border-box;
         }
 
         .brand-section {
             display: flex;
             align-items: center;
-            gap: 10px;
+            gap: 8px;
             font-weight: 700;
             letter-spacing: 0.5px;
             cursor: pointer;
+            flex-shrink: 0;
         }
         .brand-caducee-icon {
             display: inline-flex;
@@ -155,8 +159,9 @@
         /* Container de la Barre d'Adresse In-Place (façon Windows Explorer) */
         .address-bar-wrapper {
             position: relative;
-            flex: 1;
-            max-width: 620px;
+            flex: 1 1 180px;
+            min-width: 0;
+            max-width: 520px;
         }
 
         .breadcrumb-bar {
@@ -247,7 +252,9 @@
             color: var(--text-main);
             padding: 4px 8px;
             font-size: 12px;
-            width: 160px;
+            width: 155px;
+            flex: 0 1 155px;
+            min-width: 95px;
             height: 30px;
         }
         .search-input:focus { outline: 1px solid var(--accent-blue); }
@@ -255,14 +262,34 @@
         .header-actions {
             display: flex;
             align-items: center;
-            gap: 8px;
+            gap: 6px;
+            flex: 0 1 auto;
+            min-width: 0;
+        }
+        .header-tools-scroll {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            min-width: 0;
+            flex: 0 1 auto;
+            overflow-x: auto;
+            overflow-y: hidden;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+        }
+        .header-tools-scroll::-webkit-scrollbar {
+            display: none;
+        }
+        .header-user-slot {
+            position: relative;
+            flex-shrink: 0;
         }
 
         .btn-pill {
             background: var(--bg-panel);
             border: 1px solid var(--border-color);
             color: var(--text-main);
-            padding: 4px 10px;
+            padding: 4px 9px;
             border-radius: 4px;
             cursor: pointer;
             font-size: 12px;
@@ -270,6 +297,8 @@
             align-items: center;
             gap: 5px;
             height: 30px;
+            white-space: nowrap;
+            flex-shrink: 0;
             transition: all 0.15s;
         }
         .btn-pill:hover { background: var(--bg-row-hover); }
@@ -1697,13 +1726,33 @@
             .col-hide-xs { display: none !important; }
         }
 
-        /* 2. Palier Laptop & Grand Écran Compact (<= 1400px) */
+        /* 2. Palier Écran Moyen & Laptop (<= 1600px) : libère de l'espace pour garantir la visibilité du menu utilisateur */
+        @media (max-width: 1600px) {
+            #btn-goto-address { display: none; }
+            #txt-focus-mode, #theme-text { display: none; }
+            .address-bar-wrapper { max-width: 340px; }
+            .btn-pill { padding: 4px 7px; }
+            #user-badge {
+                max-width: 140px;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                display: inline-block;
+                vertical-align: middle;
+            }
+        }
+
+        /* 2bis. Palier Laptop Standard / Zoom 125% (<= 1400px) */
         @media (max-width: 1400px) {
-            .address-bar-wrapper { max-width: 380px; }
+            .address-bar-wrapper { max-width: 260px; }
+            .search-input { width: 125px; flex-basis: 125px; }
+            .hdr-btn-label { display: none; }
             #txt-app-title { display: none; }
             #status-counts { display: none !important; }
+            #dev-role-switcher-container span { display: none !important; }
+            #dev-role-select { max-width: 135px !important; }
             #user-badge {
-                max-width: 130px;
+                max-width: 115px;
                 overflow: hidden;
                 text-overflow: ellipsis;
                 white-space: nowrap;
@@ -1725,15 +1774,15 @@
 
         /* 3. Palier Laptop Moyen & Grand Format Tablette (<= 1200px) */
         @media (max-width: 1200px) {
-            .address-bar-wrapper { max-width: 280px; }
+            .address-bar-wrapper { max-width: 210px; }
             #txt-focus-mode, #theme-text, #txt-goto-btn { display: none; }
             .btn-pill kbd { display: none; }
-            .search-input { width: 140px; }
+            .search-input { width: 110px; flex-basis: 110px; }
             .pane-tree { width: 260px; }
 
             /* TopBar & Footer Compactage */
             #dev-role-switcher-container span { display: none !important; }
-            #dev-role-select { max-width: 130px !important; }
+            #dev-role-select { max-width: 115px !important; }
             #user-badge { max-width: 85px !important; }
             .footer-right span:nth-child(1),
             .footer-right span:nth-child(2) { display: none !important; }
@@ -1781,10 +1830,6 @@
 
             /* Réduction texte bouton alertes */
             #txt-urgent-alerts { display: none; }
-            .btn-urgent::after {
-                content: " 2";
-                font-weight: 800;
-            }
             #user-badge { display: none !important; }
             #dev-role-switcher-container { display: none !important; }
             .footer-right span:nth-child(3),
