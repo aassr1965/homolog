@@ -272,7 +272,11 @@ func GenerateSynthesizedAnswer(ctx context.Context, cfg *LLMSettings, question s
 
 	userPrompt := fmt.Sprintf("%sQUESTION UTILISATEUR :\n%s\n\nEXTRAITS OFFICIELS DE RÉFÉRENCE :\n%s\n\nRédige une réponse claire, naturelle, exacte et sourcée uniquement à partir des extraits ci-dessus.", histBuf.String(), question, contextBlock)
 
-	callCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	timeout := 25 * time.Second
+	if cfg.Provider == ProviderOllama {
+		timeout = 55 * time.Second
+	}
+	callCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	switch cfg.Provider {
@@ -295,7 +299,11 @@ func CompletePrompt(ctx context.Context, cfg *LLMSettings, systemPrompt, userPro
 	if (cfg.Provider == ProviderGemini || cfg.Provider == ProviderOpenAI) && strings.TrimSpace(cfg.decryptedKey) == "" {
 		return "", errors.New("aucune clé API configurée")
 	}
-	callCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	timeout := 45 * time.Second
+	if cfg.Provider == ProviderOllama {
+		timeout = 90 * time.Second
+	}
+	callCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	switch cfg.Provider {
 	case ProviderGemini:
@@ -607,6 +615,8 @@ func callOllama(ctx context.Context, cfg *LLMSettings, systemPrompt, userPrompt 
 		"stream": false,
 		"options": map[string]any{
 			"temperature": cfg.Temperature,
+			"num_ctx":     4096,
+			"num_predict": 512,
 		},
 		"messages": []map[string]string{
 			{"role": "system", "content": systemPrompt},

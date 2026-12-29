@@ -645,6 +645,25 @@ func isReadableLine(line string) bool {
 		return false
 	}
 
+	// 4. Rejeter les lignes PDF corrompues par encodage CID / décalage César (+1) typiques de certains PDF JORADP
+	// (ex: "UPVU BVUSF EPDVNFOU QSPVWBOU MF NBJOUJFO..." : quasi-tout majuscules, déficit de voyelles et suites de >=4 consonnes).
+	if latinLetters >= 20 && arabicLetters == 0 {
+		vowelRatio := float64(latinVowels) / float64(latinLetters)
+		upperRatio := float64(latinUpper) / float64(latinLetters)
+		if upperRatio >= 0.80 && vowelRatio < 0.34 {
+			return false
+		}
+		consonantClusterWords := 0
+		for _, tok := range tokens {
+			if hasLongConsonantCluster(tok, 4) {
+				consonantClusterWords++
+			}
+		}
+		if consonantClusterWords >= 2 {
+			return false
+		}
+	}
+
 	// 4. Pour les lignes latines (FR/EN), rejeter le charabia CID décalé (très peu de voyelles : < 22% vs ~44% en français)
 	if latinLetters >= 10 && arabicLetters == 0 {
 		vowelRatio := float64(latinVowels) / float64(latinLetters)
@@ -662,4 +681,28 @@ func isReadableLine(line string) bool {
 		return false
 	}
 	return true
+}
+
+// hasLongConsonantCluster détecte les mots longs (>= 6 lettres) contenant une suite anormale de >= minRun consonnes latines
+// (signature typique des polices PDF JORADP à encodage décalé +1, sans pénaliser les acronymes courts ANPP/BPPV/CNPM/PSMF).
+func hasLongConsonantCluster(tok string, minRun int) bool {
+	letters := 0
+	run := 0
+	maxRun := 0
+	for _, r := range tok {
+		if unicode.IsLetter(r) && !unicode.Is(unicode.Arabic, r) {
+			letters++
+			if isLatinVowel(r) {
+				run = 0
+			} else {
+				run++
+				if run > maxRun {
+					maxRun = run
+				}
+			}
+		} else {
+			run = 0
+		}
+	}
+	return letters >= 6 && maxRun >= minRun
 }
