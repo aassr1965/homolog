@@ -135,7 +135,8 @@ func (s *Service) TestSuperAdminConnection(ctx context.Context, override *Update
 				return "", 0, err
 			}
 			// Ne jamais envoyer une clé API déjà enregistrée en base vers une URL surchargée non enregistrée
-			if newBase != origBaseURL && strings.TrimSpace(override.APIKey) == "" {
+			// (non applicable à Ollama / Local qui n'envoient aucune clé API).
+			if cfg.Provider != ProviderOllama && cfg.Provider != ProviderLocal && newBase != origBaseURL && strings.TrimSpace(override.APIKey) == "" {
 				return "", 0, fmt.Errorf("veuillez resaisir la clé API pour tester une nouvelle URL de base")
 			}
 			cfg.APIBaseURL = newBase
