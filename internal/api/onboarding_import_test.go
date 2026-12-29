@@ -332,3 +332,20 @@ func TestOnboardingImport_EndToEnd_PreviewCommitPackVivantAndPV(t *testing.T) {
 		t.Fatalf("GenerateGoLivePV échoué: code=%d len=%d", recPV.Code, recPV.Body.Len())
 	}
 }
+
+func TestOnboardingImport_ZipLimitsGuard(t *testing.T) {
+	h := NewOnboardingImportHandler(nil, nil, nil)
+	minimalPDF := []byte("%PDF-1.4\n%%EOF\n")
+	entries := make(map[string][]byte, maxOnboardingZipEntries+2)
+	for i := 0; i <= maxOnboardingZipEntries; i++ {
+		entries[fmt.Sprintf("DE-001/doc_%04d.pdf", i)] = minimalPDF
+	}
+	zipBytes := buildTestPackZip(t, entries)
+	csvData := []byte("nom_marque_fr;dci_fr;dosage_fr;forme_fr;numero_de_anpp\nPROD;DCI;500mg;Comp;DE-001\n")
+
+	req := makeMultipartReq(t, "/api/v1/onboarding/import/preview", "reprise.csv", csvData, "too_many.zip", zipBytes, nil)
+	_, _, _, _, err := h.parseAndValidateMultipart(context.Background(), req, uuid.New())
+	if err == nil || !strings.Contains(err.Error(), "limite maximale") {
+		t.Fatalf("attendu rejet dépassement nombre de PDFs ZIP, obtenu err=%v", err)
+	}
+}

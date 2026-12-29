@@ -28,10 +28,12 @@ import (
 )
 
 const (
-	maxOnboardingSpreadsheetBytes = 5 << 20  // 5 Mo max pour .xlsx / .csv
-	maxOnboardingPackZipBytes     = 80 << 20 // 80 Mo max pour .zip Pack Vivant
-	maxOnboardingSinglePDFBytes   = 25 << 20 // 25 Mo max pour un PDF individuel
-	maxOnboardingRows             = 1000     // Plafond anti-DoS par import
+	maxOnboardingSpreadsheetBytes          = 5 << 20   // 5 Mo max pour .xlsx / .csv
+	maxOnboardingPackZipBytes              = 80 << 20  // 80 Mo max pour .zip Pack Vivant (compressé)
+	maxOnboardingSinglePDFBytes            = 25 << 20  // 25 Mo max pour un PDF individuel
+	maxOnboardingZipTotalUncompressedBytes = 150 << 20 // 150 Mo max cumulés décompressés en RAM (anti Zip-Bomb / OOM)
+	maxOnboardingZipEntries                = 500       // 500 PDFs max par archive Pack Vivant
+	maxOnboardingRows                      = 1000      // Plafond anti-DoS par import
 )
 
 // OnboardingImportHandler gère le Jalon 3.11 : Reprise d'existant DE/DH, Pack Vivant GED et PV Go-Live GxP.
@@ -775,6 +777,7 @@ func (h *OnboardingImportHandler) parseAndValidateMultipart(ctx context.Context,
 		if zrErr != nil {
 			return nil, nil, nil, nil, fmt.Errorf("archive Pack Vivant ZIP invalide: %w", zrErr)
 		}
+		var totalUncompressed int64
 		for _, entry := range zr.File {
 			if entry.FileInfo().IsDir() {
 				continue
@@ -786,18 +789,36 @@ func (h *OnboardingImportHandler) parseAndValidateMultipart(ctx context.Context,
 			if !strings.HasSuffix(strings.ToLower(cleanName), ".pdf") {
 				continue
 			}
+			if len(zipEntries) >= maxOnboardingZipEntries {
+				return nil, nil, nil, nil, fmt.Errorf("l'archive Pack Vivant ZIP dépasse la limite maximale de %d fichiers PDF", maxOnboardingZipEntries)
+			}
+			remainingBudget := int64(maxOnboardingZipTotalUncompressedBytes) - totalUncompressed
+			if remainingBudget <= 0 {
+				return nil, nil, nil, nil, fmt.Errorf("l'archive Pack Vivant ZIP dépasse la limite cumulée de %d Mo décompressés", maxOnboardingZipTotalUncompressedBytes>>20)
+			}
+			readLimit := int64(maxOnboardingSinglePDFBytes)
+			if remainingBudget < readLimit {
+				readLimit = remainingBudget
+			}
 			rc, oErr := entry.Open()
 			if oErr != nil {
 				continue
 			}
-			pdfData, rdErr := io.ReadAll(io.LimitReader(rc, maxOnboardingSinglePDFBytes+1))
+			pdfData, rdErr := io.ReadAll(io.LimitReader(rc, readLimit+1))
 			_ = rc.Close()
-			if rdErr != nil || len(pdfData) == 0 || len(pdfData) > maxOnboardingSinglePDFBytes {
+			if rdErr != nil || len(pdfData) == 0 {
+				continue
+			}
+			if int64(len(pdfData)) > remainingBudget {
+				return nil, nil, nil, nil, fmt.Errorf("l'archive Pack Vivant ZIP dépasse la limite cumulée de %d Mo décompressés", maxOnboardingZipTotalUncompressedBytes>>20)
+			}
+			if len(pdfData) > maxOnboardingSinglePDFBytes {
 				continue
 			}
 			if !bytes.HasPrefix(pdfData, []byte("%PDF-")) {
 				continue
 			}
+			totalUncompressed += int64(len(pdfData))
 			normKey := strings.ToLower(strings.TrimPrefix(cleanName, "/"))
 			item := zipPDFEntry{Name: cleanName, Data: pdfData}
 			zipEntries[normKey] = item
@@ -1317,13 +1338,15 @@ func (h *OnboardingImportHandler) ListPackVivant(w http.ResponseWriter, r *http.
 		}
 	}
 
-	// Remplir les slots depuis ged_documents du tenant
+	// Remplir les slots depuis ged_documents en vigueur du tenant (ordre déterministe : plus récent d'abord)
 	if len(list) > 0 {
 		gRows, gErr := h.pool.Query(r.Context(), `
 			SELECT id, document_type, medicine_id, medical_device_id
 			FROM ged_documents
 			WHERE organization_id = $1
+			  AND status = 'en_vigueur'
 			  AND (medicine_id IS NOT NULL OR medical_device_id IS NOT NULL)
+			ORDER BY updated_at DESC, created_at DESC
 		`, user.OrganizationID)
 		if gErr == nil {
 			defer gRows.Close()

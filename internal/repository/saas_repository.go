@@ -1553,7 +1553,7 @@ func (r *SaaSRepository) GetTenantOnboardingStatus(ctx context.Context, orgID, u
 			EXISTS (
 				SELECT 1 FROM audit_logs
 				WHERE organization_id = $1
-				  AND action IN ('ONBOARDING_GOLIVE_PV_GENERATED', 'LEGACY_PORTFOLIO_IMPORTED')
+				  AND action = 'ONBOARDING_GOLIVE_PV_GENERATED'
 			)
 	`, orgID, userID).Scan(&hasSecurity, &hasEstAndDocs, &hasPortfolioPack, &hasPVOrDCE, &hasGoLivePV)
 	if err != nil {
