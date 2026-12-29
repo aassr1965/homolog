@@ -400,7 +400,9 @@ func callGemini(ctx context.Context, cfg *LLMSettings, systemPrompt, userPrompt 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("x-goog-api-key", cfg.decryptedKey)
 
-	resp, err := newSafeLLMHTTPClient().Do(req)
+	client := newSafeLLMHTTPClient()
+	client.Timeout = 95 * time.Second
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("appel Gemini impossible: %w", err)
 	}
@@ -572,7 +574,9 @@ func callOpenAI(ctx context.Context, cfg *LLMSettings, systemPrompt, userPrompt 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+cfg.decryptedKey)
 
-	resp, err := newSafeLLMHTTPClient().Do(req)
+	client := newSafeLLMHTTPClient()
+	client.Timeout = 95 * time.Second
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("appel OpenAI impossible: %w", err)
 	}
@@ -634,7 +638,9 @@ func callOllama(ctx context.Context, cfg *LLMSettings, systemPrompt, userPrompt 
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := newSafeLLMHTTPClient().Do(req)
+	client := newSafeLLMHTTPClient()
+	client.Timeout = 95 * time.Second
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("appel Ollama (%s) impossible: %w", base, err)
 	}
