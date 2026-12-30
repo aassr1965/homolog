@@ -380,12 +380,12 @@
                 const isBranchSelected = currentGEDTaxonomyPath === bPrefix;
 
                 html += `
-                    <div class="tree-node ${isBranchSelected ? 'selected' : ''}" onclick="selectGEDBranch('${bCode}', '${bPrefix}', '${bName.replace(/'/g, "\\'")}')">
-                        <span class="chevron" onclick="toggleGEDBranchCollapse('${bCode}', event)" style="cursor:pointer; padding:2px;">${isOpen ? '▼' : '▶'}</span>
-                        <span>📁 <strong>${bName}</strong></span>
+                    <div class="tree-node ${isBranchSelected ? 'selected' : ''}" data-b-code="${escapeHtml(bCode)}" data-b-prefix="${escapeHtml(bPrefix)}" data-b-name="${escapeHtml(bName)}" onclick="selectGEDBranch(this.dataset.bCode, this.dataset.bPrefix, this.dataset.bName)">
+                        <span class="chevron" data-b-code="${escapeHtml(bCode)}" onclick="toggleGEDBranchCollapse(this.dataset.bCode, event)" style="cursor:pointer; padding:2px;">${isOpen ? '▼' : '▶'}</span>
+                        <span>📁 <strong>${escapeHtml(bName)}</strong></span>
                         <span class="count-badge ok">${bDocs}</span>
                     </div>
-                    <div class="tree-sub ${isOpen ? 'open' : ''}" id="sub-branch-${bCode}">
+                    <div class="tree-sub ${isOpen ? 'open' : ''}" id="sub-branch-${escapeHtml(bCode)}">
                 `;
 
                 folders.forEach(folder => {
@@ -396,8 +396,8 @@
                     const isFolderSelected = currentGEDTaxonomyPath === fPath;
 
                     html += `
-                        <div class="tree-node ${isFolderSelected ? 'selected' : ''}" style="padding-left:24px;" onclick="selectGEDFolder('${fPath}', '${fName.replace(/'/g, "\\'")}')">
-                            <span>📄 ${fName}</span>
+                        <div class="tree-node ${isFolderSelected ? 'selected' : ''}" style="padding-left:24px;" data-f-path="${escapeHtml(fPath)}" data-f-name="${escapeHtml(fName)}" onclick="selectGEDFolder(this.dataset.fPath, this.dataset.fName)">
+                            <span>📄 ${escapeHtml(fName)}</span>
                             <span class="count-badge ${fCount > 0 ? 'ok' : 'req'}">${fCount}</span>
                         </div>
                     `;

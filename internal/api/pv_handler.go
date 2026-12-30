@@ -589,11 +589,20 @@ func (h *PVHandler) CreateICSR(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// SubmitICSR marque un ICSR comme transmis au CNPM / CIOMS avec son accusé de réception.
+// SubmitICSR marque un ICSR comme transmis au CNPM / CIOMS avec son accusé de réception (GXP-06 : réservé PDT / QPPV / AR).
 func (h *PVHandler) SubmitICSR(w http.ResponseWriter, r *http.Request) {
 	user := GetSessionUser(r.Context())
 	if user == nil {
 		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
+		return
+	}
+	if !user.HasPermission(string(domain.PermDocApprovePDT)) &&
+		user.Role != string(domain.RoleDirecteurTechnique) &&
+		user.Role != string(domain.RolePharmacienAssistant) &&
+		user.Role != "responsable_ar" &&
+		user.Role != "manager_affaires_reglementaires" &&
+		user.Role != string(domain.RoleSuperAdminEditeur) {
+		writeJSONError(w, http.StatusForbidden, "BPPV v2.0 / GXP-06 : la transmission officielle d'un ICSR au CNPM est réservée au QPPV / Pharmacien DT / Responsable AR")
 		return
 	}
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
@@ -624,11 +633,18 @@ func (h *PVHandler) SubmitICSR(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"status": "soumis_cnpm", "cnpm_ack_ref": ackRef})
 }
 
-// NullifyICSR annule un ICSR avec motif obligatoire (conservation permanente BPPV v2.0 — jamais de DELETE).
+// NullifyICSR annule un ICSR avec motif obligatoire et ré-authentification 21 CFR Part 11 (GXP-06 / BPPV v2.0 — jamais de DELETE).
 func (h *PVHandler) NullifyICSR(w http.ResponseWriter, r *http.Request) {
 	user := GetSessionUser(r.Context())
 	if user == nil {
 		writeJSONError(w, http.StatusUnauthorized, "Authentification requise")
+		return
+	}
+	if !user.HasPermission(string(domain.PermDocApprovePDT)) &&
+		user.Role != string(domain.RoleDirecteurTechnique) &&
+		user.Role != string(domain.RolePharmacienAssistant) &&
+		user.Role != string(domain.RoleSuperAdminEditeur) {
+		writeJSONError(w, http.StatusForbidden, "BPPV v2.0 / GXP-06 : l'annulation d'un ICSR est réservée au QPPV / Pharmacien Directeur Technique")
 		return
 	}
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
@@ -637,12 +653,17 @@ func (h *PVHandler) NullifyICSR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Reason string `json:"reason"`
+		Reason   string `json:"reason"`
+		Password string `json:"password"`
+		TOTPCode string `json:"totp_code"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&req)
 	reason := strings.TrimSpace(req.Reason)
 	if len(reason) < 5 {
 		writeJSONError(w, http.StatusBadRequest, "Motif d'annulation obligatoire (≥ 5 caractères) — les ICSRs sont conservés de manière permanente")
+		return
+	}
+	if !verifyElectronicSignatureCredentials(w, r, h.pool, h.auditSvc, user, req.Password, req.TOTPCode, "pv_icsr_nullify", id.String()) {
 		return
 	}
 

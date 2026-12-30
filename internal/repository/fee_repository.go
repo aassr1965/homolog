@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -220,7 +221,7 @@ const paymentSlipFromJoin = `
 	JOIN dossiers d ON d.id = s.dossier_id
 	LEFT JOIN medicines p_med ON p_med.id = d.medicine_id
 	LEFT JOIN medical_devices p_dm ON p_dm.id = d.medical_device_id
-	LEFT JOIN establishments est ON est.id = org.id
+	LEFT JOIN establishments est ON est.organization_id = org.id
 	LEFT JOIN anpp_fee_schedules sch ON sch.id = s.fee_schedule_id
 	LEFT JOIN ged_documents doc ON doc.id = s.receipt_document_id
 	LEFT JOIN ged_documents fx_doc ON fx_doc.id = s.fx_attestation_doc_id
@@ -348,9 +349,12 @@ func (r *FeeRepository) VerifyPaymentSlip1A4(
 		return nil, fmt.Errorf("impossible de vérifier un bordereau annulé")
 	}
 
-	// 2. Contrôle de concordance financière & SoD (Maker != Checker)
+	// 2. Contrôle de concordance financière & SoD (Maker != Checker — GXP-06)
 	amountOK := slip.AmountDZD >= expectedAmount
 	sodPassed := slip.GeneratedBy == nil || *slip.GeneratedBy != verifierID
+	if !sodPassed {
+		return nil, fmt.Errorf("séparation des tâches (SoD / BPF) : le collaborateur ayant émis le bordereau 1.A.4 ne peut pas l'auto-vérifier")
+	}
 
 	// 3. Contrôle de l'attestation de taux de change Banque d'Algérie
 	requiresFX := req.RequiresFXAttestation
@@ -488,6 +492,28 @@ func (r *FeeRepository) VerifyPaymentSlip1A4(
 }
 
 // GetSection1A4Summary compile un état des lieux exhaustif de la section 1.A.4 pour un dossier
+// ResolveFeeScheduleProcedureCode traduit un code procédure CTD/DM (NI, NF, RI, RF, MI, MF, HOMOLOG_DM...)
+// vers la clé métier stockée dans anpp_fee_schedules.procedure_code (LOG-04).
+func ResolveFeeScheduleProcedureCode(procCode, productType string) string {
+	switch strings.ToUpper(strings.TrimSpace(procCode)) {
+	case "NI":
+		return "generique_importe"
+	case "NF":
+		return "generique_local"
+	case "RI", "RF":
+		return "renouvellement"
+	case "MI", "MF":
+		return "modification_majeure"
+	case "HOMOLOG_DM", "DM":
+		return "dm_classe_iia"
+	default:
+		if strings.EqualFold(productType, "dm") || strings.EqualFold(productType, "dispositif_medical") {
+			return "dm_classe_iia"
+		}
+		return procCode
+	}
+}
+
 func (r *FeeRepository) GetSection1A4Summary(ctx context.Context, orgID, dossierID string) (*domain.Section1A4Summary, error) {
 	// 1. Lire le dossier
 	var dossierCode, procCode, productType string
@@ -502,8 +528,12 @@ func (r *FeeRepository) GetSection1A4Summary(ctx context.Context, orgID, dossier
 
 	isImported := (procCode == "NI" || procCode == "RI" || procCode == "MI" || procCode == "dm_importe")
 
-	// 2. Barème attendu
-	feeSched, err := r.GetFeeScheduleForProcedure(ctx, procCode, time.Now())
+	// 2. Barème attendu (LOG-04 : résolution du code barème métier depuis le code procédure CTD/DM)
+	scheduleKey := ResolveFeeScheduleProcedureCode(procCode, productType)
+	feeSched, err := r.GetFeeScheduleForProcedure(ctx, scheduleKey, time.Now())
+	if err != nil || feeSched == nil {
+		feeSched, err = r.GetFeeScheduleForProcedure(ctx, procCode, time.Now())
+	}
 	var expectedAmt float64
 	var feeLabel, legalRef string
 	if err == nil && feeSched != nil {

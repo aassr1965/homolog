@@ -575,15 +575,15 @@ const mockAuditTrail = [
                         "🧪 Bascule de Rôle Active (Environnement Dev)",
                         `<div style="display:flex; flex-direction:column; gap:8px;">
                             <div style="color:var(--accent-blue); font-weight:700;">
-                                ✓ Connecté en tant que : ${data.user.first_name} ${data.user.last_name}
+                                ✓ Connecté en tant que : ${escapeHtml(data.user.first_name)} ${escapeHtml(data.user.last_name)}
                             </div>
                             <div style="background:var(--bg-surface); border:1px solid var(--border-color); border-radius:4px; padding:10px; font-size:11px; display:flex; flex-direction:column; gap:4px;">
-                                <div><strong>Email :</strong> <code>${data.user.email}</code></div>
-                                <div><strong>Rôle BPF :</strong> <span style="font-weight:600; color:var(--accent-emerald);">${formatRole(data.user.role)}</span></div>
-                                <div><strong>Permissions Version :</strong> v${data.user.permissions_version || 1}</div>
+                                <div><strong>Email :</strong> <code>${escapeHtml(data.user.email)}</code></div>
+                                <div><strong>Rôle BPF :</strong> <span style="font-weight:600; color:var(--accent-emerald);">${escapeHtml(formatRole(data.user.role))}</span></div>
+                                <div><strong>Permissions Version :</strong> v${Number(data.user.permissions_version || 1)}</div>
                                 <div><strong>Droits Effectifs (${(data.user.permissions || []).length}/14) :</strong></div>
                                 <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">
-                                    ${(data.user.permissions || []).map(p => `<span style="background:var(--badge-bg); color:var(--accent-blue); font-size:9px; padding:1px 5px; border-radius:3px; font-family:monospace;">${p}</span>`).join('')}
+                                    ${(data.user.permissions || []).map(p => `<span style="background:var(--badge-bg); color:var(--accent-blue); font-size:9px; padding:1px 5px; border-radius:3px; font-family:monospace;">${escapeHtml(p)}</span>`).join('')}
                                 </div>
                             </div>
                             <div style="font-size:11px; color:var(--text-dim);">

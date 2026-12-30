@@ -498,6 +498,13 @@ func (r *WorkflowRepository) ApproveItem(ctx context.Context, orgID, itemID, app
 	}
 
 	now := time.Now().UTC()
+	// DB-03 : scellement + trace dossier_item_reviews dans une transaction ACID unique
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("ouverture transaction visa DT impossible : %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
 	query := `
 		UPDATE dossier_checklist_items
 		SET workflow_status = 'approved_sealed',
@@ -509,7 +516,7 @@ func (r *WorkflowRepository) ApproveItem(ctx context.Context, orgID, itemID, app
 		    updated_at = $2
 		WHERE id = $4 AND workflow_status = 'pending_approval' AND is_locked = FALSE
 	`
-	tag, err := r.pool.Exec(ctx, query, approverID, now, seal, itemID)
+	tag, err := tx.Exec(ctx, query, approverID, now, seal, itemID)
 	if err != nil {
 		return nil, fmt.Errorf("échec scellement visa DT : %w", err)
 	}
@@ -517,7 +524,16 @@ func (r *WorkflowRepository) ApproveItem(ctx context.Context, orgID, itemID, app
 		return nil, errors.New("transition de workflow invalide : la section a déjà été scellée ou modifiée entre-temps")
 	}
 
-	_ = r.AddReviewEntry(ctx, itemID, approverID, approverRole, domain.ReviewTypeQualityPassed, "Visa légal apposé sous 21 CFR Part 11 par le Pharmacien DT. Document officiellement scellé v1.0.", "v1.0")
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO dossier_item_reviews (dossier_item_id, author_id, author_role, review_type, comment, revision_version)
+		VALUES ($1, $2, $3, $4, $5, $6)
+	`, itemID, approverID, approverRole, string(domain.ReviewTypeQualityPassed),
+		"Visa légal apposé sous 21 CFR Part 11 par le Pharmacien DT. Document officiellement scellé v1.0.", "v1.0"); err != nil {
+		return nil, fmt.Errorf("échec enregistrement revue qualité lors du visa DT : %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("échec validation transactionnelle visa DT : %w", err)
+	}
 
 	return r.GetChecklistItemByID(ctx, orgID, itemID)
 }
@@ -1172,11 +1188,29 @@ func (r *WorkflowRepository) BatchApproveSections(
 			continue
 		}
 
-		// Génération du sceau cryptographique SHA-256 individuel 21 CFR Part 11
-		sealInput := fmt.Sprintf("HOMOLOG-PDT-BATCH-SEAL:%s:%s:%s:%d", itemID, approverID, approverEmail, now.UnixNano())
+		// Génération du sceau cryptographique SHA-256 individuel 21 CFR Part 11 lié au contenu documentaire (§11.70 / GXP-02)
+		var gedDocIDStr, fileSHA string
+		if item.GEDDocumentID != nil {
+			gedDocIDStr = item.GEDDocumentID.String()
+			_ = r.pool.QueryRow(ctx, `
+				SELECT COALESCE(file_sha256, '') FROM ged_versions
+				WHERE document_id = $1 ORDER BY created_at DESC LIMIT 1
+			`, *item.GEDDocumentID).Scan(&fileSHA)
+		}
+		sealInput := fmt.Sprintf("HOMOLOG-PDT-BATCH-SEAL:%s:%s:%s:%s:%s:%s:%d",
+			itemID, gedDocIDStr, fileSHA, item.CurrentRevision, approverID, approverEmail, now.UnixNano())
 		sealBytes := sha256.Sum256([]byte(sealInput))
 		sealHash := hex.EncodeToString(sealBytes[:])
 
+		// DB-03 : scellement + trace dossier_item_reviews dans une transaction atomique avec garde workflow_status = 'pending_approval'
+		tx, txErr := r.pool.Begin(ctx)
+		if txErr != nil {
+			itemRes.Success = false
+			itemRes.ErrorMessage = "Erreur ouverture transaction de scellement"
+			response.TotalFailed++
+			response.Items = append(response.Items, itemRes)
+			continue
+		}
 		updateQuery := `
 			UPDATE dossier_checklist_items
 			SET workflow_status = 'approved_sealed',
@@ -1187,18 +1221,23 @@ func (r *WorkflowRepository) BatchApproveSections(
 			    approver_signature_seal = $3,
 			    is_locked = false,
 			    updated_at = $2
-			WHERE id = $4
+			WHERE id = $4 AND workflow_status = 'pending_approval'
 		`
-		_, err = r.pool.Exec(ctx, updateQuery, approverID, now, sealHash, itemID)
-		if err != nil {
+		tag, err := tx.Exec(ctx, updateQuery, approverID, now, sealHash, itemID)
+		if err != nil || tag.RowsAffected() == 0 {
+			_ = tx.Rollback(ctx)
 			itemRes.Success = false
-			itemRes.ErrorMessage = fmt.Sprintf("Erreur mise à jour base de données : %v", err)
+			if err != nil {
+				itemRes.ErrorMessage = fmt.Sprintf("Erreur mise à jour base de données : %v", err)
+			} else {
+				itemRes.ErrorMessage = "Section déjà scellée ou modifiée concurremment"
+			}
 			response.TotalFailed++
 			response.Items = append(response.Items, itemRes)
 			continue
 		}
 
-		// Entrée d'audit trail dans dossier_item_reviews
+		// Entrée d'audit trail dans dossier_item_reviews (atomique dans la même transaction)
 		reviewComment := "Visa officiel Pharmacien DT en signature par lot (Batch 21 CFR Part 11). Document scellé v1.0."
 		if approverRole == "pharmacien_assistant" {
 			delegation, _ := r.GetActiveDTDelegation(ctx, orgID, approverID)
@@ -1206,7 +1245,24 @@ func (r *WorkflowRepository) BatchApproveSections(
 				reviewComment = fmt.Sprintf("Visa officiel Pharmacien DT par intérim (Pharmacien Assistant - Mandat Décret 21-82 Art. 24, Réf MIPH: %s). Document scellé v1.0.", delegation.MIPHNotificationRef)
 			}
 		}
-		_ = r.AddReviewEntry(ctx, itemID, approverID, approverRole, domain.ReviewTypeQualityPassed, reviewComment, "v1.0")
+		if _, revErr := tx.Exec(ctx, `
+			INSERT INTO dossier_item_reviews (dossier_item_id, author_id, author_role, review_type, comment, revision_version)
+			VALUES ($1, $2, $3, $4, $5, $6)
+		`, itemID, approverID, approverRole, string(domain.ReviewTypeQualityPassed), reviewComment, "v1.0"); revErr != nil {
+			_ = tx.Rollback(ctx)
+			itemRes.Success = false
+			itemRes.ErrorMessage = "Erreur enregistrement trace de revue qualité"
+			response.TotalFailed++
+			response.Items = append(response.Items, itemRes)
+			continue
+		}
+		if commitErr := tx.Commit(ctx); commitErr != nil {
+			itemRes.Success = false
+			itemRes.ErrorMessage = "Erreur validation transactionnelle du scellement"
+			response.TotalFailed++
+			response.Items = append(response.Items, itemRes)
+			continue
+		}
 
 		// Mettre à jour le cache local pour les éventuels déblocages de gating sur les pièces suivantes du même dossier
 		for idx := range dItems {

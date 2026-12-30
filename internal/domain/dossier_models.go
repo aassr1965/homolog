@@ -843,8 +843,30 @@ func GenerateClassificationChecklist(originType string, isPharmaEstablishment bo
 
 // GeneratePDTSignatureSeal calculates the 21 CFR Part 11 cryptographic seal for Technical Director validation
 func GeneratePDTSignatureSeal(dossierID, userID uuid.UUID, userRole string, signedAt time.Time) string {
-	payload := fmt.Sprintf("DOSSIER:%s|PDT:%s|ROLE:%s|TIME:%s|ALCOA_PLUS:VALIDATED",
+	return GeneratePDTSignatureSealWithItems(dossierID, userID, userRole, signedAt, nil)
+}
+
+// GeneratePDTSignatureSealWithItems lie cryptographiquement le visa PDT au contenu exact des pièces GED du dossier (21 CFR Part 11 §11.70 / GXP-02).
+func GeneratePDTSignatureSealWithItems(dossierID, userID uuid.UUID, userRole string, signedAt time.Time, items []ChecklistItem) string {
+	var itemsHash strings.Builder
+	for _, it := range items {
+		docID := ""
+		if it.GEDDocumentID != nil {
+			docID = it.GEDDocumentID.String()
+		}
+		itemsHash.WriteString(it.ItemCode)
+		itemsHash.WriteByte(':')
+		itemsHash.WriteString(string(it.Status))
+		itemsHash.WriteByte(':')
+		itemsHash.WriteString(docID)
+		itemsHash.WriteByte(':')
+		itemsHash.WriteString(it.CurrentRevision)
+		itemsHash.WriteByte(';')
+	}
+	contentSum := sha256.Sum256([]byte(itemsHash.String()))
+	payload := fmt.Sprintf("DOSSIER:%s|CONTENT:%s|PDT:%s|ROLE:%s|TIME:%s|ALCOA_PLUS:VALIDATED",
 		dossierID.String(),
+		hex.EncodeToString(contentSum[:]),
 		userID.String(),
 		userRole,
 		signedAt.UTC().Format(time.RFC3339Nano),

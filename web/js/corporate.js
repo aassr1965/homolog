@@ -2487,17 +2487,7 @@ function closeCorporateModal(id) {
     }
 }
 
-// Utilitaires locaux
-function escapeHtml(str) {
-    if (!str) return '';
-    return String(str)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#039;");
-}
-
+// Utilitaires locaux (XSS-02 : utilise window.escapeHtml défini dans app.js pour éviter d'écraser escapeHtml(0))
 function formatDate(dateStr) {
     if (!dateStr) return '-';
     try {

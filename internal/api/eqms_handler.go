@@ -796,6 +796,19 @@ func (h *EQMSHandler) CloseCAPA(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	// LOG-03 : vérifier qu'aucune action CAPA n'est encore ouverte avant clôture définitive
+	var openActions int
+	if err := h.pool.QueryRow(r.Context(), `
+		SELECT COUNT(*) FROM eqms_capa_actions
+		WHERE capa_id = $1 AND organization_id = $2 AND status <> 'terminee'
+	`, id, user.OrganizationID).Scan(&openActions); err == nil && openActions > 0 {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
+			"error":        fmt.Sprintf("Clôture bloquée (BPF / LOG-03) : %d action(s) CAPA ne sont pas encore au statut 'terminee'.", openActions),
+			"code":         "CAPA_ACTIONS_OPEN",
+			"open_actions": openActions,
+		})
+		return
+	}
 	if createdBy != nil && *createdBy == user.UserID {
 		writeJSONError(w, http.StatusForbidden, "Ségrégation des tâches (SoD BPF) : l'initiateur de la CAPA ne peut pas en prononcer la clôture finale")
 		return
@@ -1012,6 +1025,11 @@ func (h *EQMSHandler) ReviewChangeControl(w http.ResponseWriter, r *http.Request
 		writeJSONError(w, http.StatusNotFound, "Change Control introuvable")
 		return
 	}
+	// LOG-03 : interdire toute mutation sur un Change Control déjà clôturé et scellé 21 CFR Part 11
+	if currentStatus == "cloture" {
+		writeJSONError(w, http.StatusConflict, "Change Control déjà clôturé et scellé : aucune modification de revue autorisée (BPF)")
+		return
+	}
 	reviews := make(map[string]any)
 	_ = json.Unmarshal(reviewsRaw, &reviews)
 	reviews[req.Department] = map[string]any{
@@ -1029,8 +1047,24 @@ func (h *EQMSHandler) ReviewChangeControl(w http.ResponseWriter, r *http.Request
 	} else if currentStatus == "brouillon" || currentStatus == "evaluation_risque" {
 		nextStatus = "revue_multipoles"
 	}
-	if len(reviews) >= 2 && nextStatus == "revue_multipoles" {
-		nextStatus = "approuve_interne"
+	// LOG-03 : promotion approuve_interne uniquement si >= 2 évaluateurs distincts ont tous voté "approuve" (aucune réserve ni rejet)
+	if nextStatus == "revue_multipoles" {
+		distinctApproved := make(map[string]bool)
+		hasReserveOrReject := false
+		for _, rawRev := range reviews {
+			if m, ok := rawRev.(map[string]any); ok {
+				dec, _ := m["decision"].(string)
+				rid, _ := m["reviewer_id"].(string)
+				if dec != "approuve" {
+					hasReserveOrReject = true
+				} else if rid != "" {
+					distinctApproved[rid] = true
+				}
+			}
+		}
+		if !hasReserveOrReject && len(distinctApproved) >= 2 {
+			nextStatus = "approuve_interne"
+		}
 	}
 
 	_, err = h.pool.Exec(r.Context(), `

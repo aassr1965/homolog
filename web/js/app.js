@@ -79,6 +79,26 @@ document.addEventListener('DOMContentLoaded', function () {
 window.escapeHtml = escapeHtml;
 window.escapeHTML = escapeHtml;
 
+// Helper anti double-soumission sur actions critiques GxP / SaaS (UI-03)
+const _sanadSubmitLocks = new Set();
+window.withSubmitLock = async function(lockKey, btn, asyncFn) {
+    if (_sanadSubmitLocks.has(lockKey)) return;
+    _sanadSubmitLocks.add(lockKey);
+    if (btn) {
+        btn.disabled = true;
+        btn.setAttribute('aria-busy', 'true');
+    }
+    try {
+        return await asyncFn();
+    } finally {
+        _sanadSubmitLocks.delete(lockKey);
+        if (btn) {
+            btn.disabled = false;
+            btn.removeAttribute('aria-busy');
+        }
+    }
+};
+
 // Cibles de navigation pour la barre d'adresse (Ctrl+K)
         const addressLocations = [
             { icon: "💊", title: "Paracétamol 500mg Comprimé — Module 3 : Qualité CMC", path: "📁 GED > 01_Affaires_Reglementaires > CTD_Paracetamol > Module 3", target: "ctd-para-3" },

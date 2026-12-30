@@ -957,13 +957,14 @@ function openCreateAccountModal(prefill) {
             <label style="display:flex;align-items:center;gap:6px;"><input id="sa-new-inv" type="checkbox" checked> Émettre la facture DZD initiale</label>
         </div>`,
         `<button class="btn-pill" onclick="closeModal('modal-sa-create-account')">Annuler</button>
-         <button class="btn-pill btn-primary" onclick="submitCreateAccountSA()">${p.lead_id ? 'Créer Compte & Provisionner Unité ➔' : 'Créer le Compte'}</button>`
+         <button id="btn-sa-create-account-submit" class="btn-pill btn-primary" onclick="submitCreateAccountSA(this)">${p.lead_id ? 'Créer Compte & Provisionner Unité ➔' : 'Créer le Compte'}</button>`
     );
 }
 
-async function submitCreateAccountSA() {
+async function submitCreateAccountSA(btn) {
     const group_name = document.getElementById('sa-new-name')?.value?.trim();
     if (!group_name) { showToast('Nom du groupe requis', 'warning'); return; }
+    return window.withSubmitLock('submitCreateAccountSA', btn || document.getElementById('btn-sa-create-account-submit'), async () => {
     const res = await fetch('/api/v1/super-admin/accounts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1002,6 +1003,7 @@ async function submitCreateAccountSA() {
         const err = await res.json().catch(() => ({}));
         showToast(err.error || 'Erreur création compte', 'error');
     }
+    });
 }
 
 function openEditSubscriptionModal(idx) {

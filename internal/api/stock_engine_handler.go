@@ -129,6 +129,10 @@ func (h *StockHandler) ReceiveStock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if req.UnitCostDZD < 0 {
+		writeJSONError(w, http.StatusBadRequest, "Le coût unitaire (unit_cost_dzd) ne peut pas être négatif")
+		return
+	}
 	if requiresSSCC && len(req.Containers) == 0 {
 		writeJSONError(w, http.StatusBadRequest, "Contenants SSCC obligatoires pour les Matières Premières, Articles de Conditionnement et Psychotropes")
 		return
@@ -136,9 +140,19 @@ func (h *StockHandler) ReceiveStock(w http.ResponseWriter, r *http.Request) {
 
 	var locID *uuid.UUID
 	if s := strings.TrimSpace(req.LocationID); s != "" {
-		if id, err := uuid.Parse(s); err == nil {
-			locID = &id
+		id, err := uuid.Parse(s)
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, "Identifiant d'emplacement (location_id) invalide")
+			return
 		}
+		var existsInOrg bool
+		if err := h.pool.QueryRow(r.Context(), `
+			SELECT EXISTS(SELECT 1 FROM stock_locations WHERE id = $1 AND organization_id = $2 AND is_active = TRUE)
+		`, id, user.OrganizationID).Scan(&existsInOrg); err != nil || !existsInOrg {
+			writeJSONError(w, http.StatusForbidden, "Emplacement cible introuvable ou hors de votre organisation")
+			return
+		}
+		locID = &id
 	} else {
 		// Par défaut : zone psychotropic_vault pour psychotropes, sinon quarantine
 		targetZone := domain.StockZoneQuarantine
@@ -191,6 +205,20 @@ func (h *StockHandler) ReceiveStock(w http.ResponseWriter, r *http.Request) {
 	if isPsy {
 		initialLotQty = 0
 		movStatus = "EN_ATTENTE_VISA_PSYCHOTROPE"
+	}
+
+	// LOG-05 : interdire la réouverture en QUARANTAINE d'un lot déjà REJETE / EXPIRE / BLOQUE_EXCURSION / BLOQUE_RAPPEL
+	var existingLotStatus string
+	if err := tx.QueryRow(r.Context(), `
+		SELECT status FROM stock_lots
+		WHERE organization_id = $1 AND item_id = $2 AND lot_number = $3
+		FOR UPDATE
+	`, user.OrganizationID, itemID, req.LotNumber).Scan(&existingLotStatus); err == nil {
+		switch existingLotStatus {
+		case "REJETE", "EXPIRE", "BLOQUE_EXCURSION", "BLOQUE_RAPPEL":
+			writeJSONError(w, http.StatusConflict, fmt.Sprintf("Conformité BPF (LOG-05) : impossible de réceptionner sur le lot %s au statut bloqué (%s)", req.LotNumber, existingLotStatus))
+			return
+		}
 	}
 
 	var lotID uuid.UUID
@@ -361,12 +389,42 @@ func (h *StockHandler) PutawayLot(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback(r.Context()) }()
 
-	_, _ = tx.Exec(r.Context(), `UPDATE stock_lots SET location_id = $1, updated_at = NOW() WHERE id = $2`, toLocID, lotID)
-	_, _ = tx.Exec(r.Context(), `UPDATE stock_containers SET location_id = $1 WHERE lot_id = $2`, toLocID, lotID)
-	_, _ = tx.Exec(r.Context(), `
+	if _, err := tx.Exec(r.Context(), `UPDATE stock_lots SET location_id = $1, updated_at = NOW() WHERE id = $2`, toLocID, lotID); err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Erreur mise à jour emplacement lot")
+		return
+	}
+	if _, err := tx.Exec(r.Context(), `UPDATE stock_containers SET location_id = $1 WHERE lot_id = $2`, toLocID, lotID); err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Erreur mise à jour contenants")
+		return
+	}
+	if _, err := tx.Exec(r.Context(), `
 		INSERT INTO stock_movements (organization_id, lot_id, item_id, movement_type, status, from_location_id, to_location_id, qty_delta, reason, performed_by)
 		VALUES ($1,$2,$3,'PUTAWAY','VALIDE',$4,$5,0,$6,$7)
-	`, user.OrganizationID, lotID, itemID, fromLocID, toLocID, strings.TrimSpace(req.Reason), user.UserID)
+	`, user.OrganizationID, lotID, itemID, fromLocID, toLocID, strings.TrimSpace(req.Reason), user.UserID); err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Erreur enregistrement mouvement put-away")
+		return
+	}
+	if h.auditService != nil {
+		if _, err := h.auditService.LogTx(r.Context(), tx, &audit.Entry{
+			OrganizationID: user.OrganizationID,
+			UserID:         &user.UserID,
+			UserEmail:      user.Email,
+			UserRole:       user.Role,
+			Action:         "STOCK_LOT_PUTAWAY",
+			EntityType:     "stock_lot",
+			EntityID:       lotID.String(),
+			IPAddress:      getClientIP(r),
+			UserAgent:      r.UserAgent(),
+			Details: map[string]any{
+				"to_location_id": toLocID.String(),
+				"zone_type":      zoneType,
+				"reason":         strings.TrimSpace(req.Reason),
+			},
+		}); err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "Erreur journalisation Audit Trail put-away")
+			return
+		}
+	}
 
 	if err := tx.Commit(r.Context()); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Erreur validation put-away")
@@ -520,8 +578,29 @@ func (h *StockHandler) AllocateFEFO(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if h.auditService != nil {
+		if _, err := h.auditService.LogTx(r.Context(), tx, &audit.Entry{
+			OrganizationID: user.OrganizationID,
+			UserID:         &user.UserID,
+			UserEmail:      user.Email,
+			UserRole:       user.Role,
+			Action:         "STOCK_FEFO_ALLOCATED",
+			EntityType:     "stock_item",
+			EntityID:       itemID.String(),
+			IPAddress:      getClientIP(r),
+			UserAgent:      r.UserAgent(),
+			Details: map[string]any{
+				"lots_allocated":  len(allocs),
+				"is_psychotropic": isPsy,
+				"min_shelf_days":  minShelf,
+			},
+		}); err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "Erreur journalisation Audit Trail FEFO")
+			return
+		}
+	}
+
 	if err := tx.Commit(r.Context()); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "Erreur validation FEFO")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -598,6 +677,28 @@ func (h *StockHandler) ReturnStock(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, "Erreur enregistrement retour")
 		return
 	}
+	if h.auditService != nil {
+		if _, err := h.auditService.LogTx(r.Context(), tx, &audit.Entry{
+			OrganizationID: user.OrganizationID,
+			UserID:         &user.UserID,
+			UserEmail:      user.Email,
+			UserRole:       user.Role,
+			Action:         "STOCK_RETURN_QUARANTINE",
+			EntityType:     "stock_movement",
+			EntityID:       movID.String(),
+			IPAddress:      getClientIP(r),
+			UserAgent:      r.UserAgent(),
+			Details: map[string]any{
+				"lot_id":          lotID.String(),
+				"qty":             qtyExact,
+				"movement_status": movStatus,
+				"reference_doc":   strings.TrimSpace(req.ReferenceDoc),
+			},
+		}); err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "Erreur journalisation Audit Trail retour")
+			return
+		}
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Erreur commit retour")
 		return
@@ -632,6 +733,22 @@ func (h *StockHandler) CheckExpiryAndRetest(w http.ResponseWriter, r *http.Reque
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Erreur contrôle des dates de péremption")
 		return
+	}
+	if h.auditService != nil && tag.RowsAffected() > 0 {
+		_, _ = h.auditService.Log(r.Context(), &audit.Entry{
+			OrganizationID: user.OrganizationID,
+			UserID:         &user.UserID,
+			UserEmail:      user.Email,
+			UserRole:       user.Role,
+			Action:         "STOCK_EXPIRY_RETEST_CHECK",
+			EntityType:     "stock_lots",
+			EntityID:       user.OrganizationID.String(),
+			IPAddress:      getClientIP(r),
+			UserAgent:      r.UserAgent(),
+			Details: map[string]any{
+				"expired_lots_updated": tag.RowsAffected(),
+			},
+		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"expired_lots_updated": tag.RowsAffected(),
@@ -724,29 +841,59 @@ func (h *StockHandler) ApprovePsychotropicMovement(w http.ResponseWriter, r *htt
 
 	if strings.EqualFold(req.Decision, "REJECT") {
 		if movType == "EXPEDITION" {
-			_, _ = tx.Exec(r.Context(), `UPDATE stock_lots SET quantity_reserved = GREATEST(0, quantity_reserved - $1), updated_at = NOW() WHERE id = $2`, math.Abs(qtyDelta), lotID)
+			if _, err := tx.Exec(r.Context(), `UPDATE stock_lots SET quantity_reserved = GREATEST(0, quantity_reserved - $1), updated_at = NOW() WHERE id = $2`, math.Abs(qtyDelta), lotID); err != nil {
+				writeJSONError(w, http.StatusInternalServerError, "Erreur libération réservation lot psychotrope")
+				return
+			}
 		}
-		_, _ = tx.Exec(r.Context(), `UPDATE stock_movements SET status = 'REJETE', approved_by = $1, approved_at = NOW(), reason = $2 WHERE id = $3`, user.UserID, strings.TrimSpace(req.Reason), movID)
+		if _, err := tx.Exec(r.Context(), `UPDATE stock_movements SET status = 'REJETE', approved_by = $1, approved_at = NOW(), reason = $2 WHERE id = $3`, user.UserID, strings.TrimSpace(req.Reason), movID); err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "Erreur rejet mouvement psychotrope")
+			return
+		}
 	} else {
 		switch movType {
 		case "RECEPTION":
 			var existingQty, existingCUMP float64
 			_ = tx.QueryRow(r.Context(), `SELECT COALESCE(SUM(quantity_on_hand),0) FROM stock_lots WHERE organization_id = $1 AND item_id = $2`, user.OrganizationID, itemID).Scan(&existingQty)
 			_ = tx.QueryRow(r.Context(), `SELECT cump_dzd FROM stock_items WHERE id = $1`, itemID).Scan(&existingCUMP)
-			_, _ = tx.Exec(r.Context(), `UPDATE stock_lots SET quantity_on_hand = quantity_on_hand + $1, updated_at = NOW() WHERE id = $2`, qtyDelta, lotID)
+			if _, err := tx.Exec(r.Context(), `UPDATE stock_lots SET quantity_on_hand = quantity_on_hand + $1, updated_at = NOW() WHERE id = $2`, qtyDelta, lotID); err != nil {
+				writeJSONError(w, http.StatusInternalServerError, "Erreur crédit stock psychotrope")
+				return
+			}
 			if unitCost > 0 {
 				newCUMP := domain.ComputeNewCUMP(existingQty, existingCUMP, qtyDelta, unitCost)
-				_, _ = tx.Exec(r.Context(), `UPDATE stock_items SET cump_dzd = $1, updated_at = NOW() WHERE id = $2`, newCUMP, itemID)
+				if _, err := tx.Exec(r.Context(), `UPDATE stock_items SET cump_dzd = $1, updated_at = NOW() WHERE id = $2`, newCUMP, itemID); err != nil {
+					writeJSONError(w, http.StatusInternalServerError, "Erreur mise à jour CUMP psychotrope")
+					return
+				}
 			}
 		case "EXPEDITION":
+			// LOG-05 : revérifier que le lot est toujours LIBERE avant déduction finale
+			var curLotStatus string
+			if err := tx.QueryRow(r.Context(), `SELECT status FROM stock_lots WHERE id = $1 FOR UPDATE`, lotID).Scan(&curLotStatus); err != nil || curLotStatus != "LIBERE" {
+				writeJSONError(w, http.StatusConflict, fmt.Sprintf("Conformité BPF (LOG-05) : le lot psychotrope n'est plus LIBERE (statut actuel : %s)", curLotStatus))
+				return
+			}
 			absQty := math.Abs(qtyDelta)
-			_, _ = tx.Exec(r.Context(), `UPDATE stock_lots SET quantity_on_hand = quantity_on_hand - $1, quantity_reserved = GREATEST(0, quantity_reserved - $1), updated_at = NOW() WHERE id = $2`, absQty, lotID)
+			if _, err := tx.Exec(r.Context(), `UPDATE stock_lots SET quantity_on_hand = quantity_on_hand - $1, quantity_reserved = GREATEST(0, quantity_reserved - $1), updated_at = NOW() WHERE id = $2`, absQty, lotID); err != nil {
+				writeJSONError(w, http.StatusInternalServerError, "Erreur déduction expédition psychotrope")
+				return
+			}
 		case "RETOUR":
-			_, _ = tx.Exec(r.Context(), `UPDATE stock_lots SET status = 'QUARANTAINE_RETOUR', quantity_on_hand = quantity_on_hand + $1, updated_at = NOW() WHERE id = $2`, qtyDelta, lotID)
+			if _, err := tx.Exec(r.Context(), `UPDATE stock_lots SET status = 'QUARANTAINE_RETOUR', quantity_on_hand = quantity_on_hand + $1, updated_at = NOW() WHERE id = $2`, qtyDelta, lotID); err != nil {
+				writeJSONError(w, http.StatusInternalServerError, "Erreur retour stock psychotrope")
+				return
+			}
 		case "DESTRUCTION":
-			_, _ = tx.Exec(r.Context(), `UPDATE stock_lots SET status = 'REJETE', quantity_on_hand = GREATEST(0, quantity_on_hand - $1), updated_at = NOW() WHERE id = $2`, math.Abs(qtyDelta), lotID)
+			if _, err := tx.Exec(r.Context(), `UPDATE stock_lots SET status = 'REJETE', quantity_on_hand = GREATEST(0, quantity_on_hand - $1), updated_at = NOW() WHERE id = $2`, math.Abs(qtyDelta), lotID); err != nil {
+				writeJSONError(w, http.StatusInternalServerError, "Erreur destruction stock psychotrope")
+				return
+			}
 		}
-		_, _ = tx.Exec(r.Context(), `UPDATE stock_movements SET status = 'VALIDE', approved_by = $1, approved_at = NOW() WHERE id = $2`, user.UserID, movID)
+		if _, err := tx.Exec(r.Context(), `UPDATE stock_movements SET status = 'VALIDE', approved_by = $1, approved_at = NOW() WHERE id = $2`, user.UserID, movID); err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "Erreur validation mouvement psychotrope")
+			return
+		}
 	}
 
 	if h.auditService != nil {
@@ -1013,6 +1160,28 @@ func (h *StockHandler) ImportTemperatureReadings(w http.ResponseWriter, r *http.
 			RETURNING id
 		`, user.OrganizationID, locID, minObs, maxObs, minAllowed, maxAllowed, affectedLots, eqmsDeviationID).Scan(&excID); err == nil {
 			excursionID = &excID
+		}
+	}
+
+	if h.auditService != nil {
+		if _, err := h.auditService.LogTx(r.Context(), tx, &audit.Entry{
+			OrganizationID: user.OrganizationID,
+			UserID:         &user.UserID,
+			UserEmail:      user.Email,
+			UserRole:       user.Role,
+			Action:         "STOCK_TEMPERATURE_IMPORTED",
+			EntityType:     "stock_location",
+			EntityID:       locID.String(),
+			IPAddress:      getClientIP(r),
+			UserAgent:      r.UserAgent(),
+			Details: map[string]any{
+				"readings_recorded":  len(readings),
+				"excursion_detected": excursionDetected,
+				"affected_lots":      affectedLots,
+			},
+		}); err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "Erreur journalisation Audit Trail T°C")
+			return
 		}
 	}
 

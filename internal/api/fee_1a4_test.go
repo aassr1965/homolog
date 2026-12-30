@@ -136,6 +136,16 @@ func TestFeeAPI_Volet1A4_VerificationAndFX(t *testing.T) {
 	r.Post("/api/v1/dossiers/{id}/fees/generate-slip", handler.GenerateDossierPaymentSlip)
 	r.Post("/api/v1/dossiers/{id}/fees/slips/{slipId}/verify-1a4", handler.VerifyPaymentSlip1A4)
 
+	dtUser := &auth.SessionUser{
+		UserID:         dtUserID,
+		OrganizationID: testOrgID,
+		Email:          "dt-1a4@test.dz",
+		FirstName:      "Amine",
+		LastName:       "K.",
+		Role:           "directeur_technique",
+		Permissions:    []string{string(domain.PermDossierView), string(domain.PermDocCheckReview), string(domain.PermDocApprovePDT)},
+	}
+
 	raUser := &auth.SessionUser{
 		UserID:         raUserID,
 		OrganizationID: testOrgID,
@@ -249,7 +259,7 @@ func TestFeeAPI_Volet1A4_VerificationAndFX(t *testing.T) {
 		b, _ := json.Marshal(verifyPayload)
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/dossiers/"+dossierID.String()+"/fees/slips/"+generatedSlipID+"/verify-1a4", bytes.NewReader(b))
 		req.Header.Set("Content-Type", "application/json")
-		req = req.WithContext(context.WithValue(req.Context(), UserContextKey, raUser))
+		req = req.WithContext(context.WithValue(req.Context(), UserContextKey, dtUser)) // Distinct du créateur raUser (SoD GXP-06)
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, req)
 
@@ -299,7 +309,7 @@ func TestFeeAPI_Volet1A4_VerificationAndFX(t *testing.T) {
 		b, _ := json.Marshal(verifyPayload)
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/dossiers/"+dossierID.String()+"/fees/slips/"+generatedSlipID+"/verify-1a4", bytes.NewReader(b))
 		req.Header.Set("Content-Type", "application/json")
-		req = req.WithContext(context.WithValue(req.Context(), UserContextKey, raUser))
+		req = req.WithContext(context.WithValue(req.Context(), UserContextKey, dtUser)) // Distinct du créateur raUser (SoD GXP-06)
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, req)
 

@@ -382,14 +382,14 @@ async function revokeSessionById(sessionId, email) {
         const res = await fetch(`/api/v1/system/sessions/${sessionId}`, { method: "DELETE" });
         const data = await res.json();
         if (!res.ok) {
-            showNotifyModal("Erreur Révocation", data.error || "Impossible de révoquer la session", "⚠️", "Fermer");
+            showNotifyModal("Erreur Révocation", escapeAdminHtml(data.error || "Impossible de révoquer la session"), "⚠️", "Fermer");
             return;
         }
 
-        showNotifyModal("Session Révoquée", `La session de <code>${email}</code> a été détruite avec succès.`, "🔒", "Compris");
+        showNotifyModal("Session Révoquée", `La session de <code>${escapeAdminHtml(email)}</code> a été détruite avec succès.`, "🔒", "Compris");
         loadSystemSessions();
     } catch (e) {
-        showNotifyModal("Erreur Réseau", e.message, "⚠️", "Fermer");
+        showNotifyModal("Erreur Réseau", escapeAdminHtml(e.message || "Erreur réseau"), "⚠️", "Fermer");
     }
 }
 
