@@ -249,7 +249,11 @@ func (e *EncryptedCASStorage) saveEncrypted(ctx context.Context, rootDir, tenant
 
 // Open déchiffre à la volée tout blob muni de l'en-tête SNDC01, et reste 100% rétrocompatible avec les anciens blobs en clair.
 func (e *EncryptedCASStorage) Open(ctx context.Context, storagePath string) (io.ReadCloser, error) {
-	raw, err := os.ReadFile(storagePath)
+	safePath, err := e.inner.resolveSafePath(storagePath)
+	if err != nil {
+		return nil, fmt.Errorf("accès refusé hors du coffre CAS: %w", err)
+	}
+	raw, err := os.ReadFile(safePath)
 	if err != nil {
 		return nil, fmt.Errorf("ouverture du document échouée: %w", err)
 	}

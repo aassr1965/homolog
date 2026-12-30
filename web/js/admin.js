@@ -430,7 +430,7 @@ function renderAdminUserPreview(user) {
                 <button class="btn-pill" style="flex:1; background:var(--accent-blue); color:white; border:none; padding:6px 8px; font-size:11px; font-weight:700; text-align:center;" onclick="openUserPermissionsModal('${user.id}')">
                     🔐 Dérogations
                 </button>
-                <button class="btn-pill" style="flex:1; background:var(--bg-surface); border:1px solid var(--border-color); color:var(--text-main); padding:6px 8px; font-size:11px; font-weight:600; text-align:center;" onclick="openResetPasswordModal('${user.id}', '${escapeAdminHtml(user.email)}', '${escapeAdminHtml(user.first_name + ' ' + user.last_name)}')">
+                <button class="btn-pill" style="flex:1; background:var(--bg-surface); border:1px solid var(--border-color); color:var(--text-main); padding:6px 8px; font-size:11px; font-weight:600; text-align:center;" data-user-id="${escapeAdminHtml(user.id)}" data-user-email="${escapeAdminHtml(user.email)}" data-user-name="${escapeAdminHtml(user.first_name + ' ' + user.last_name)}" onclick="openResetPasswordModal(this.dataset.userId, this.dataset.userEmail, this.dataset.userName)">
                     🔑 Mot de Passe
                 </button>
             </div>

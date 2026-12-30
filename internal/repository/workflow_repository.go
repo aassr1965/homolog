@@ -365,6 +365,20 @@ func (r *WorkflowRepository) SubmitForReview(ctx context.Context, orgID, itemID,
 	if item.IsLocked {
 		return nil, errors.New("veuillez effectuer le Check-in de la section avant de la soumettre en revue")
 	}
+	// Garde-fou LOG-01 : interdire de soumettre une section déjà scellée v1.0 ou hors rédaction, ou sur un dossier verrouillé
+	if item.WorkflowStatus == "approved_sealed" {
+		return nil, errors.New("conformité 21 CFR Part 11 : impossible de soumettre en revue une section déjà scellée v1.0 par le PDT")
+	}
+	if item.WorkflowStatus == "under_review" || item.WorkflowStatus == "pending_approval" {
+		return nil, fmt.Errorf("la section est déjà en cours de validation (statut : %s)", item.WorkflowStatus)
+	}
+	var dossierLocked bool
+	if err := r.pool.QueryRow(ctx, `SELECT is_locked_for_deposit FROM dossiers WHERE id = $1 AND organization_id = $2`, item.DossierID, orgID).Scan(&dossierLocked); err != nil {
+		return nil, fmt.Errorf("vérification verrou dossier impossible : %w", err)
+	}
+	if dossierLocked {
+		return nil, ErrDossierLocked
+	}
 
 	// Contrôle des verrous réglementaires chronologiques (Gating CTD)
 	allItems, err := r.GetDossierItems(ctx, item.DossierID)
@@ -385,10 +399,14 @@ func (r *WorkflowRepository) SubmitForReview(ctx context.Context, orgID, itemID,
 		    maker_submitted_at = $2,
 		    updated_at = $2
 		WHERE id = $3
+		  AND COALESCE(workflow_status, 'draft_pending') IN ('draft_pending', 'drafting', '')
 	`
-	_, err = r.pool.Exec(ctx, query, makerID, now, itemID)
+	tag, err := r.pool.Exec(ctx, query, makerID, now, itemID)
 	if err != nil {
 		return nil, fmt.Errorf("échec soumission en revue : %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, errors.New("transition de workflow invalide : la section n'est plus en rédaction")
 	}
 
 	_ = r.AddReviewEntry(ctx, itemID, makerID, makerRole, domain.ReviewTypeAnnotation, "Projet soumis pour relecture qualité (Checker/AQ) : "+notes, item.CurrentRevision)
@@ -401,6 +419,11 @@ func (r *WorkflowRepository) ReviewItem(ctx context.Context, orgID, itemID, chec
 	item, err := r.GetChecklistItemByID(ctx, orgID, itemID)
 	if err != nil {
 		return nil, err
+	}
+
+	// Garde-fou LOG-01 : seule une section en statut under_review peut être évaluée par le Checker (jamais approved_sealed)
+	if item.WorkflowStatus != "under_review" {
+		return nil, fmt.Errorf("transition de workflow invalide : la revue qualité exige le statut under_review (statut actuel : %s)", item.WorkflowStatus)
 	}
 
 	// Garde-fou BPF SoD : non-auto-approbation (le Maker ne peut pas être le Checker)
@@ -428,11 +451,14 @@ func (r *WorkflowRepository) ReviewItem(ctx context.Context, orgID, itemID, chec
 		    checker_decision = $4,
 		    checker_notes = $5,
 		    updated_at = $3
-		WHERE id = $6
+		WHERE id = $6 AND workflow_status = 'under_review'
 	`
-	_, err = r.pool.Exec(ctx, query, newWfStatus, checkerID, now, decision, notes, itemID)
+	tag, err := r.pool.Exec(ctx, query, newWfStatus, checkerID, now, decision, notes, itemID)
 	if err != nil {
 		return nil, fmt.Errorf("échec enregistrement revue qualité : %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, errors.New("transition de workflow invalide : la section n'est plus en attente de revue qualité")
 	}
 
 	_ = r.AddReviewEntry(ctx, itemID, checkerID, checkerRole, revType, notes, item.CurrentRevision)
@@ -445,6 +471,14 @@ func (r *WorkflowRepository) ApproveItem(ctx context.Context, orgID, itemID, app
 	item, err := r.GetChecklistItemByID(ctx, orgID, itemID)
 	if err != nil {
 		return nil, err
+	}
+
+	// Garde-fou LOG-01 : la section doit être déverrouillée et validée par le Checker (pending_approval) avant visa PDT
+	if item.IsLocked {
+		return nil, errors.New("la section est actuellement verrouillée en édition (Check-out actif) : impossible d'apposer le visa DT")
+	}
+	if item.WorkflowStatus != "pending_approval" {
+		return nil, fmt.Errorf("transition de workflow invalide : la section doit être au statut pending_approval après revue qualité (statut actuel : %s)", item.WorkflowStatus)
 	}
 
 	// Garde-fou SoD : le Maker ne peut pas être l'Approver unique
@@ -473,11 +507,14 @@ func (r *WorkflowRepository) ApproveItem(ctx context.Context, orgID, itemID, app
 		    approver_signed_at = $2,
 		    approver_signature_seal = $3,
 		    updated_at = $2
-		WHERE id = $4
+		WHERE id = $4 AND workflow_status = 'pending_approval' AND is_locked = FALSE
 	`
-	_, err = r.pool.Exec(ctx, query, approverID, now, seal, itemID)
+	tag, err := r.pool.Exec(ctx, query, approverID, now, seal, itemID)
 	if err != nil {
 		return nil, fmt.Errorf("échec scellement visa DT : %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, errors.New("transition de workflow invalide : la section a déjà été scellée ou modifiée entre-temps")
 	}
 
 	_ = r.AddReviewEntry(ctx, itemID, approverID, approverRole, domain.ReviewTypeQualityPassed, "Visa légal apposé sous 21 CFR Part 11 par le Pharmacien DT. Document officiellement scellé v1.0.", "v1.0")

@@ -1501,7 +1501,8 @@
                             if (!it.ged_document_id) {
                                 gedBtn = `
                                     <button class="btn-pill" style="height:22px; padding:1px 6px; font-size:10px; font-weight:700; background:var(--accent-blue); color:white; border:none;" 
-                                            onclick="event.stopPropagation(); openAttachGEDModal('${it.id}', '${it.item_code}', '${escapeHTML(it.title_fr)}', '${it.requirement_level}')"
+                                            data-item-id="${escapeHTML(it.id)}" data-item-code="${escapeHTML(it.item_code)}" data-item-title="${escapeHTML(it.title_fr)}" data-req-level="${escapeHTML(it.requirement_level)}"
+                                            onclick="event.stopPropagation(); openAttachGEDModal(this.dataset.itemId, this.dataset.itemCode, this.dataset.itemTitle, this.dataset.reqLevel)"
                                             ${isLockedDossier ? 'disabled title="Dossier verrouillé"' : ''} title="Rattacher GED">
                                         📎 GED
                                     </button>

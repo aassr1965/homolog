@@ -337,6 +337,17 @@ func (h *AdminHandler) UpdateUserRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Garde-fou 3 (SEC-04) : vérifier que l'acteur est habilité à modifier le rôle actuel de la cible
+	var currentTargetRole string
+	if err := h.pool.QueryRow(r.Context(), `SELECT role FROM users WHERE id = $1 AND organization_id = $2`, targetUserID, user.OrganizationID).Scan(&currentTargetRole); err != nil {
+		writeJSONError(w, http.StatusNotFound, "Utilisateur introuvable")
+		return
+	}
+	if ok, msg := canManageTargetUserRole(user.Role, currentTargetRole); !ok {
+		writeJSONError(w, http.StatusForbidden, msg)
+		return
+	}
+
 	// Mise à jour et incrémentation de permissions_version pour invalidation immédiate du cache
 	updateQuery := `
 		UPDATE users 
@@ -613,6 +624,20 @@ func (h *AdminHandler) canAdminLabAssignRole(ctx context.Context, actorRole, tar
 	return true, ""
 }
 
+// canManageTargetUserRole protège les comptes privilégiés (super_admin_editeur, admin_systeme_local, PDT 1.A.7) contre toute prise de contrôle ou rétrogradation (SEC-04 / SoD).
+func canManageTargetUserRole(actorRole, targetRole string) (bool, string) {
+	if targetRole == string(domain.RoleSuperAdminEditeur) && actorRole != string(domain.RoleSuperAdminEditeur) {
+		return false, "Garde-fou Sécurité (SEC-04) : seul le Super-Admin Éditeur peut administrer un compte super_admin_editeur."
+	}
+	if targetRole == string(domain.RoleAdminSystemeLocal) && actorRole != string(domain.RoleSuperAdminEditeur) && actorRole != string(domain.RoleAdminSystemeLocal) {
+		return false, "Garde-fou Sécurité / Zero-Trust (SEC-04) : seul un Administrateur Système ou Super-Admin peut administrer un compte admin_systeme_local."
+	}
+	if targetRole == string(domain.RoleDirecteurTechnique) && actorRole == string(domain.RoleAdminLaboratoire) {
+		return false, "Garde-fou SoD / 21 CFR Part 11 (SEC-04) : l'Administrateur Laboratoire ne peut pas modifier le rôle ni réinitialiser les identifiants/2FA du Pharmacien Directeur Technique (1.A.7)."
+	}
+	return true, ""
+}
+
 // CreateUser crée un nouveau collaborateur au sein de l'organisation
 func (h *AdminHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 	admin := GetSessionUser(r.Context())
@@ -872,6 +897,17 @@ func (h *AdminHandler) ResetUserPassword(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	// Garde-fou SEC-04 : interdire à admin_laboratoire de réinitialiser le mot de passe du PDT, admin_systeme_local ou super_admin_editeur
+	var currentTargetRole string
+	if err := h.pool.QueryRow(r.Context(), `SELECT role FROM users WHERE id = $1 AND organization_id = $2`, targetUserID, admin.OrganizationID).Scan(&currentTargetRole); err != nil {
+		writeJSONError(w, http.StatusNotFound, "Utilisateur introuvable")
+		return
+	}
+	if ok, msg := canManageTargetUserRole(admin.Role, currentTargetRole); !ok {
+		writeJSONError(w, http.StatusForbidden, msg)
+		return
+	}
+
 	hashedPassword, err := auth.HashPassword(req.NewPassword, nil)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Erreur lors du hachage du mot de passe")
@@ -953,6 +989,17 @@ func (h *AdminHandler) ResetUserTOTP(w http.ResponseWriter, r *http.Request) {
 	req.Reason = strings.TrimSpace(req.Reason)
 	if len(req.Reason) < 3 {
 		writeJSONError(w, http.StatusBadRequest, "Un motif de réinitialisation 2FA est requis")
+		return
+	}
+
+	// Garde-fou SEC-04 : interdire à admin_laboratoire de réinitialiser le 2FA du PDT, admin_systeme_local ou super_admin_editeur
+	var currentTargetRole string
+	if err := h.pool.QueryRow(r.Context(), `SELECT role FROM users WHERE id = $1 AND organization_id = $2`, targetUserID, admin.OrganizationID).Scan(&currentTargetRole); err != nil {
+		writeJSONError(w, http.StatusNotFound, "Utilisateur introuvable")
+		return
+	}
+	if ok, msg := canManageTargetUserRole(admin.Role, currentTargetRole); !ok {
+		writeJSONError(w, http.StatusForbidden, msg)
 		return
 	}
 

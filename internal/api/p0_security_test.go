@@ -206,7 +206,7 @@ func TestP0SecurityRegressions(t *testing.T) {
 			"role":            "directeur_technique",
 			"password_hash":   "$argon2id$fake",
 		}})
-		if _, err := sysOnPrem.restoreTablesData(ctx, map[string][]byte{"users": malUsers}, orgID.String(), false); err == nil {
+		if _, err := sysOnPrem.restoreTablesData(ctx, map[string][]byte{"users": malUsers}, orgID.String(), false, orgID.String(), "./data/storage"); err == nil {
 			t.Errorf("SEC-10 : injection d'un compte directeur_technique via restoreTablesData aurait dû être bloquée")
 		}
 	})

@@ -385,6 +385,11 @@ func (h *StockHandler) ReleaseQCLotPDT(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusForbidden, "Séparation des tâches (SoD) : l'analyste ayant saisi les résultats CQ ne peut pas signer la libération PDT du même lot")
 		return
 	}
+	// Contrôle BPF / OOS (GXP-07) : interdiction de libérer un lot dont la conclusion CQ n'est pas CONFORME
+	if decision == "LIBERE" && strings.ToUpper(strings.TrimSpace(cqConclusion)) != "CONFORME" {
+		writeJSONError(w, http.StatusUnprocessableEntity, fmt.Sprintf("Conformité BPF / OOS : impossible de libérer un lot dont la conclusion analytique CQ est %q (CONFORME exigé)", cqConclusion))
+		return
+	}
 
 	now := time.Now().UTC()
 	coaNumber := fmt.Sprintf("COA-%d-%s", now.Year(), strings.ToUpper(uuid.New().String()[:6]))
@@ -1112,25 +1117,31 @@ func (h *StockHandler) RecordWeighing(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var (
-		lotItemID   uuid.UUID
-		lotNumber   string
-		lotStatus   string
-		qtyOnHand   float64
-		qtyReserved float64
-		unitCost    float64
-		potencyPct  float64
-		moisturePct float64
-		fromLocID   *uuid.UUID
+		lotItemID      uuid.UUID
+		lotNumber      string
+		lotStatus      string
+		qtyOnHand      float64
+		qtyReserved    float64
+		unitCost       float64
+		potencyPct     float64
+		moisturePct    float64
+		fromLocID      *uuid.UUID
+		expiryDate     *time.Time
+		retestDate     *time.Time
+		isPsychotropic bool
 	)
 	err = tx.QueryRow(r.Context(), `
-		SELECT item_id, lot_number, status, quantity_on_hand, quantity_reserved,
-		       unit_cost_dzd, COALESCE(potency_pct, 100.0), COALESCE(moisture_pct, 0.0), location_id
-		FROM stock_lots
-		WHERE id = $1 AND organization_id = $2
-		FOR UPDATE
+		SELECT sl.item_id, sl.lot_number, sl.status, sl.quantity_on_hand, sl.quantity_reserved,
+		       sl.unit_cost_dzd, COALESCE(sl.potency_pct, 100.0), COALESCE(sl.moisture_pct, 0.0), sl.location_id,
+		       sl.expiry_date, sl.retest_date, COALESCE(si.is_psychotropic, FALSE)
+		FROM stock_lots sl
+		JOIN stock_items si ON si.id = sl.item_id
+		WHERE sl.id = $1 AND sl.organization_id = $2
+		FOR UPDATE OF sl
 	`, sourceLotID, user.OrganizationID).Scan(
 		&lotItemID, &lotNumber, &lotStatus, &qtyOnHand, &qtyReserved,
 		&unitCost, &potencyPct, &moisturePct, &fromLocID,
+		&expiryDate, &retestDate, &isPsychotropic,
 	)
 	if err != nil {
 		writeJSONError(w, http.StatusNotFound, "Lot source introuvable")
@@ -1142,6 +1153,21 @@ func (h *StockHandler) RecordWeighing(w http.ResponseWriter, r *http.Request) {
 	}
 	if lotStatus != "LIBERE" {
 		writeJSONError(w, http.StatusConflict, fmt.Sprintf("Le lot source %s n'est pas LIBERE (statut : %s)", lotNumber, lotStatus))
+		return
+	}
+	// Contrôle BPF péremption / retest (LOG-02) : impossible de consommer un lot expiré ou en dépassement de Retest Date
+	todayUTC := time.Now().UTC().Truncate(24 * time.Hour)
+	if expiryDate != nil && expiryDate.UTC().Truncate(24*time.Hour).Before(todayUTC) {
+		writeJSONError(w, http.StatusConflict, fmt.Sprintf("Conformité BPF : le lot source %s est périmé depuis le %s — consommation eBMR interdite", lotNumber, expiryDate.Format("2006-01-02")))
+		return
+	}
+	if retestDate != nil && retestDate.UTC().Truncate(24*time.Hour).Before(todayUTC) {
+		writeJSONError(w, http.StatusConflict, fmt.Sprintf("Conformité BPF : le lot source %s a dépassé sa date de recontrôle (%s) — réanalyse CQ obligatoire avant pesée", lotNumber, retestDate.Format("2006-01-02")))
+		return
+	}
+	// Contrôle Décret 19-379 (LOG-02) : pesée d'une matière psychotrope soumise à habilitation PDT / STOCK_RELEASE_PDT
+	if isPsychotropic && !user.HasPermission(string(domain.PermStockReleasePDT)) && user.Role != string(domain.RoleDirecteurTechnique) {
+		writeJSONError(w, http.StatusForbidden, "Conformité Décret 19-379 (Psychotropes) : la pesée eBMR d'une matière psychotrope requiert le visa/habilitation du Pharmacien Directeur Technique (STOCK_RELEASE_PDT)")
 		return
 	}
 

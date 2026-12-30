@@ -152,3 +152,19 @@ func TestEncryptedCASStorageRoundTripAndBackwardCompat(t *testing.T) {
 		t.Fatal("contenu différent après migration rétroactive")
 	}
 }
+
+func TestEncryptedCASStorage_Open_RejectsPathTraversal(t *testing.T) {
+	baseDir := t.TempDir()
+	local, err := NewLocalCASStorage(baseDir)
+	if err != nil {
+		t.Fatalf("NewLocalCASStorage: %v", err)
+	}
+	resolver, err := NewStaticKeyResolver(bytes.Repeat([]byte{0x42}, 32))
+	if err != nil {
+		t.Fatalf("NewStaticKeyResolver: %v", err)
+	}
+	enc := NewEncryptedCASStorage(local, resolver)
+	if _, err := enc.Open(context.Background(), "../../.env"); err == nil {
+		t.Fatalf("SEC-02 : EncryptedCASStorage.Open aurait dû rejeter un chemin hors coffre CAS (../../.env)")
+	}
+}

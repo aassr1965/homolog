@@ -1051,7 +1051,7 @@ function renderChecklistTabHtml(app) {
             // Statut de rattachement GED
             let gedInfo = '';
             if (it.ged_document_id) {
-                let docActions = `<button class="btn-table-icon btn-table-icon-primary" onclick="openCorporateDocumentViewer('${it.ged_document_id}', '${escapeHtml(it.document_name)}', '${it.item_code}')" title="Visionner la pièce jointe">👁️</button>`;
+                let docActions = `<button class="btn-table-icon btn-table-icon-primary" data-doc-id="${escapeHtml(it.ged_document_id)}" data-doc-name="${escapeHtml(it.document_name || '')}" data-item-code="${escapeHtml(it.item_code || '')}" onclick="openCorporateDocumentViewer(this.dataset.docId, this.dataset.docName, this.dataset.itemCode)" title="Visionner la pièce jointe">👁️</button>`;
                 if (canAttach) {
                     docActions += `
                         <button class="btn-table-icon" onclick="openCorporateUploadModal('${app.id}', '${it.id}')" title="Téléverser un nouveau document / remplacer">📤</button>
@@ -1061,7 +1061,7 @@ function renderChecklistTabHtml(app) {
                 gedInfo = `
                     <div style="display:flex; align-items:center; gap:6px; margin-top:4px;">
                         <span class="badge-icon-status" style="width:20px; height:20px; font-size:11px; background:rgba(5,150,105,0.12); border:1px solid rgba(5,150,105,0.3); flex-shrink:0;" title="Statut GED : Document rattaché">✅</span>
-                        <a href="javascript:void(0)" onclick="openCorporateDocumentViewer('${it.ged_document_id}', '${escapeHtml(it.document_name)}', '${it.item_code}')" style="font-size:10px; color:var(--accent-blue); font-weight:700; text-decoration:underline; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:180px;" title="${escapeHtml(it.document_name || 'Document GED')}">
+                        <a href="javascript:void(0)" data-doc-id="${escapeHtml(it.ged_document_id)}" data-doc-name="${escapeHtml(it.document_name || '')}" data-item-code="${escapeHtml(it.item_code || '')}" onclick="openCorporateDocumentViewer(this.dataset.docId, this.dataset.docName, this.dataset.itemCode)" style="font-size:10px; color:var(--accent-blue); font-weight:700; text-decoration:underline; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:180px;" title="${escapeHtml(it.document_name || 'Document GED')}">
                             ${escapeHtml(it.document_name || 'Document GED')}
                         </a>
                         <div style="margin-left:auto; display:inline-flex; gap:4px; align-items:center;">
