@@ -554,31 +554,34 @@ async function loadLotRecalls() {
 
 async function createLotRecall(e) {
     e.preventDefault();
-    const payload = {
-        product_kind: document.getElementById('recall-kind').value,
-        product_name: document.getElementById('recall-product').value.trim(),
-        lot_numbers: document.getElementById('recall-lots').value.trim(),
-        severity_class: document.getElementById('recall-severity').value,
-        is_mock_drill: document.getElementById('recall-mock').checked,
-        reason: document.getElementById('recall-reason').value.trim()
-    };
-    try {
-        const res = await fetch('/api/v1/recalls', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        });
-        const data = await res.json();
-        if (!res.ok) {
-            showToast(data.error || 'Erreur création rappel', 'error');
-            return;
+    const submitBtn = e.target ? e.target.querySelector('button[type="submit"]') : null;
+    return window.withSubmitLock('createLotRecall', submitBtn, async () => {
+        const payload = {
+            product_kind: document.getElementById('recall-kind').value,
+            product_name: document.getElementById('recall-product').value.trim(),
+            lot_numbers: document.getElementById('recall-lots').value.trim(),
+            severity_class: document.getElementById('recall-severity').value,
+            is_mock_drill: document.getElementById('recall-mock').checked,
+            reason: document.getElementById('recall-reason').value.trim()
+        };
+        try {
+            const res = await fetch('/api/v1/recalls', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                showToast(data.error || 'Erreur création rappel', 'error');
+                return;
+            }
+            showToast(`🚨 Rappel ${data.recall_reference} enregistré (SLA 24h démarré).`, 'success');
+            e.target.reset();
+            loadLotRecalls();
+        } catch (err) {
+            showToast('Erreur réseau : ' + err.message, 'error');
         }
-        showToast(`🚨 Rappel ${data.recall_reference} enregistré (SLA 24h démarré).`, 'success');
-        e.target.reset();
-        loadLotRecalls();
-    } catch (err) {
-        showToast('Erreur réseau : ' + err.message, 'error');
-    }
+    });
 }
 window.createLotRecall = createLotRecall;
 

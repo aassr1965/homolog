@@ -67,9 +67,9 @@
             dialog.style.left = '10px';
             dialog.style.top = '10px';
             dialog.style.width = 'calc(100vw - 20px)';
-            dialog.style.height = 'calc(100vh - 20px)';
+            dialog.style.height = 'calc(100dvh - 20px)';
             dialog.style.maxWidth = 'calc(100vw - 20px)';
-            dialog.style.maxHeight = 'calc(100vh - 20px)';
+            dialog.style.maxHeight = 'calc(100dvh - 20px)';
             dialog.style.borderRadius = '6px';
 
             if (btn) {
@@ -83,9 +83,9 @@
             dialog.style.left = (parapheurPrevStyles && parapheurPrevStyles.left) || '';
             dialog.style.top = (parapheurPrevStyles && parapheurPrevStyles.top) || '';
             dialog.style.width = (parapheurPrevStyles && parapheurPrevStyles.width) || '1120px';
-            dialog.style.height = (parapheurPrevStyles && parapheurPrevStyles.height) || '88vh';
+            dialog.style.height = (parapheurPrevStyles && parapheurPrevStyles.height) || '88dvh';
             dialog.style.maxWidth = (parapheurPrevStyles && parapheurPrevStyles.maxWidth) || 'min(1120px, calc(100vw - 24px))';
-            dialog.style.maxHeight = (parapheurPrevStyles && parapheurPrevStyles.maxHeight) || '96vh';
+            dialog.style.maxHeight = (parapheurPrevStyles && parapheurPrevStyles.maxHeight) || '96dvh';
             dialog.style.borderRadius = '';
 
             if (btn) {

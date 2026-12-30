@@ -544,9 +544,24 @@ func (h *VariationHandler) SealVariationDT(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	// Générer l'empreinte cryptographique de scellement
+	// Charger la variation pour lier cryptographiquement le sceau au contenu exact (21 CFR Part 11 §11.70 / GXP-02)
+	existingVar, err := h.varRepo.GetVariationRequestByID(r.Context(), user.OrganizationID, varUUID)
+	if err != nil {
+		if err == repository.ErrVariationNotFound {
+			writeJSONError(w, http.StatusNotFound, "Variation introuvable")
+			return
+		}
+		writeJSONError(w, http.StatusInternalServerError, "Erreur lecture variation avant scellement")
+		return
+	}
+
+	// Générer l'empreinte cryptographique de scellement liée au contenu complet de la variation (21 CFR Part 11 §11.70 / GXP-02)
 	now := time.Now().UTC()
-	rawSign := fmt.Sprintf("%s|%s|%s|%s", varUUID.String(), user.UserID.String(), user.Email, now.Format(time.RFC3339))
+	varContentJSON, _ := json.Marshal(existingVar)
+	contentDigest := sha256.Sum256(varContentJSON)
+	rawSign := fmt.Sprintf("%s|%s|%s|%s|%s",
+		varUUID.String(), hex.EncodeToString(contentDigest[:]),
+		user.UserID.String(), user.Email, now.Format(time.RFC3339Nano))
 	hash := sha256.Sum256([]byte(rawSign))
 	seal := fmt.Sprintf("DT-SEAL-VAR-%s", hex.EncodeToString(hash[:16]))
 

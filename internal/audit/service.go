@@ -111,6 +111,11 @@ func NewService(pool *pgxpool.Pool) *Service {
 
 // Log consigne une action de manière immuable avec chaînage cryptographique SHA-256 séquentiel (prev_hash)
 func (s *Service) Log(ctx context.Context, entry *Entry) (*domain.AuditLog, error) {
+	// DB-02 : résoudre la géolocalisation AVANT d'ouvrir la transaction SQL pour ne jamais bloquer le pool sur un appel HTTP externe
+	if entry.Location == "" {
+		entry.Location = ResolveLocation(entry.IPAddress, entry.UserAgent, entry.Details)
+	}
+
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("impossible de démarrer la transaction Audit Trail: %w", err)
@@ -127,17 +132,56 @@ func (s *Service) Log(ctx context.Context, entry *Entry) (*domain.AuditLog, erro
 	return res, nil
 }
 
+// computeAuditEntryHash calcule l'empreinte SHA-256 canonique d'une entrée Audit Trail (21 CFR Part 11 / GXP-03).
+func computeAuditEntryHash(prevHash string, createdAt time.Time, orgID uuid.UUID, userID *uuid.UUID, email, role, action, entityType, entityID string, detailsJSON []byte, ipAddress, location string) string {
+	userIDStr := ""
+	if userID != nil {
+		userIDStr = userID.String()
+	}
+	hasher := sha256.New()
+	hasher.Write([]byte(prevHash))
+	hasher.Write([]byte("|"))
+	hasher.Write([]byte(createdAt.UTC().Truncate(time.Microsecond).Format(time.RFC3339Nano)))
+	hasher.Write([]byte("|"))
+	hasher.Write([]byte(orgID.String()))
+	hasher.Write([]byte("|"))
+	hasher.Write([]byte(userIDStr))
+	hasher.Write([]byte("|"))
+	hasher.Write([]byte(email))
+	hasher.Write([]byte("|"))
+	hasher.Write([]byte(role))
+	hasher.Write([]byte("|"))
+	hasher.Write([]byte(action))
+	hasher.Write([]byte("|"))
+	hasher.Write([]byte(entityType))
+	hasher.Write([]byte("|"))
+	hasher.Write([]byte(entityID))
+	hasher.Write([]byte("|"))
+	hasher.Write(detailsJSON)
+	hasher.Write([]byte("|"))
+	hasher.Write([]byte(ipAddress))
+	hasher.Write([]byte("|"))
+	hasher.Write([]byte(location))
+	return hex.EncodeToString(hasher.Sum(nil))
+}
+
 // LogTx écrit une entrée Audit Trail chaînée SHA-256 dans une transaction PostgreSQL existante (atomicité métier + audit GXP-03).
 func (s *Service) LogTx(ctx context.Context, tx pgx.Tx, entry *Entry) (*domain.AuditLog, error) {
-	now := time.Now().UTC()
+	// Troncature à la microseconde pour alignement exact avec TIMESTAMPTZ PostgreSQL (recalcul SHA-256 déterministe dans VerifyChain)
+	now := time.Now().UTC().Truncate(time.Microsecond)
 
 	detailsJSON, err := json.Marshal(entry.Details)
-	if err != nil {
+	if err != nil || string(detailsJSON) == "null" {
 		detailsJSON = []byte("{}")
 	}
 
+	// DB-02 : dans une transaction ouverte, ne pas bloquer sur un appel HTTP GeoIP externe non caché
 	if entry.Location == "" {
-		entry.Location = ResolveLocation(entry.IPAddress, entry.UserAgent, entry.Details)
+		if cached, ok := geoIPCache.Load(entry.IPAddress); ok {
+			entry.Location = cached.(string)
+		} else {
+			entry.Location = resolveLocationNonBlocking(entry.IPAddress, entry.UserAgent, entry.Details)
+		}
 	}
 
 	// Verrou consultatif transactionnel par organisation : garantit une chaîne SHA-256 linéaire sans bifurcation sous concurrence
@@ -156,35 +200,11 @@ func (s *Service) LogTx(ctx context.Context, tx pgx.Tx, entry *Entry) (*domain.A
 	}
 
 	// Calcul de l'empreinte cryptographique SHA-256 chaînée (avec séparateurs explicites)
-	userIDStr := ""
-	if entry.UserID != nil {
-		userIDStr = entry.UserID.String()
-	}
-	hasher := sha256.New()
-	hasher.Write([]byte(prevHash))
-	hasher.Write([]byte("|"))
-	hasher.Write([]byte(now.Format(time.RFC3339Nano)))
-	hasher.Write([]byte("|"))
-	hasher.Write([]byte(entry.OrganizationID.String()))
-	hasher.Write([]byte("|"))
-	hasher.Write([]byte(userIDStr))
-	hasher.Write([]byte("|"))
-	hasher.Write([]byte(entry.UserEmail))
-	hasher.Write([]byte("|"))
-	hasher.Write([]byte(entry.UserRole))
-	hasher.Write([]byte("|"))
-	hasher.Write([]byte(entry.Action))
-	hasher.Write([]byte("|"))
-	hasher.Write([]byte(entry.EntityType))
-	hasher.Write([]byte("|"))
-	hasher.Write([]byte(entry.EntityID))
-	hasher.Write([]byte("|"))
-	hasher.Write(detailsJSON)
-	hasher.Write([]byte("|"))
-	hasher.Write([]byte(entry.IPAddress))
-	hasher.Write([]byte("|"))
-	hasher.Write([]byte(entry.Location))
-	sha256Hash := hex.EncodeToString(hasher.Sum(nil))
+	sha256Hash := computeAuditEntryHash(
+		prevHash, now, entry.OrganizationID, entry.UserID,
+		entry.UserEmail, entry.UserRole, entry.Action, entry.EntityType, entry.EntityID,
+		detailsJSON, entry.IPAddress, entry.Location,
+	)
 
 	query := `
 		INSERT INTO audit_logs (
@@ -247,10 +267,13 @@ type ChainVerificationResult struct {
 	VerifiedAt     time.Time `json:"verified_at"`
 }
 
-// VerifyChain contrôle l'intégrité du chaînage prev_hash -> sha256_hash sur toute la piste d'audit d'une organisation.
+// VerifyChain contrôle l'intégrité du chaînage prev_hash -> sha256_hash ET recalcule l'empreinte SHA-256 du contenu (21 CFR Part 11 / GXP-03).
 func (s *Service) VerifyChain(ctx context.Context, orgID uuid.UUID) (*ChainVerificationResult, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, COALESCE(prev_hash, ''), COALESCE(sha256_hash, '')
+		SELECT id, COALESCE(prev_hash, ''), COALESCE(sha256_hash, ''),
+		       user_id, COALESCE(user_email, ''), COALESCE(user_role, ''),
+		       COALESCE(action, ''), COALESCE(entity_type, ''), COALESCE(entity_id, ''),
+		       COALESCE(details, '{}'::jsonb), COALESCE(ip_address, ''), COALESCE(location, ''), created_at
 		FROM audit_logs
 		WHERE organization_id = $1
 		ORDER BY id ASC
@@ -267,28 +290,70 @@ func (s *Service) VerifyChain(ctx context.Context, orgID uuid.UUID) (*ChainVerif
 	}
 	var expectedPrev string
 	for rows.Next() {
-		var id int64
-		var prevHash, curHash string
-		if err := rows.Scan(&id, &prevHash, &curHash); err != nil {
+		var (
+			id         int64
+			prevHash   string
+			curHash    string
+			userID     *uuid.UUID
+			email      string
+			role       string
+			action     string
+			entityType string
+			entityID   string
+			rawDetails []byte
+			ipAddress  string
+			location   string
+			createdAt  time.Time
+		)
+		if err := rows.Scan(
+			&id, &prevHash, &curHash,
+			&userID, &email, &role,
+			&action, &entityType, &entityID,
+			&rawDetails, &ipAddress, &location, &createdAt,
+		); err != nil {
 			return nil, err
 		}
 		res.TotalEntries++
+		broken := false
 		if curHash == "" {
+			broken = true
+		} else {
+			if res.TotalEntries > 1 && prevHash != expectedPrev {
+				broken = true
+			}
+			// Recalcul cryptographique SHA-256 du contenu (normalisation JSONB -> JSON canonique Go)
+			canonicalDetails := rawDetails
+			var parsedDetails any
+			if json.Unmarshal(rawDetails, &parsedDetails) == nil {
+				if canon, mErr := json.Marshal(parsedDetails); mErr == nil {
+					canonicalDetails = canon
+				}
+			}
+			recomputed := computeAuditEntryHash(
+				prevHash, createdAt, orgID, userID,
+				email, role, action, entityType, entityID,
+				canonicalDetails, ipAddress, location,
+			)
+			if recomputed != curHash {
+				// Tolérance pour les entrées legacy antérieures à la troncature microseconde (uniquement si rawDetails brut ne matche pas non plus)
+				recomputedRaw := computeAuditEntryHash(
+					prevHash, createdAt, orgID, userID,
+					email, role, action, entityType, entityID,
+					rawDetails, ipAddress, location,
+				)
+				if recomputedRaw != curHash {
+					broken = true
+				}
+			}
+		}
+		if broken {
 			res.Valid = false
 			res.BrokenLinks++
 			if res.FirstBrokenID == 0 {
 				res.FirstBrokenID = id
 			}
 		} else if res.TotalEntries > 1 {
-			if prevHash != expectedPrev {
-				res.Valid = false
-				res.BrokenLinks++
-				if res.FirstBrokenID == 0 {
-					res.FirstBrokenID = id
-				}
-			} else {
-				res.VerifiedLinks++
-			}
+			res.VerifiedLinks++
 		}
 		expectedPrev = curHash
 		res.LastHash = curHash
@@ -340,11 +405,16 @@ func (s *Service) List(ctx context.Context, orgID uuid.UUID, limit, offset int) 
 		); err != nil {
 			return nil, 0, err
 		}
+		l.Details = string(rawDetails)
+		logs = append(logs, &l)
+	}
+	rows.Close()
+
+	// DB-02 : résolution GeoIP après fermeture du curseur SQL (jamais pendant rows.Next)
+	for _, l := range logs {
 		if l.Location == "" || l.Location == "🌍 Connexion Distante Sécurisée" {
 			l.Location = ResolveLocation(l.IPAddress, l.UserAgent, nil)
 		}
-		l.Details = string(rawDetails)
-		logs = append(logs, &l)
 	}
 
 	return logs, total, nil
@@ -393,11 +463,16 @@ func (s *Service) ListByEntityIDs(ctx context.Context, orgID uuid.UUID, entityID
 		); err != nil {
 			return nil, 0, err
 		}
+		l.Details = string(rawDetails)
+		logs = append(logs, &l)
+	}
+	rows.Close()
+
+	// DB-02 : résolution GeoIP après fermeture du curseur SQL
+	for _, l := range logs {
 		if l.Location == "" || l.Location == "🌍 Connexion Distante Sécurisée" {
 			l.Location = ResolveLocation(l.IPAddress, l.UserAgent, nil)
 		}
-		l.Details = string(rawDetails)
-		logs = append(logs, &l)
 	}
 	return logs, total, nil
 }

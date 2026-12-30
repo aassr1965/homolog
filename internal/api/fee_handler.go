@@ -377,6 +377,14 @@ func (h *FeeHandler) UpdatePaymentSlipStatus(w http.ResponseWriter, r *http.Requ
 		writeJSONError(w, http.StatusBadRequest, "Corps JSON invalide")
 		return
 	}
+	// LOG-04 : validation stricte du statut cible de bordereau
+	switch req.Status {
+	case domain.PaymentStatusEmis, domain.PaymentStatusPaye, domain.PaymentStatusQuittanceRecue, domain.PaymentStatusAnnule:
+		// OK
+	default:
+		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("Statut de bordereau non autorisé : %q", string(req.Status)))
+		return
+	}
 
 	var paidAt *time.Time
 	if req.PaidAt != "" {
@@ -1189,9 +1197,13 @@ func (h *FeeHandler) VerifyPaymentSlip1A4(w http.ResponseWriter, r *http.Request
 
 	isImported := (dossier.ProcedureCode == "NI" || dossier.ProcedureCode == "RI" || dossier.ProcedureCode == "MI" || dossier.ProcedureCode == "dm_importe")
 
-	// Récupérer le barème légal attendu
+	// Récupérer le barème légal attendu (LOG-04 : mapping code procédure CTD/DM -> clé barème)
 	expectedAmt := 150000.00 // Par défaut générique local
-	sched, err := h.feeRepo.GetFeeScheduleForProcedure(r.Context(), string(dossier.ProcedureCode), time.Now())
+	schedKey := repository.ResolveFeeScheduleProcedureCode(string(dossier.ProcedureCode), string(dossier.ProductType))
+	sched, err := h.feeRepo.GetFeeScheduleForProcedure(r.Context(), schedKey, time.Now())
+	if err != nil || sched == nil {
+		sched, err = h.feeRepo.GetFeeScheduleForProcedure(r.Context(), string(dossier.ProcedureCode), time.Now())
+	}
 	if err == nil && sched != nil {
 		expectedAmt = sched.AmountDZD
 	} else if isImported {
@@ -1214,6 +1226,10 @@ func (h *FeeHandler) VerifyPaymentSlip1A4(w http.ResponseWriter, r *http.Request
 		isImported,
 	)
 	if err != nil {
+		if strings.Contains(err.Error(), "séparation des tâches") || strings.Contains(err.Error(), "SoD") {
+			writeJSONError(w, http.StatusForbidden, err.Error())
+			return
+		}
 		log.Printf("[Fees] Erreur vérification 1.A.4 : %v", err)
 		writeJSONError(w, http.StatusInternalServerError, "Erreur vérification 1.A.4")
 		return

@@ -569,9 +569,13 @@ func (h *DossierHandler) SignPDT(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Génération de l'empreinte cryptographique inaltérable SHA-256 (21 CFR Part 11)
+	// Génération de l'empreinte cryptographique inaltérable SHA-256 liée au contenu exact des pièces GED (21 CFR Part 11 §11.70 / GXP-02)
 	signedAt := time.Now().UTC()
-	seal := domain.GeneratePDTSignatureSeal(dossierID, user.UserID, user.Role, signedAt)
+	var dossierItems []domain.ChecklistItem
+	if curDossier, dErr := h.repo.GetDossierByID(r.Context(), user.OrganizationID, dossierID); dErr == nil && curDossier != nil {
+		dossierItems = curDossier.Items
+	}
+	seal := domain.GeneratePDTSignatureSealWithItems(dossierID, user.UserID, user.Role, signedAt, dossierItems)
 
 	signedDossier, err := h.repo.SignDossierPDT(r.Context(), user.OrganizationID, dossierID, user.UserID, user.Role, seal)
 	if err != nil {

@@ -313,7 +313,22 @@ func main() {
 	r.Use(middleware.RequestID)
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
-	r.Use(middleware.Timeout(60 * time.Second))
+	// DB-04 : timeout adaptatif par route (180s pour uploads/restore/LLM/silo, 60s pour API standard)
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			d := 60 * time.Second
+			p := r.URL.Path
+			if strings.Contains(p, "/upload") || strings.Contains(p, "/backup/") ||
+				strings.Contains(p, "/copilot/") || strings.Contains(p, "/assistant/") ||
+				strings.Contains(p, "/silo-") || strings.Contains(p, "/import/") ||
+				strings.Contains(p, "/reg-packages") {
+				d = 180 * time.Second
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), d)
+			defer cancel()
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	})
 	r.Use(gateHandler.Middleware)
 	r.Use(demoHandler.Middleware)
 
@@ -438,15 +453,28 @@ func main() {
 	r.Handle("/img/*", staticFS)
 	r.Handle("/reports/*", gateAssetGuard(noCacheWrapper(staticFS)))
 
-	// Routes de diagnostic et d'état de santé
+	// Routes de diagnostic et d'état de santé (ARCH-01 : Ping DB réel + HTTP 503 si DB indisponible)
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		dbStatus := "connected"
-		if db == nil {
+		httpCode := http.StatusOK
+		appStatus := "ok"
+		if db == nil || db.Pool == nil {
 			dbStatus = "disconnected"
+			appStatus = "degraded"
+			httpCode = http.StatusServiceUnavailable
+		} else {
+			pingCtx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			defer cancel()
+			if err := db.Pool.Ping(pingCtx); err != nil {
+				dbStatus = "disconnected"
+				appStatus = "degraded"
+				httpCode = http.StatusServiceUnavailable
+			}
 		}
-		jsonResp := fmt.Sprintf(`{"status":"ok","mode":"%s","environment":"%s","dev_switcher_enabled":%t,"pitch_deck_enabled":%t,"database":"%s","time_utc":"%s","version":"0.7.0"}`,
-			cfg.DeploymentMode, cfg.Environment, cfg.DevSwitcherEnabled(), cfg.PitchDeckEnabled(), dbStatus, time.Now().UTC().Format(time.RFC3339))
+		w.WriteHeader(httpCode)
+		jsonResp := fmt.Sprintf(`{"status":"%s","mode":"%s","environment":"%s","dev_switcher_enabled":%t,"pitch_deck_enabled":%t,"database":"%s","time_utc":"%s","version":"0.7.0"}`,
+			appStatus, cfg.DeploymentMode, cfg.Environment, cfg.DevSwitcherEnabled(), cfg.PitchDeckEnabled(), dbStatus, time.Now().UTC().Format(time.RFC3339))
 		w.Write([]byte(jsonResp))
 	})
 
@@ -1220,8 +1248,8 @@ func main() {
 		Addr:              serverAddr,
 		Handler:           r,
 		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      60 * time.Second,
+		ReadTimeout:       5 * time.Minute, // DB-04 : autoriser uploads CTD volumineux & restore .sanad sans coupure à 30s
+		WriteTimeout:      5 * time.Minute, // DB-04 : autoriser exports .sanad, appels LLM (95s) & provisioning Silo (120s)
 		IdleTimeout:       120 * time.Second,
 		MaxHeaderBytes:    1 << 20, // 1 Mo max pour les en-têtes HTTP (CONC-02)
 	}

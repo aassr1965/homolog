@@ -181,13 +181,15 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 			// Tentative par code de secours
 			validBackup, remainingBackup := auth.ValidateAndConsumeBackupCode(req.TOTPCode, recoveryCodes)
 			if !validBackup {
-				newFailed := failedAttempts + 1
-				var lockTime *time.Time
-				if newFailed >= 5 {
-					t := now.Add(15 * time.Minute)
-					lockTime = &t
-				}
-				_, _ = h.pool.Exec(r.Context(), "UPDATE users SET failed_login_attempts = $1, locked_until = $2 WHERE id = $3", newFailed, lockTime, userID)
+				// SEC-06 : incrément SQL atomique contre TOCTOU brute-force 2FA concurrent
+				var newFailed int
+				_ = h.pool.QueryRow(r.Context(), `
+					UPDATE users
+					SET failed_login_attempts = COALESCE(failed_login_attempts, 0) + 1,
+					    locked_until = CASE WHEN COALESCE(failed_login_attempts, 0) + 1 >= 5 THEN NOW() + INTERVAL '15 minutes' ELSE locked_until END
+					WHERE id = $1
+					RETURNING failed_login_attempts
+				`, userID).Scan(&newFailed)
 				_ = h.logAuthEvent(r.Context(), orgID, &userID, email, role, audit.ActionAuthLoginFailed, ip, userAgent, map[string]any{
 					"reason":          "code 2FA invalide",
 					"failed_attempts": newFailed,

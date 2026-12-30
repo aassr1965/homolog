@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -15,13 +16,29 @@ type ipLocationRule struct {
 	location string
 }
 
+const maxGeoIPCacheEntries = 4096
+
 var (
-	parsedRules []ipLocationRule
-	geoIPCache  sync.Map
-	httpClient  = &http.Client{
+	parsedRules      []ipLocationRule
+	geoIPCache       sync.Map
+	geoIPCacheLength atomic.Int64
+	httpClient       = &http.Client{
 		Timeout: 2 * time.Second,
 	}
 )
+
+func storeGeoIPCache(ipStr, val string) {
+	if geoIPCacheLength.Load() >= maxGeoIPCacheEntries {
+		geoIPCache.Range(func(k, _ any) bool {
+			geoIPCache.Delete(k)
+			return true
+		})
+		geoIPCacheLength.Store(0)
+	}
+	if _, loaded := geoIPCache.LoadOrStore(ipStr, val); !loaded {
+		geoIPCacheLength.Add(1)
+	}
+}
 
 var frenchCountryNames = map[string]string{
 	"Algeria":              "Algérie",
@@ -167,20 +184,22 @@ func queryGeoIP(ipStr string) string {
 	)
 
 	bdcResp, err := httpClient.Get(bdcURL)
-	if err == nil && bdcResp.StatusCode == http.StatusOK {
-		var bdc bdcLocalityResponse
-		if json.NewDecoder(bdcResp.Body).Decode(&bdc) == nil && bdc.CountryCode != "" {
-			countryCode = bdc.CountryCode
-			countryName = bdc.CountryName
-			locality = strings.TrimSpace(bdc.Locality)
-			city = strings.TrimSpace(bdc.City)
-			if city == "" {
-				city = strings.TrimSpace(bdc.PrincipalSubdivision)
+	if err == nil {
+		if bdcResp.StatusCode == http.StatusOK {
+			var bdc bdcLocalityResponse
+			if json.NewDecoder(bdcResp.Body).Decode(&bdc) == nil && bdc.CountryCode != "" {
+				countryCode = bdc.CountryCode
+				countryName = bdc.CountryName
+				locality = strings.TrimSpace(bdc.Locality)
+				city = strings.TrimSpace(bdc.City)
+				if city == "" {
+					city = strings.TrimSpace(bdc.PrincipalSubdivision)
+				}
+				city = strings.TrimPrefix(city, "wilaya d'")
+				city = strings.TrimPrefix(city, "wilaya de ")
+				city = strings.TrimPrefix(city, "Wilaya d'")
+				city = strings.TrimPrefix(city, "Wilaya de ")
 			}
-			city = strings.TrimPrefix(city, "wilaya d'")
-			city = strings.TrimPrefix(city, "wilaya de ")
-			city = strings.TrimPrefix(city, "Wilaya d'")
-			city = strings.TrimPrefix(city, "Wilaya de ")
 		}
 		bdcResp.Body.Close()
 	}
@@ -192,25 +211,27 @@ func queryGeoIP(ipStr string) string {
 		ispName string
 	)
 	apiResp, err := httpClient.Get(apiURL)
-	if err == nil && apiResp.StatusCode == http.StatusOK {
-		var data geoIPResponse
-		if json.NewDecoder(apiResp.Body).Decode(&data) == nil && data.Status == "success" {
-			if countryCode == "" {
-				countryCode = data.CountryCode
-				countryName = data.Country
+	if err == nil {
+		if apiResp.StatusCode == http.StatusOK {
+			var data geoIPResponse
+			if json.NewDecoder(apiResp.Body).Decode(&data) == nil && data.Status == "success" {
+				if countryCode == "" {
+					countryCode = data.CountryCode
+					countryName = data.Country
+				}
+				if city == "" {
+					city = strings.TrimSpace(data.City)
+				}
+				ispName = data.ISP
+				isVPN = isVPNOrHosting(data.ISP, data.Org)
 			}
-			if city == "" {
-				city = strings.TrimSpace(data.City)
-			}
-			ispName = data.ISP
-			isVPN = isVPNOrHosting(data.ISP, data.Org)
 		}
 		apiResp.Body.Close()
 	}
 
 	if countryCode == "" && city == "" {
 		fallback := fmt.Sprintf("🌍 Accès Distant (%s)", ipStr)
-		geoIPCache.Store(ipStr, fallback)
+		storeGeoIPCache(ipStr, fallback)
 		return fallback
 	}
 
@@ -248,7 +269,7 @@ func queryGeoIP(ipStr string) string {
 		resolved = fmt.Sprintf("%s %s", flag, locationBase)
 	}
 
-	geoIPCache.Store(ipStr, resolved)
+	storeGeoIPCache(ipStr, resolved)
 	return resolved
 }
 
@@ -261,6 +282,50 @@ func cleanISP(isp string) string {
 		return "Accès Distant"
 	}
 	return isp
+}
+
+// resolveLocationNonBlocking résout la localisation sans jamais effectuer d'appel HTTP bloquant (usage dans LogTx).
+func resolveLocationNonBlocking(ipAddress, userAgent string, details map[string]any) string {
+	if details != nil {
+		if loc, ok := details["location"].(string); ok && strings.TrimSpace(loc) != "" {
+			return strings.TrimSpace(loc)
+		}
+		if site, ok := details["site"].(string); ok && strings.TrimSpace(site) != "" {
+			return strings.TrimSpace(site)
+		}
+		if clientLoc, ok := details["client_location"].(string); ok && strings.TrimSpace(clientLoc) != "" {
+			return strings.TrimSpace(clientLoc)
+		}
+	}
+	cleanIP := strings.TrimSpace(ipAddress)
+	if cleanIP == "" {
+		return "💻 Console Locale Serveur (Sur Site)"
+	}
+	if host, _, err := net.SplitHostPort(cleanIP); err == nil {
+		cleanIP = host
+	}
+	if cleanIP == "127.0.0.1" || cleanIP == "::1" || cleanIP == "localhost" || cleanIP == "0.0.0.0" {
+		return "💻 Console Locale Serveur (Sur Site)"
+	}
+	parsedIP := net.ParseIP(cleanIP)
+	if parsedIP == nil {
+		return "📍 Emplacement Inconnu"
+	}
+	for _, rule := range parsedRules {
+		if rule.cidr.Contains(parsedIP) {
+			return rule.location
+		}
+	}
+	if parsedIP.IsLoopback() {
+		return "💻 Console Locale Serveur (Sur Site)"
+	}
+	if parsedIP.IsPrivate() {
+		return "🏢 Réseau Intranet Privé GxP"
+	}
+	if cached, ok := geoIPCache.Load(cleanIP); ok {
+		return cached.(string)
+	}
+	return fmt.Sprintf("🌍 Accès Distant (%s)", cleanIP)
 }
 
 // ResolveLocation détermine le lieu géographique et physique à partir de l'IP,

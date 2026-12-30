@@ -265,6 +265,11 @@ func (h *GEDHandler) GetDocumentVersions(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	// SEC-05 : contrôle Need-to-Know & SECRET_COMMERCIAL avant exposition de l'historique des versions
+	if !h.authorizeDocumentRead(w, r, user, docID) {
+		return
+	}
+
 	versions, err := h.repo.GetDocumentVersions(r.Context(), user.OrganizationID, docID)
 	if err != nil {
 		log.Printf("[ERREUR] GetDocumentVersions: %v", err)
@@ -852,6 +857,11 @@ func (h *GEDHandler) SignDocumentDT(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// SEC-05 : contrôle Need-to-Know & SECRET_COMMERCIAL avant exposition de l'historique des versions
+	if !h.authorizeDocumentRead(w, r, user, docID) {
+		return
+	}
+
 	var req struct {
 		VersionID   string `json:"version_id"`
 		Password    string `json:"password"`
@@ -1047,6 +1057,36 @@ func (h *GEDHandler) SearchFullText(w http.ResponseWriter, r *http.Request) {
 		log.Printf("[ERREUR] SearchFullText: %v", err)
 		writeJSONError(w, http.StatusInternalServerError, "Erreur lors de la recherche plein texte GED")
 		return
+	}
+
+	// SEC-05 : filtrage Need-to-Know & SECRET_COMMERCIAL pour les contributeurs opérationnels
+	if user.Role == string(domain.RoleContributeurQualiteBPF) || user.Role == string(domain.RoleContributeurRDProd) {
+		var canViewFin bool
+		_ = h.pool.QueryRow(r.Context(), `SELECT COALESCE(can_view_financials, FALSE) FROM users WHERE id = $1`, user.UserID).Scan(&canViewFin)
+		filtered := make([]repository.GEDFTSSearchResult, 0, len(results))
+		for _, item := range results {
+			var secClass string
+			var isAssigned bool
+			if err := h.pool.QueryRow(r.Context(), `
+				SELECT COALESCE(d.security_classification, 'STANDARD'),
+				       EXISTS(
+				           SELECT 1 FROM dossier_checklist_items dci
+				           JOIN dossier_assignments da ON da.dossier_id = dci.dossier_id
+				           WHERE dci.ged_document_id = d.id AND da.user_id = $2
+				       )
+				FROM ged_documents d
+				WHERE d.id = $1 AND d.organization_id = $3
+			`, item.ID, user.UserID, user.OrganizationID).Scan(&secClass, &isAssigned); err == nil {
+				if secClass == "SECRET_COMMERCIAL" && !canViewFin {
+					continue
+				}
+				if !isAssigned && strings.HasPrefix(item.TaxonomyPath, "01_") {
+					continue
+				}
+				filtered = append(filtered, item)
+			}
+		}
+		results = filtered
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{

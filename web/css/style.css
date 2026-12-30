@@ -2437,6 +2437,27 @@
                 border-radius: 8px;
             }
         }
+
+        /* Filet de sécurité Mobile-First global (UI-01 & UI-02 : zéro débordement sur 360px/390px) */
+        @media (max-width: 768px) {
+            .modal [style*="grid-template-columns"],
+            .modal-dialog [style*="grid-template-columns"] {
+                grid-template-columns: 1fr !important;
+            }
+            .modal table,
+            .modal-dialog table {
+                min-width: 0 !important;
+            }
+            .modal-body {
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+            }
+            .modal,
+            .modal-dialog {
+                max-height: 92dvh !important;
+                max-width: calc(100vw - 16px) !important;
+            }
+        }
         .login-header {
             background: var(--bg-header);
             border-bottom: 1px solid var(--border-color);
