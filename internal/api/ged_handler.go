@@ -232,11 +232,6 @@ func (h *GEDHandler) GetDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// SEC-05 : contrôle Need-to-Know & SECRET_COMMERCIAL avant exposition de l'historique des versions
-	if !h.authorizeDocumentRead(w, r, user, docID) {
-		return
-	}
-
 	if !h.authorizeDocumentRead(w, r, user, docID) {
 		return
 	}
