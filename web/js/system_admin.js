@@ -357,7 +357,7 @@ async function loadSystemSessions() {
                     ${isMe ? `
                         <span style="font-size:10px; color:var(--text-dim);">Session courante</span>
                     ` : `
-                        <button class="btn-pill" style="font-size:10px; padding:2px 8px; border-color:#ef4444; color:#ef4444;" onclick="revokeSessionById('${sess.id}', '${escapeAdminHtml(sess.email)}')">
+                        <button class="btn-pill" style="font-size:10px; padding:2px 8px; border-color:#ef4444; color:#ef4444;" data-sess-id="${escapeAdminHtml(sess.id)}" data-sess-email="${escapeAdminHtml(sess.email)}" onclick="revokeSessionById(this.dataset.sessId, this.dataset.sessEmail)">
                             ❌ Révoquer
                         </button>
                     `}

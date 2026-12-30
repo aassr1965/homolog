@@ -233,7 +233,7 @@ function renderDeficienciesDashboardView(data) {
                     </td>
                     <td style="padding:10px 12px; text-align:center; white-space:nowrap;" onclick="event.stopPropagation();">
                         ${l.document_id ? `
-                            <button type="button" class="btn-pill" style="background:#ecfdf5; color:#047857; border:1px solid #10b981; font-weight:700; font-size:11.5px; padding:5px 12px; display:inline-flex; align-items:center; gap:6px; cursor:pointer; box-shadow:0 1px 2px rgba(0,0,0,0.06); transition:transform 0.15s ease;" onmouseover="this.style.transform='scale(1.03)'" onmouseout="this.style.transform='scale(1)'" onclick="openDocumentViewerModal('${l.document_id}', '${escapeHTML(l.document_title || l.reference_number)}')" title="Aperçu du scan officiel numérisé dans la modale intégrée">
+                            <button type="button" class="btn-pill" style="background:#ecfdf5; color:#047857; border:1px solid #10b981; font-weight:700; font-size:11.5px; padding:5px 12px; display:inline-flex; align-items:center; gap:6px; cursor:pointer; box-shadow:0 1px 2px rgba(0,0,0,0.06); transition:transform 0.15s ease;" onmouseover="this.style.transform='scale(1.03)'" onmouseout="this.style.transform='scale(1)'" data-doc-id="${escapeHTML(l.document_id)}" data-doc-title="${escapeHTML(l.document_title || l.reference_number)}" onclick="openDocumentViewerModal(this.dataset.docId, this.dataset.docTitle)" title="Aperçu du scan officiel numérisé dans la modale intégrée">
                                 <span style="font-size:13px;">👁️</span> <span>Aperçu Scan ANPP</span>
                             </button>
                         ` : `
@@ -335,7 +335,7 @@ function renderDeficiencyLetterDetailModal(letter) {
                         </div>
                     </div>
                     <div style="display:flex; gap:6px; align-items:center;">
-                        <button type="button" class="btn-pill" style="background:var(--accent-blue); color:white; font-size:11px; padding:4px 12px; display:inline-flex; align-items:center; gap:5px; font-weight:700; border:none; cursor:pointer;" onclick="openDocumentViewerModal('${letter.document_id}', '${escapeHTML(letter.document_title || letter.reference_number)}')">
+                        <button type="button" class="btn-pill" style="background:var(--accent-blue); color:white; font-size:11px; padding:4px 12px; display:inline-flex; align-items:center; gap:5px; font-weight:700; border:none; cursor:pointer;" data-doc-id="${escapeHTML(letter.document_id)}" data-doc-title="${escapeHTML(letter.document_title || letter.reference_number)}" onclick="openDocumentViewerModal(this.dataset.docId, this.dataset.docTitle)">
                             <span>👁️</span> <span>Aperçu du Scan Officiel (Modale)</span>
                         </button>
                         <button type="button" class="btn-pill" style="font-size:11px; padding:4px 8px;" onclick="promptAttachDeficiencyDocument('${letter.id}')" title="Remplacer par un nouveau scan ou photo">

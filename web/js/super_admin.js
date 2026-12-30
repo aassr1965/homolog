@@ -160,7 +160,7 @@ async function renderSuperAdminDashboard() {
                 <td><strong>${escapeSA(a.group_name)}</strong><div style="font-size:10px;color:var(--text-dim);">${escapeSA(a.billing_email || '')}</div></td>
                 <td><code>${escapeSA(a.alert_type)}</code></td>
                 <td>${escapeSA(a.message)}</td>
-                <td><button class="btn-pill" onclick="openRelanceModal('${escapeSA(a.saas_account_id)}','${escapeSA(a.group_name)}','${escapeSA(a.billing_email || '')}','${escapeSA(a.alert_type)}','${escapeSA(a.message)}')">📣 Relancer</button></td>
+                <td><button class="btn-pill" data-acc-id="${escapeSA(a.saas_account_id)}" data-group-name="${escapeSA(a.group_name)}" data-billing-email="${escapeSA(a.billing_email || '')}" data-alert-type="${escapeSA(a.alert_type)}" data-message="${escapeSA(a.message)}" onclick="openRelanceModal(this.dataset.accId, this.dataset.groupName, this.dataset.billingEmail, this.dataset.alertType, this.dataset.message)">📣 Relancer</button></td>
             </tr>`;
         });
 
@@ -288,10 +288,10 @@ function inspectSuperAdminAccount(idx) {
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
                 <button class="btn-pill btn-primary" onclick="openEditSubscriptionModal(${idx})">⚙️ Abonnement & Options</button>
-                <button class="btn-pill" onclick="openProvisionUnitModal('${escapeSA(a.id)}','${escapeSA(a.group_name)}')">🏭 + Provisionner Unité</button>
-                <button class="btn-pill" onclick="openCreateInvoiceModal('${escapeSA(a.id)}','${escapeSA(a.group_name)}',${sub.amount_dzd || 0})">💳 + Émettre Facture DZD</button>
-                <button class="btn-pill" onclick="openDTGroupeGrantModal('${escapeSA(a.id)}','${escapeSA(a.group_name)}')">⚖️ Habilitations DT Groupe</button>
-                <button class="btn-pill" onclick="openRelanceModal('${escapeSA(a.id)}','${escapeSA(a.group_name)}','${escapeSA(a.billing_email || '')}','relance_expiration','')">📣 Relancer</button>
+                <button class="btn-pill" data-acc-id="${escapeSA(a.id)}" data-group-name="${escapeSA(a.group_name)}" onclick="openProvisionUnitModal(this.dataset.accId, this.dataset.groupName)">🏭 + Provisionner Unité</button>
+                <button class="btn-pill" data-acc-id="${escapeSA(a.id)}" data-group-name="${escapeSA(a.group_name)}" data-amount="${Number(sub.amount_dzd || 0)}" onclick="openCreateInvoiceModal(this.dataset.accId, this.dataset.groupName, Number(this.dataset.amount))">💳 + Émettre Facture DZD</button>
+                <button class="btn-pill" data-acc-id="${escapeSA(a.id)}" data-group-name="${escapeSA(a.group_name)}" onclick="openDTGroupeGrantModal(this.dataset.accId, this.dataset.groupName)">⚖️ Habilitations DT Groupe</button>
+                <button class="btn-pill" data-acc-id="${escapeSA(a.id)}" data-group-name="${escapeSA(a.group_name)}" data-billing-email="${escapeSA(a.billing_email || '')}" onclick="openRelanceModal(this.dataset.accId, this.dataset.groupName, this.dataset.billingEmail, 'relance_expiration', '')">📣 Relancer</button>
             </div>
         </div>
     `;
@@ -359,7 +359,7 @@ function inspectSuperAdminUnit(idx) {
             </div>
             <div style="font-size:11px;">Sous-domaine : <code>${escapeSA(displaySubdomain)}</code></div>
             <label style="font-size:11px;">Mode d'hébergement :
-                <select id="sa-unit-iso-mode" onchange="if(this.value==='dedicated_silo'){ const inp=document.getElementById('sa-unit-silo-url'); if(inp && !inp.value.trim()) inp.value='${escapeSA(suggestedSiloUrl)}'; }" style="width:100%;padding:6px;margin-top:4px;background:var(--bg-surface);border:1px solid var(--border-color);color:var(--text-main);border-radius:4px;">
+                <select id="sa-unit-iso-mode" data-suggested-url="${escapeSA(suggestedSiloUrl)}" onchange="if(this.value==='dedicated_silo'){ const inp=document.getElementById('sa-unit-silo-url'); if(inp && !inp.value.trim()) inp.value=this.dataset.suggestedUrl; }" style="width:100%;padding:6px;margin-top:4px;background:var(--bg-surface);border:1px solid var(--border-color);color:var(--text-main);border-radius:4px;">
                     <option value="shared_db" ${!isSilo ? 'selected' : ''}>🗄️ Mutualisé (Base partagée + CAS isolé)</option>
                     <option value="dedicated_silo" ${isSilo ? 'selected' : ''}>🛡️ Silo Docker Dédié (Base PostgreSQL séparée)</option>
                 </select>
@@ -375,7 +375,7 @@ function inspectSuperAdminUnit(idx) {
             </label>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
                 <button class="btn-pill btn-primary" onclick="saveSuperAdminUnit('${escapeSA(u.id)}')">💾 Enregistrer</button>
-                <button class="btn-pill" onclick="openResetAdminPasswordModalSA('${escapeSA(u.id)}','${escapeSA(u.legal_name)}','${escapeSA(u.isolation_mode || 'shared_db')}')">🔑 Réinit. MDP Admin</button>
+                <button class="btn-pill" data-unit-id="${escapeSA(u.id)}" data-legal-name="${escapeSA(u.legal_name)}" data-iso-mode="${escapeSA(u.isolation_mode || 'shared_db')}" onclick="openResetAdminPasswordModalSA(this.dataset.unitId, this.dataset.legalName, this.dataset.isoMode)">🔑 Réinit. MDP Admin</button>
                 <button class="btn-pill" onclick="generateSiloKitSA('${escapeSA(u.id)}')">🔑 Kit Silo (.env + Docker)</button>
                 <button class="btn-pill btn-primary" onclick="deploySiloAutoSA('${escapeSA(u.id)}')">🚀 Déployer &amp; Sync (1-clic)</button>
                 ${isSilo ? `<button class="btn-pill" onclick="pingSiloHealthSA('${escapeSA(u.id)}')">📡 Ping /health</button>` : ''}

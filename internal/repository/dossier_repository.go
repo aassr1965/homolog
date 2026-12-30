@@ -694,8 +694,19 @@ func (r *DossierRepository) DetachGEDDocument(ctx context.Context, orgID, dossie
 	return &it, nil
 }
 
-// UpdateChecklistItemStatus met à jour le statut d'un élément de checklist (ex: approuvé DT ou validé qualité)
+// UpdateChecklistItemStatus met à jour le statut d'un élément de checklist hors approbation PDT 21 CFR Part 11 (GXP-01)
 func (r *DossierRepository) UpdateChecklistItemStatus(ctx context.Context, orgID, dossierID, itemID uuid.UUID, newStatus domain.ChecklistItemStatus, notes *string) (*domain.ChecklistItem, error) {
+	// Garde-fou GXP-01 : interdiction stricte de forcer approuve_dt par cet endpoint (doit passer par ApproveSection / visa PDT 21 CFR Part 11)
+	if newStatus == domain.ItemStatusApprovedDT {
+		return nil, errors.New("conformité 21 CFR Part 11 : le statut approuve_dt ne peut être attribué que via le circuit de signature électronique du Pharmacien Directeur Technique (ApproveSection)")
+	}
+	switch newStatus {
+	case domain.ItemStatusMissing, domain.ItemStatusAttached, domain.ItemStatusValidated, domain.ItemStatusRejected:
+		// OK
+	default:
+		return nil, fmt.Errorf("statut de pièce de checklist non autorisé : %q", string(newStatus))
+	}
+
 	var isLocked bool
 	checkQuery := `SELECT is_locked_for_deposit FROM dossiers WHERE id = $1 AND organization_id = $2`
 	err := r.pool.QueryRow(ctx, checkQuery, dossierID, orgID).Scan(&isLocked)
@@ -709,11 +720,23 @@ func (r *DossierRepository) UpdateChecklistItemStatus(ctx context.Context, orgID
 		return nil, ErrDossierLocked
 	}
 
+	// Garde-fou GXP-01 / LOG-01 : une pièce déjà scellée v1.0 par le PDT ne peut pas être rétrogradée
+	var wfStatus string
+	if err := r.pool.QueryRow(ctx, `SELECT COALESCE(workflow_status, 'draft_pending') FROM dossier_checklist_items WHERE id = $1 AND dossier_id = $2`, itemID, dossierID).Scan(&wfStatus); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, fmt.Errorf("échec lecture statut workflow de l'item : %w", err)
+	}
+	if wfStatus == "approved_sealed" {
+		return nil, errors.New("conformité 21 CFR Part 11 : une pièce scellée v1.0 par le PDT ne peut plus être modifiée")
+	}
+
 	now := time.Now().UTC()
 	updateQuery := `
 		UPDATE dossier_checklist_items
 		SET status = $1, validation_notes = COALESCE($2, validation_notes), updated_at = $3
-		WHERE id = $4 AND dossier_id = $5
+		WHERE id = $4 AND dossier_id = $5 AND COALESCE(workflow_status, 'draft_pending') <> 'approved_sealed'
 		RETURNING id, dossier_id, module_number, sub_module, item_code, title_fr, requirement_level, is_mandatory, ged_document_id, status, validation_notes, updated_at
 	`
 	var it domain.ChecklistItem
@@ -808,11 +831,39 @@ func (r *DossierRepository) UpdateDossierStatus(
 		return nil, err
 	}
 
-	// Règles de transition
-	if newStatus == domain.DossierStatusSubmittedANPP {
-		// Le dossier doit être signé PDT
-		if d.PDTSignedAt == nil || d.CompletenessPercent < 100 {
-			return nil, errors.New("le dossier doit avoir reçu le visa de conformité du Pharmacien Directeur Technique et atteindre 100% de complétude avant enregistrement du dépôt ANPP")
+	// Règles strictes de transition d'état réglementaire (LOG-01)
+	if newStatus != d.Status {
+		allowedTransitions := map[domain.DossierStatus]map[domain.DossierStatus]bool{
+			domain.DossierStatusDraft: {
+				domain.DossierStatusInPreparation: true,
+				domain.DossierStatusUnderReview:   true,
+			},
+			domain.DossierStatusInPreparation: {
+				domain.DossierStatusDraft:             true,
+				domain.DossierStatusUnderReview:       true,
+				domain.DossierStatusValidatedInternal: true,
+			},
+			domain.DossierStatusUnderReview: {
+				domain.DossierStatusInPreparation:     true,
+				domain.DossierStatusValidatedInternal: true,
+			},
+			domain.DossierStatusValidatedInternal: {
+				domain.DossierStatusSubmittedANPP: true,
+			},
+			domain.DossierStatusSubmittedANPP: {
+				domain.DossierStatusApprovedANPP: true,
+				domain.DossierStatusRejectedANPP: true,
+			},
+		}
+		if nextSet, ok := allowedTransitions[d.Status]; !ok || !nextSet[newStatus] {
+			return nil, fmt.Errorf("transition de statut réglementaire interdite : %s -> %s (visa PDT et dépôt ANPP obligatoires selon le cycle de vie BPF)", d.Status, newStatus)
+		}
+	}
+
+	if newStatus == domain.DossierStatusValidatedInternal || newStatus == domain.DossierStatusSubmittedANPP || newStatus == domain.DossierStatusApprovedANPP || newStatus == domain.DossierStatusRejectedANPP {
+		// Le dossier doit être signé PDT (sauf reprise historique déjà approuve_anpp)
+		if d.Status != newStatus && (d.PDTSignedAt == nil || d.CompletenessPercent < 100) {
+			return nil, errors.New("le dossier doit avoir reçu le visa de conformité du Pharmacien Directeur Technique et atteindre 100% de complétude avant enregistrement du dépôt ou de la décision ANPP")
 		}
 	}
 

@@ -39,6 +39,7 @@ type HomologManifest struct {
 	OrganizationSlug string            `json:"organization_slug"`
 	OrganizationName string            `json:"organization_name"`
 	TableCounts      map[string]int    `json:"table_counts"`
+	TablesChecksums  map[string]string `json:"tables_checksums,omitempty"` // table_name -> sha256(database/<table>.json)
 	FilesCount       int               `json:"files_count"`
 	TotalSizeBytes   int64             `json:"total_size_bytes"`
 	BlobsChecksums   map[string]string `json:"blobs_checksums"` // sha256_hash -> sha256_hash
@@ -63,10 +64,20 @@ func (h *SystemHandler) ExportHomologArchive(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	// Détermination de l'organisation cible (cloisonnement multi-tenant strict)
+	// Détermination de l'organisation cible (cloisonnement multi-tenant strict — SEC-01 : seul super_admin_editeur peut cibler un autre org_id)
+	isSuperAdmin := user.Role == "super_admin_editeur"
 	targetOrgID := user.OrganizationID
-	if reqOrg := r.URL.Query().Get("org_id"); reqOrg != "" && user.HasPermission("SYS_MAINT") {
-		if parsed, err := uuid.Parse(reqOrg); err == nil {
+	if reqOrg := strings.TrimSpace(r.URL.Query().Get("org_id")); reqOrg != "" {
+		parsed, err := uuid.Parse(reqOrg)
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, "Identifiant org_id invalide")
+			return
+		}
+		if parsed != user.OrganizationID {
+			if !isSuperAdmin {
+				writeJSONError(w, http.StatusForbidden, "Accès refusé : l'export inter-tenants est réservé exclusivement au Super-Admin Éditeur")
+				return
+			}
 			targetOrgID = parsed
 		}
 	}
@@ -104,9 +115,16 @@ func (h *SystemHandler) ExportHomologArchive(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	// Calcul des empreintes SHA-256 de chaque fichier SQL JSON (GXP-05)
+	tablesChecksums := make(map[string]string, len(tablesData))
+	for tblName, dataBytes := range tablesData {
+		sum := sha256.Sum256(dataBytes)
+		tablesChecksums[tblName] = hex.EncodeToString(sum[:])
+	}
+
 	// 3. Préparation du manifeste officiel de conformité ALCOA+
 	manifest := HomologManifest{
-		Version:          "1.0.0",
+		Version:          "1.1.0",
 		Format:           "SANAD_PORTABLE_ARCHIVE_V1",
 		CreatedAt:        now,
 		CreatedByEmail:   user.Email,
@@ -115,6 +133,7 @@ func (h *SystemHandler) ExportHomologArchive(w http.ResponseWriter, r *http.Requ
 		OrganizationSlug: orgSlug,
 		OrganizationName: orgName,
 		TableCounts:      tableCounts,
+		TablesChecksums:  tablesChecksums,
 		FilesCount:       len(casFiles),
 		TotalSizeBytes:   totalBlobsSize,
 		BlobsChecksums:   blobsChecksums,
@@ -307,11 +326,13 @@ func (h *SystemHandler) RestoreHomologArchive(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	// Contrôle de cloisonnement strict multi-tenant EN PREMIER (SEC-10)
-	isSuperOrSys := user.HasPermission("SYS_MAINT") || user.Role == "super_admin_editeur"
-	if !isSuperOrSys {
+	// Contrôle de cloisonnement strict multi-tenant EN PREMIER (SEC-01 / SEC-10)
+	// Seul super_admin_editeur dispose des privilèges globaux inter-tenants et de restauration SaaS.
+	// admin_systeme_local (SYS_MAINT) reste strictement cloisonné à son propre tenant.
+	isSuperAdmin := user.Role == "super_admin_editeur"
+	if !isSuperAdmin {
 		if h.cfg != nil && h.cfg.DeploymentMode == config.ModeSaaS {
-			writeJSONError(w, http.StatusForbidden, "Accès refusé : En mode Cloud SaaS, la restauration d'archive .sanad est réservée à l'administrateur système (SYS_MAINT / Super-Admin)")
+			writeJSONError(w, http.StatusForbidden, "Accès refusé : En mode Cloud SaaS, la restauration d'archive .sanad est réservée exclusivement au Super-Admin Éditeur")
 			return
 		}
 		if strings.TrimSpace(manifest.OrganizationID) == "" || manifest.OrganizationID != user.OrganizationID.String() {
@@ -320,7 +341,7 @@ func (h *SystemHandler) RestoreHomologArchive(w http.ResponseWriter, r *http.Req
 		}
 	}
 
-	// Vérification OBLIGATOIRE de l'empreinte de scellement ArchiveSeal (LOG-01)
+	// Vérification OBLIGATOIRE de l'empreinte de scellement ArchiveSeal (LOG-01 / GXP-05)
 	if strings.TrimSpace(manifest.ArchiveSeal) == "" {
 		writeJSONError(w, http.StatusUnprocessableEntity, "Échec d'intégrité BPF : le sceau ArchiveSeal du manifeste est obligatoire")
 		return
@@ -336,6 +357,22 @@ func (h *SystemHandler) RestoreHomologArchive(w http.ResponseWriter, r *http.Req
 		}
 	}
 
+	// Vérification cryptographique SHA-256 de chaque fichier SQL JSON (GXP-05)
+	if len(manifest.TablesChecksums) > 0 {
+		for tblName, dataBytes := range databaseFiles {
+			expectedHex, ok := manifest.TablesChecksums[tblName]
+			if !ok {
+				writeJSONError(w, http.StatusUnprocessableEntity, fmt.Sprintf("Échec d'intégrité BPF : table non référencée dans le manifeste (%s)", tblName))
+				return
+			}
+			calcSum := sha256.Sum256(dataBytes)
+			if !strings.EqualFold(expectedHex, hex.EncodeToString(calcSum[:])) {
+				writeJSONError(w, http.StatusUnprocessableEntity, fmt.Sprintf("Échec d'intégrité BPF : le fichier database/%s.json a une empreinte SHA-256 altérée", tblName))
+				return
+			}
+		}
+	}
+
 	// 3. Contrôle cryptographique SHA-256 de chaque blob extrait
 	var verifiedBlobsCount int
 	for sha, blobData := range extractedBlobs {
@@ -348,11 +385,27 @@ func (h *SystemHandler) RestoreHomologArchive(w http.ResponseWriter, r *http.Req
 		verifiedBlobsCount++
 	}
 
-	// 4. Écriture des blobs dans le stockage physique CAS (chiffré AES-256-GCM + sharding tenant conforme)
+	// 4. Restauration des données de base de données AVANT écriture disque (atomicité GXP-05 + garde-fous SEC-01/SEC-02)
 	targetOrgID := user.OrganizationID
-	if parsedOrg, parseErr := uuid.Parse(strings.TrimSpace(manifest.OrganizationID)); parseErr == nil && isSuperOrSys {
+	if parsedOrg, parseErr := uuid.Parse(strings.TrimSpace(manifest.OrganizationID)); parseErr == nil && isSuperAdmin {
 		targetOrgID = parsedOrg
 	}
+	var enforceOrgID string
+	if !isSuperAdmin {
+		enforceOrgID = user.OrganizationID.String()
+	}
+	storagePath := "./data/storage"
+	if h.cfg != nil && h.cfg.StoragePath != "" {
+		storagePath = h.cfg.StoragePath
+	}
+	restoredTables, err := h.restoreTablesData(ctx, databaseFiles, enforceOrgID, isSuperAdmin, targetOrgID.String(), storagePath)
+	if err != nil {
+		log.Printf("[ERREUR RESTORE] Tables: %v", err)
+		writeJSONError(w, http.StatusForbidden, "Restauration refusée : violation d'intégrité ou d'isolation multi-tenant")
+		return
+	}
+
+	// 5. Écriture des blobs dans le stockage physique CAS (chiffré AES-256-GCM + sharding tenant conforme)
 	if h.storageProvider != nil {
 		for sha, blobData := range extractedBlobs {
 			if _, _, _, saveErr := h.storageProvider.SaveForTenant(ctx, targetOrgID.String(), bytes.NewReader(blobData)); saveErr != nil {
@@ -360,10 +413,6 @@ func (h *SystemHandler) RestoreHomologArchive(w http.ResponseWriter, r *http.Req
 			}
 		}
 	} else {
-		storagePath := "./data/storage"
-		if h.cfg != nil && h.cfg.StoragePath != "" {
-			storagePath = h.cfg.StoragePath
-		}
 		for sha, blobData := range extractedBlobs {
 			shardDir := filepath.Join(storagePath, "tenants", targetOrgID.String(), sha[:2], sha[2:4])
 			_ = os.MkdirAll(shardDir, 0750)
@@ -372,18 +421,6 @@ func (h *SystemHandler) RestoreHomologArchive(w http.ResponseWriter, r *http.Req
 				log.Printf("[AVERTISSEMENT RESTORE] Impossible d'écrire le blob %s: %v", targetPath, err)
 			}
 		}
-	}
-
-	// 5. Restauration des données de base de données (avec garde-fous tenant & anti-escalade)
-	var enforceOrgID string
-	if !isSuperOrSys {
-		enforceOrgID = user.OrganizationID.String()
-	}
-	restoredTables, err := h.restoreTablesData(ctx, databaseFiles, enforceOrgID, isSuperOrSys)
-	if err != nil {
-		log.Printf("[ERREUR RESTORE] Tables: %v", err)
-		writeJSONError(w, http.StatusForbidden, "Restauration refusée : violation d'intégrité ou d'isolation multi-tenant")
-		return
 	}
 
 	// 6. Audit Trail BPF du succès de restauration
@@ -568,6 +605,56 @@ func (h *SystemHandler) dumpTablesData(ctx context.Context, orgID uuid.UUID) (ma
 			hasOrgParam: true,
 		},
 		{
+			table:       "corporate_applications",
+			query:       "SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM corporate_applications WHERE organization_id = $1) t",
+			hasOrgParam: true,
+		},
+		{
+			table:       "anpp_variation_requests",
+			query:       "SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM anpp_variation_requests WHERE organization_id = $1) t",
+			hasOrgParam: true,
+		},
+		{
+			table:       "import_lot_releases",
+			query:       "SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM import_lot_releases WHERE organization_id = $1) t",
+			hasOrgParam: true,
+		},
+		{
+			table:       "lot_recalls",
+			query:       "SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM lot_recalls WHERE organization_id = $1) t",
+			hasOrgParam: true,
+		},
+		{
+			table:       "inspection_findings",
+			query:       "SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM inspection_findings WHERE organization_id = $1) t",
+			hasOrgParam: true,
+		},
+		{
+			table:       "pv_icsr_cases",
+			query:       "SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM pv_icsr_cases WHERE organization_id = $1) t",
+			hasOrgParam: true,
+		},
+		{
+			table:       "stock_warehouses",
+			query:       "SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM stock_warehouses WHERE organization_id = $1) t",
+			hasOrgParam: true,
+		},
+		{
+			table:       "stock_items",
+			query:       "SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM stock_items WHERE organization_id = $1) t",
+			hasOrgParam: true,
+		},
+		{
+			table:       "stock_lots",
+			query:       "SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM stock_lots WHERE organization_id = $1) t",
+			hasOrgParam: true,
+		},
+		{
+			table:       "stock_movements",
+			query:       "SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM stock_movements WHERE organization_id = $1) t",
+			hasOrgParam: true,
+		},
+		{
 			table:       "audit_logs",
 			query:       "SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT * FROM audit_logs WHERE organization_id = $1) t",
 			hasOrgParam: true,
@@ -577,17 +664,28 @@ func (h *SystemHandler) dumpTablesData(ctx context.Context, orgID uuid.UUID) (ma
 	result := make(map[string][]byte)
 	counts := make(map[string]int)
 
+	// Snapshot cohérent REPEATABLE READ en lecture seule (GXP-05)
+	tx, txErr := h.pool.BeginTx(ctx, pgx.TxOptions{
+		IsoLevel:   pgx.RepeatableRead,
+		AccessMode: pgx.ReadOnly,
+	})
+	if txErr != nil {
+		return nil, nil, fmt.Errorf("impossible de démarrer le snapshot REPEATABLE READ : %w", txErr)
+	}
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
+
 	for _, item := range tableQueries {
 		var jsonBytes []byte
 		var err error
 		if item.hasOrgParam {
-			err = h.pool.QueryRow(ctx, item.query, orgID).Scan(&jsonBytes)
+			err = tx.QueryRow(ctx, item.query, orgID).Scan(&jsonBytes)
 		} else {
-			err = h.pool.QueryRow(ctx, item.query).Scan(&jsonBytes)
+			err = tx.QueryRow(ctx, item.query).Scan(&jsonBytes)
 		}
 		if err != nil {
-			log.Printf("[DUMP TABLES] Avertissement table %s: %v", item.table, err)
-			jsonBytes = []byte("[]")
+			return nil, nil, fmt.Errorf("échec snapshot table %s: %w", item.table, err)
 		}
 
 		var countSlice []any
@@ -660,7 +758,7 @@ var childTableParentOwnership = map[string]parentOwnershipRule{
 }
 
 // restoreTablesData réinjecte réellement les données de l'archive dans la base PostgreSQL dans l'ordre des contraintes d'intégrité
-func (h *SystemHandler) restoreTablesData(ctx context.Context, dataFiles map[string][]byte, enforceOrgID string, allowPrivileged bool) ([]string, error) {
+func (h *SystemHandler) restoreTablesData(ctx context.Context, dataFiles map[string][]byte, enforceOrgID string, allowPrivileged bool, targetOrgID string, storageBasePath string) ([]string, error) {
 	// Ordre strict des dépendances de clés étrangères
 	orderedTables := []string{
 		"organizations",
@@ -689,6 +787,16 @@ func (h *SystemHandler) restoreTablesData(ctx context.Context, dataFiles map[str
 		"eqms_audit_findings",
 		"eqms_complaints",
 		"eqms_training_records",
+		"corporate_applications",
+		"anpp_variation_requests",
+		"import_lot_releases",
+		"lot_recalls",
+		"inspection_findings",
+		"pv_icsr_cases",
+		"stock_warehouses",
+		"stock_items",
+		"stock_lots",
+		"stock_movements",
 		"audit_logs",
 	}
 
@@ -754,13 +862,31 @@ func (h *SystemHandler) restoreTablesData(ctx context.Context, dataFiles map[str
 				}
 			}
 
-			// Traitement de sécurité pour la table users (anti-backdoor PDT / Admin)
+			// Défense en profondeur Path Traversal sur ged_versions.storage_path (SEC-02)
+			if tblName == "ged_versions" {
+				if shaVal, ok := row["file_sha256"].(string); ok && len(shaVal) >= 4 && validIdentifierRegex.MatchString(shaVal) && targetOrgID != "" {
+					row["storage_path"] = filepath.Join(storageBasePath, "tenants", targetOrgID, shaVal[:2], shaVal[2:4], shaVal)
+				} else if sp, ok := row["storage_path"].(string); ok && (strings.Contains(sp, "..") || filepath.IsAbs(sp)) {
+					return nil, fmt.Errorf("chemin storage_path suspect détecté dans ged_versions : %q", sp)
+				}
+			}
+
+			// Traitement de sécurité pour la table users (anti-backdoor PDT / Admin — SEC-01 / SEC-10)
 			if tblName == "users" {
 				if !allowPrivileged {
 					if roleVal, ok := row["role"].(string); ok {
 						switch roleVal {
-						case "super_admin_editeur", "admin_systeme_local", "directeur_technique", "admin_laboratoire":
-							return nil, fmt.Errorf("escalade de privilèges bloquée : impossible de restaurer un compte privilégié (%s) sans droit SYS_MAINT/Super-Admin", roleVal)
+						case "super_admin_editeur", "admin_systeme_local":
+							return nil, fmt.Errorf("escalade de privilèges bloquée : impossible de restaurer un compte %s sans droit Super-Admin Éditeur", roleVal)
+						case "directeur_technique", "admin_laboratoire":
+							// Autoriser uniquement d'ignorer un compte privilégié déjà existant dans l'organisation cible lors d'une reprise On-Premise ;
+							// toute tentative d'injection d'un nouveau compte privilégié est strictement bloquée.
+							rowUserID, _ := row["id"].(string)
+							var existingRole string
+							if rowUserID != "" && enforceOrgID != "" && tx.QueryRow(ctx, `SELECT role FROM users WHERE id = $1 AND organization_id = $2`, rowUserID, enforceOrgID).Scan(&existingRole) == nil && existingRole == roleVal {
+								continue
+							}
+							return nil, fmt.Errorf("escalade de privilèges bloquée : impossible d'injecter un nouveau compte privilégié (%s) sans droit Super-Admin Éditeur", roleVal)
 						}
 					}
 					// Ne jamais accepter un password_hash arbitraire depuis une archive non privilégiée

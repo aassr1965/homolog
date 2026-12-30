@@ -309,9 +309,8 @@ func main() {
 		demoHandler = api.NewDemoHandler(nil, cfg, gateHandler)
 	}
 
-	// Middlewares standards
+	// Middlewares standards (SEC-03 : ne pas monter middleware.RealIP globalement afin d'empêcher l'usurpation d'IP / contournement rate-limiting ; getClientIP gère les proxys locaux de confiance)
 	r.Use(middleware.RequestID)
-	r.Use(middleware.RealIP)
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.Timeout(60 * time.Second))

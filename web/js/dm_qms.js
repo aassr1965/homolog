@@ -145,7 +145,7 @@ function renderDMQMSMateriovigilanceTable() {
             : `<span style="color:var(--text-muted); font-size:10px;">Non</span>`;
 
         const notifyBtn = inc.status !== 'notifie_anpp_cnpm' && inc.status !== 'cloture'
-            ? `<button class="btn-pill" style="font-size:10px; background:#dc2626; color:white; border:none;" onclick="openNotifyMVModal('${inc.id}', '${escapeHtml(inc.incident_code)}')">✍️ Notifier ANPP (PDT)</button>`
+            ? `<button class="btn-pill" style="font-size:10px; background:#dc2626; color:white; border:none;" data-inc-id="${escapeHtml(inc.id)}" data-inc-code="${escapeHtml(inc.incident_code)}" onclick="openNotifyMVModal(this.dataset.incId, this.dataset.incCode)">✍️ Notifier ANPP (PDT)</button>`
             : `<span style="font-size:10px; color:#059669; font-weight:700;">✓ ${escapeHtml(inc.anpp_cnpm_ref)}</span>`;
 
         return `
@@ -202,7 +202,7 @@ function renderDMQMSComplaintsTable() {
             : `<span style="background:#f1f5f9; color:#334155; padding:2px 6px; border-radius:4px; font-size:10px; font-weight:600;">${escapeHtml(c.status)}</span>`;
 
         const actionBtns = c.status !== 'bascule_materiovigilance' && c.status !== 'cloturee'
-            ? `<button class="btn-pill" style="font-size:10px; background:#dc2626; color:white; border:none;" onclick="escalateDMComplaint('${c.id}', '${escapeHtml(c.complaint_code)}')">🚨 Escalader en Matériovigilance</button>
+            ? `<button class="btn-pill" style="font-size:10px; background:#dc2626; color:white; border:none;" data-comp-id="${escapeHtml(c.id)}" data-comp-code="${escapeHtml(c.complaint_code)}" onclick="escalateDMComplaint(this.dataset.compId, this.dataset.compCode)">🚨 Escalader en Matériovigilance</button>
                <button class="btn-pill" style="font-size:10px;" onclick="concludeDMComplaint('${c.id}')">✅ Clôturer</button>`
             : `<span style="font-size:10px; color:var(--text-muted);">${escapeHtml(c.investigation_conclusion || 'Traité')}</span>`;
 
@@ -253,7 +253,7 @@ function renderDMQMSMDFTable() {
             : `<span style="background:#fef3c7; color:#92400e; padding:2px 6px; border-radius:4px; font-size:10px; font-weight:700;">${escapeHtml(m.status)} (${escapeHtml(m.version)})</span>`;
 
         const sealBtn = m.status !== 'en_vigueur'
-            ? `<button class="btn-pill" style="font-size:10px; background:#059669; color:white; border:none;" onclick="sealDMMDF('${m.id}', '${escapeHtml(m.mdf_code)}')">🔏 Sceller MDF (PDT)</button>`
+            ? `<button class="btn-pill" style="font-size:10px; background:#059669; color:white; border:none;" data-mdf-id="${escapeHtml(m.id)}" data-mdf-code="${escapeHtml(m.mdf_code)}" onclick="sealDMMDF(this.dataset.mdfId, this.dataset.mdfCode)">🔏 Sceller MDF (PDT)</button>`
             : `<span style="font-size:10px; font-family:monospace; color:#059669;">SHA256: ${escapeHtml((m.seal_hash || '').slice(0, 12))}...</span>`;
 
         return `
@@ -303,8 +303,8 @@ function renderDMQMSCAPAsTable() {
             : `<span style="background:#fef3c7; color:#92400e; padding:2px 6px; border-radius:4px; font-size:10px; font-weight:700;">⏳ VOE: ${escapeHtml(k.voe_result)}</span>`;
 
         const actions = k.status !== 'cloture_validee'
-            ? `<button class="btn-pill" style="font-size:10px;" onclick="verifyDMCAPAVOE('${k.id}', '${escapeHtml(k.capa_code)}')">🔍 Vérifier Efficacité (VOE)</button>
-               <button class="btn-pill" style="font-size:10px; background:#7c3aed; color:white; border:none;" onclick="closeDMCAPA('${k.id}', '${escapeHtml(k.capa_code)}')">🔒 Clôturer CAPA (PDT)</button>`
+            ? `<button class="btn-pill" style="font-size:10px;" data-capa-id="${escapeHtml(k.id)}" data-capa-code="${escapeHtml(k.capa_code)}" onclick="verifyDMCAPAVOE(this.dataset.capaId, this.dataset.capaCode)">🔍 Vérifier Efficacité (VOE)</button>
+               <button class="btn-pill" style="font-size:10px; background:#7c3aed; color:white; border:none;" data-capa-id="${escapeHtml(k.id)}" data-capa-code="${escapeHtml(k.capa_code)}" onclick="closeDMCAPA(this.dataset.capaId, this.dataset.capaCode)">🔒 Clôturer CAPA (PDT)</button>`
             : `<span style="font-size:10px; color:#059669; font-weight:700;">✓ Clôturée &amp; Scellée</span>`;
 
         return `

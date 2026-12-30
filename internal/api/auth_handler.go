@@ -621,9 +621,8 @@ func getClientIP(r *http.Request) string {
 
 	isLocalProxy := remoteHost == "127.0.0.1" || remoteHost == "::1" || remoteHost == "localhost"
 	if isLocalProxy {
-		if pubIP := strings.TrimSpace(r.Header.Get("X-Client-Public-IP")); pubIP != "" {
-			return pubIP
-		}
+		// SEC-03 : ne jamais faire confiance à l'en-tête applicatif X-Client-Public-IP contrôlé par le client
+		// pour le rate-limiting ou l'adresse IP médico-légale de l'Audit Trail 21 CFR Part 11.
 		if rip := strings.TrimSpace(r.Header.Get("X-Real-IP")); rip != "" {
 			return rip
 		}

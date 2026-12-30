@@ -947,11 +947,11 @@ async function loadEQMSAudits() {
                             </td>
                             <td style="padding:8px 10px; vertical-align:middle;">
                                 <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-                                <button class="btn-pill" onclick="openEQMSReportModal('/api/v1/eqms/audits/${a.id}/report', '🖨️ Rapport d\\'Audit BPF — ${eqmsEscapeHtml(a.audit_code)}')" title="Aperçu &amp; Impression Rapport d'Audit BPF (A4 PDF)">🖨️ PDF</button>
-                                ${a.ged_report_doc_id ? `<button type="button" class="btn-pill" onclick="openEQMSReportModal('/api/v1/ged/documents/${a.ged_report_doc_id}/download', '📎 Rapport GED — ${eqmsEscapeHtml(a.ged_report_doc_code || a.audit_code)}')">📎 ${eqmsEscapeHtml(a.ged_report_doc_code || 'GED')}</button>` : `<button class="btn-pill" onclick="openEQMSGEDPicker('audit', '${a.id}', '${eqmsEscapeHtml(a.audit_code)}')">📎 GED</button>`}
+                                <button class="btn-pill" data-report-url="/api/v1/eqms/audits/${eqmsEscapeHtml(a.id)}/report" data-report-title="🖨️ Rapport d'Audit BPF — ${eqmsEscapeHtml(a.audit_code)}" onclick="openEQMSReportModal(this.dataset.reportUrl, this.dataset.reportTitle)" title="Aperçu &amp; Impression Rapport d'Audit BPF (A4 PDF)">🖨️ PDF</button>
+                                ${a.ged_report_doc_id ? `<button type="button" class="btn-pill" data-report-url="/api/v1/ged/documents/${eqmsEscapeHtml(a.ged_report_doc_id)}/download" data-report-title="📎 Rapport GED — ${eqmsEscapeHtml(a.ged_report_doc_code || a.audit_code)}" onclick="openEQMSReportModal(this.dataset.reportUrl, this.dataset.reportTitle)">📎 ${eqmsEscapeHtml(a.ged_report_doc_code || 'GED')}</button>` : `<button class="btn-pill" data-audit-id="${eqmsEscapeHtml(a.id)}" data-audit-code="${eqmsEscapeHtml(a.audit_code)}" onclick="openEQMSGEDPicker('audit', this.dataset.auditId, this.dataset.auditCode)">📎 GED</button>`}
                                 ${a.status !== 'cloture' ? `
-                                    <button class="btn-pill" onclick="addEQMSAuditFinding('${a.id}', '${eqmsEscapeHtml(a.audit_code)}')">➕ Constat</button>
-                                    <button class="btn-pill btn-primary" onclick="closeEQMSAudit('${a.id}', '${eqmsEscapeHtml(a.audit_code)}')">✍️ Clôturer</button>
+                                    <button class="btn-pill" data-audit-id="${eqmsEscapeHtml(a.id)}" data-audit-code="${eqmsEscapeHtml(a.audit_code)}" onclick="addEQMSAuditFinding(this.dataset.auditId, this.dataset.auditCode)">➕ Constat</button>
+                                    <button class="btn-pill btn-primary" data-audit-id="${eqmsEscapeHtml(a.id)}" data-audit-code="${eqmsEscapeHtml(a.audit_code)}" onclick="closeEQMSAudit(this.dataset.auditId, this.dataset.auditCode)">✍️ Clôturer</button>
                                 ` : `<span class="badge-status ${a.overall_conclusion === 'non_conforme' ? 'req' : a.overall_conclusion === 'conforme_avec_reserves' ? 'warn' : 'ok'}">✅ ${eqmsEscapeHtml(a.overall_conclusion || 'conforme')}</span>`}
                                 </div>
                             </td>
@@ -1141,7 +1141,7 @@ function renderEQMSComplaintProductPreview(summary) {
                 `).join('')}
             </div>
             <div style="margin-top:12px; display:flex; gap:6px; flex-wrap:wrap;">
-                <button class="btn-pill" onclick="selectEQMSComplaintProductSummary('${eqmsEscapeHtml(summary.key)}')">✕ Afficher tous les produits</button>
+                <button class="btn-pill" data-summary-key="${eqmsEscapeHtml(summary.key)}" onclick="selectEQMSComplaintProductSummary(this.dataset.summaryKey)">✕ Afficher tous les produits</button>
                 <button class="btn-pill btn-primary" onclick="openEQMSCreateModal('capa')">🛠️ Ouvrir CAPA Tendance</button>
             </div>
         </div>
@@ -1175,7 +1175,7 @@ function renderEQMSComplaintsView() {
         <div style="margin-bottom:14px; padding:12px; border-radius:10px; background:var(--bg-surface); border:1px solid var(--border-color);">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
                 <strong style="font-size:12.5px; color:var(--text-main);">📊 Synthèse &amp; Tendances par Produit / DM (${summaries.length})</strong>
-                ${activeSummary ? `<button class="btn-pill" onclick="selectEQMSComplaintProductSummary('${eqmsEscapeHtml(activeSummary.key)}')">✕ Filtre : ${eqmsEscapeHtml(activeSummary.label)} (Tout afficher)</button>` : `<span style="font-size:11px; color:var(--text-dim);">Cliquez sur un produit/DM pour filtrer et voir son résumé détaillé</span>`}
+                ${activeSummary ? `<button class="btn-pill" data-summary-key="${eqmsEscapeHtml(activeSummary.key)}" onclick="selectEQMSComplaintProductSummary(this.dataset.summaryKey)">✕ Filtre : ${eqmsEscapeHtml(activeSummary.label)} (Tout afficher)</button>` : `<span style="font-size:11px; color:var(--text-dim);">Cliquez sur un produit/DM pour filtrer et voir son résumé détaillé</span>`}
             </div>
             <div class="mf-kpi-grid" style="gap:8px;">
                 ${summaries.map(s => {
@@ -1185,7 +1185,7 @@ function renderEQMSComplaintsView() {
                         ? '2px solid var(--accent-blue)'
                         : (s.total >= 2 ? '1px solid #f59e0b' : '1px solid var(--border-color)');
                     return `
-                        <div onclick="selectEQMSComplaintProductSummary('${eqmsEscapeHtml(s.key)}')" style="padding:10px; border-radius:8px; background:var(--bg-main); border:${borderStyle}; cursor:pointer;">
+                        <div data-summary-key="${eqmsEscapeHtml(s.key)}" onclick="selectEQMSComplaintProductSummary(this.dataset.summaryKey)" style="padding:10px; border-radius:8px; background:var(--bg-main); border:${borderStyle}; cursor:pointer;">
                             <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px; margin-bottom:4px;">
                                 <div style="font-weight:700; font-size:12px; color:var(--text-main);">${icon} ${eqmsEscapeHtml(s.label)}</div>
                                 <span class="badge-status ${s.critical > 0 ? 'req' : s.total >= 2 ? 'warn' : 'ok'}" style="white-space:nowrap;">${s.total >= 2 ? '⚠️ ' : ''}${s.total} récl.</span>
@@ -1247,13 +1247,13 @@ function renderEQMSComplaintsView() {
                                     <span style="font-size:11px; color:#059669;">✅ Clôturée</span>
                                 ` : c.status === 'escaladee' ? `
                                     ${escShortcut}
-                                    <button class="btn-pill btn-primary" onclick="closeEQMSComplaint('${c.id}', '${eqmsEscapeHtml(c.complaint_code)}')">✍️ Clôturer</button>
+                                    <button class="btn-pill btn-primary" data-complaint-id="${eqmsEscapeHtml(c.id)}" data-complaint-code="${eqmsEscapeHtml(c.complaint_code)}" onclick="closeEQMSComplaint(this.dataset.complaintId, this.dataset.complaintCode)">✍️ Clôturer</button>
                                 ` : `
                                     <button class="btn-pill" onclick="escalateEQMSComplaint('${c.id}', 'deviation')">⚠️ Déviation</button>
                                     <button class="btn-pill" onclick="escalateEQMSComplaint('${c.id}', 'capa')">🛠️ CAPA</button>
                                     <button class="btn-pill" onclick="escalateEQMSComplaint('${c.id}', 'pharmacovigilance')">🩺 Vigilance PV</button>
                                     ${c.medical_device_id ? `<button class="btn-pill" onclick="escalateEQMSComplaint('${c.id}', 'materiovigilance')">💉 Matériovigilance</button>` : ''}
-                                    <button class="btn-pill btn-primary" onclick="closeEQMSComplaint('${c.id}', '${eqmsEscapeHtml(c.complaint_code)}')">✍️ Clôturer</button>
+                                    <button class="btn-pill btn-primary" data-complaint-id="${eqmsEscapeHtml(c.id)}" data-complaint-code="${eqmsEscapeHtml(c.complaint_code)}" onclick="closeEQMSComplaint(this.dataset.complaintId, this.dataset.complaintCode)">✍️ Clôturer</button>
                                 `}
                                 </div>
                             </td>
@@ -1344,7 +1344,7 @@ async function loadEQMSTrainings() {
                             </td>
                             <td style="padding:8px 10px; vertical-align:middle;">
                                 ${t.status !== 'lu_atteste' && (!curUserID || curUserID === t.user_id)
-                                    ? `<button class="btn-pill btn-primary" onclick="attestEQMSTraining('${t.id}', '${eqmsEscapeHtml(t.document_title)}')">✍️ Attester lecture SOP</button>`
+                                    ? `<button class="btn-pill btn-primary" data-training-id="${eqmsEscapeHtml(t.id)}" data-doc-title="${eqmsEscapeHtml(t.document_title)}" onclick="attestEQMSTraining(this.dataset.trainingId, this.dataset.docTitle)">✍️ Attester lecture SOP</button>`
                                     : (t.attestation_hash ? `<span style="font-size:11px; color:#059669;" title="${eqmsEscapeHtml(t.attestation_hash)}">✅ SHA-256 scellé</span>` : '—')}
                             </td>
                         </tr>

@@ -348,6 +348,7 @@ func TestBackupArchiveAndSetupWizard(t *testing.T) {
 			Version:        "0.8.0",
 			Format:         "HOMOLOG_PORTABLE_ARCHIVE_V1",
 			CreatedAt:      time.Now().UTC(),
+			OrganizationID: testOrgID.String(),
 			BlobsChecksums: map[string]string{"fake_sha": "fake_sha"},
 		}
 		mBytes, _ := json.Marshal(manifest)

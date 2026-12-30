@@ -342,7 +342,7 @@ function renderFeeSchedulesTable(schedules) {
                     </span>
                 </td>
                 <td style="padding:8px 10px; text-align:right;">
-                    <button class="btn-pill" style="font-size:10.5px; padding:2px 8px;" onclick="prefillReviseSchedule('${s.procedure_code}', '${s.category}', '${escapeHTML(s.label_fr)}', ${s.amount_dzd})">✏️ Réviser</button>
+                    <button class="btn-pill" style="font-size:10.5px; padding:2px 8px;" data-proc-code="${escapeHTML(s.procedure_code)}" data-category="${escapeHTML(s.category)}" data-label="${escapeHTML(s.label_fr)}" data-amount="${Number(s.amount_dzd)}" onclick="prefillReviseSchedule(this.dataset.procCode, this.dataset.category, this.dataset.label, Number(this.dataset.amount))">✏️ Réviser</button>
                 </td>
             </tr>
         `;

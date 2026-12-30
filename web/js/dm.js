@@ -1538,7 +1538,7 @@ function renderDMModificationsDashboard() {
             if (m.pdt_signature_seal) {
                 sealAction = `<span class="status-tag status-ok" title="Sceau cryptographique SHA-256 : ${escapeHTML(m.pdt_signature_seal)}" style="font-size:10px; cursor:default;">🔏 Scellé DT</span>`;
             } else {
-                sealAction = `<button class="btn-pill" style="font-size:11px; padding:3px 7px; background:#f59e0b; color:black; font-weight:bold; margin-right:4px;" onclick="sealDMModification('${m.id}', '${m.modification_code}')" title="Apposer le visa solennel du Pharmacien Directeur Technique">✍️ Sceller DT</button>`;
+                sealAction = `<button class="btn-pill" style="font-size:11px; padding:3px 7px; background:#f59e0b; color:black; font-weight:bold; margin-right:4px;" data-mod-id="${escapeHTML(m.id)}" data-mod-code="${escapeHTML(m.modification_code)}" onclick="sealDMModification(this.dataset.modId, this.dataset.modCode)" title="Apposer le visa solennel du Pharmacien Directeur Technique">✍️ Sceller DT</button>`;
             }
 
             html += `

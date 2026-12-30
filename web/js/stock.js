@@ -214,7 +214,7 @@ async function renderStockLotsView(host) {
                                 <td><b>${Number(l.quantity_on_hand || 0).toFixed(2)}</b> ${escapeStockHTML(l.unit_of_measure || '')}</td>
                                 <td>${l.expiry_date ? escapeStockHTML(String(l.expiry_date).slice(0, 10)) : '—'}</td>
                                 <td onclick="event.stopPropagation();" style="display:flex;flex-wrap:wrap;gap:4px;">
-                                    <button type="button" class="btn-pill" style="font-size:10.5px;" onclick="viewStockLotZPL('${escapeStockHTML(l.id)}','${escapeStockHTML(l.lot_number)}')">🏷️ ZPL</button>
+                                    <button type="button" class="btn-pill" style="font-size:10.5px;" data-lot-id="${escapeStockHTML(l.id)}" data-lot-number="${escapeStockHTML(l.lot_number)}" onclick="viewStockLotZPL(this.dataset.lotId, this.dataset.lotNumber)">🏷️ ZPL</button>
                                     <button type="button" class="btn-pill" style="font-size:10.5px;" onclick="runMockRecallForLot('${escapeStockHTML(l.id)}')">🚨 Mock Recall</button>
                                 </td>
                             </tr>
@@ -251,7 +251,7 @@ async function inspectStockLot(lotId) {
                 ${genHtml}
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">
-                <button type="button" class="btn-pill btn-primary" onclick="viewStockLotZPL('${escapeStockHTML(lot.id)}','${escapeStockHTML(lot.lot_number)}')">🏷️ Étiquette Zebra .zpl</button>
+                <button type="button" class="btn-pill btn-primary" data-lot-id="${escapeStockHTML(lot.id)}" data-lot-number="${escapeStockHTML(lot.lot_number)}" onclick="viewStockLotZPL(this.dataset.lotId, this.dataset.lotNumber)">🏷️ Étiquette Zebra .zpl</button>
                 <button type="button" class="btn-pill" onclick="runMockRecallForLot('${escapeStockHTML(lot.id)}')">🚨 Simulation Rappel</button>
             </div>
         </div>
