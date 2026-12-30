@@ -713,8 +713,6 @@ const mockAuditTrail = [
                 document.querySelectorAll('.btn-urgent, #search-box, #pvt-btn-anpp, #pvt-btn-wf').forEach(el => {
                     el.style.display = 'none';
                 });
-                const gotoBtn = document.getElementById('txt-goto-btn')?.closest('button');
-                if (gotoBtn) gotoBtn.style.display = 'none';
 
                 if (currentDomain !== 'super-admin' && currentDomain !== 'audit') {
                     setTimeout(() => switchDomainModule('super-admin'), 10);
@@ -760,7 +758,7 @@ const mockAuditTrail = [
                 if (tbExport) tbExport.style.display = 'none';
                 const tbRegPkg = document.getElementById('tb-btn-reg-pkg');
                 if (tbRegPkg) tbRegPkg.style.display = 'none';
-                document.querySelectorAll('.btn-urgent, #btn-goto-address, #breadcrumb-display, #pvt-btn-wf').forEach(el => {
+                document.querySelectorAll('.btn-urgent, #breadcrumb-display, #pvt-btn-wf').forEach(el => {
                     el.style.display = 'none';
                 });
                 const mainTb = document.getElementById('main-toolbar');
@@ -787,8 +785,6 @@ const mockAuditTrail = [
                         el.style.display = '';
                     }
                 });
-                const gotoBtn = document.getElementById('txt-goto-btn')?.closest('button');
-                if (gotoBtn) gotoBtn.style.display = isStockOnlyRole ? 'none' : '';
             }
 
             // Bouton Abonnement & Factures DZD (Admin Labo & DT) + Sélecteur DT Groupe

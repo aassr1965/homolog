@@ -1169,7 +1169,6 @@ window.escapeHTML = escapeHtml;
                 const urgentCntAr = parseInt(urgentElAr?.innerText || "0", 10) || 0;
                 if (urgentElAr) urgentElAr.innerText = `${urgentCntAr} مواعيد حرجة (أقل من 30 يوماً)`;
                 document.getElementById("user-badge").innerText = currentUser ? `${currentUser.first_name} ${currentUser.last_name} (${formatRole(currentUser.role)})` : "د. أمين ك. (صيدلي مدير تقني)";
-                document.getElementById("txt-goto-btn").innerText = "انتقال إلى...";
 
                 if (loginTitle) loginTitle.innerText = "بوابة الولوج التنظيمي والمصادقة";
                 if (loginSub) loginSub.innerText = "لوحة القيادة ANPP وإدارة الوثائق الصيدلانية BPF";
@@ -1203,7 +1202,6 @@ window.escapeHTML = escapeHtml;
                 const urgentCntFr = parseInt(urgentElFr?.innerText || "0", 10) || 0;
                 if (urgentElFr) urgentElFr.innerText = `${urgentCntFr} Échéance${urgentCntFr > 1 ? 's' : ''} (J < 30j)`;
                 document.getElementById("user-badge").innerText = currentUser ? `${currentUser.first_name} ${currentUser.last_name} (${formatRole(currentUser.role)})` : "Dr. Amine K. (Pharmacien DT)";
-                document.getElementById("txt-goto-btn").innerText = "Aller à...";
 
                 if (loginTitle) loginTitle.innerText = "Portail d'Accès Réglementaire";
                 if (loginSub) loginSub.innerText = "Cockpit ANPP & Coffre-Fort GED Pharmaceutique Souverain";

@@ -1728,7 +1728,6 @@
 
         /* 2. Palier Écran Moyen & Laptop (<= 1600px) : libère de l'espace pour garantir la visibilité du menu utilisateur */
         @media (max-width: 1600px) {
-            #btn-goto-address { display: none; }
             #txt-focus-mode, #theme-text { display: none; }
             .address-bar-wrapper { max-width: 340px; }
             .btn-pill { padding: 4px 7px; }
@@ -1775,7 +1774,7 @@
         /* 3. Palier Laptop Moyen & Grand Format Tablette (<= 1200px) */
         @media (max-width: 1200px) {
             .address-bar-wrapper { max-width: 210px; }
-            #txt-focus-mode, #theme-text, #txt-goto-btn { display: none; }
+            #txt-focus-mode, #theme-text { display: none; }
             .btn-pill kbd { display: none; }
             .search-input { width: 110px; flex-basis: 110px; }
             .pane-tree { width: 260px; }
